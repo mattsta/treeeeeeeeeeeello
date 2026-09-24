@@ -151,9 +151,31 @@
     });
   }
 
+  // Relative ages next to exact timestamps: "(3m ago)" / "(in 2d)", kept live.
+  var AGE_UNITS = [[365 * 86400, "y"], [30 * 86400, "mo"], [7 * 86400, "w"], [86400, "d"], [3600, "h"], [60, "m"]];
+  function relative(ts) {
+    var seconds = (Date.now() - Date.parse(ts)) / 1000, future = seconds < 0;
+    seconds = Math.abs(seconds);
+    if (seconds < 45) return "just now";
+    for (var i = 0; i < AGE_UNITS.length; i++) {
+      if (seconds >= AGE_UNITS[i][0]) {
+        var n = Math.floor(seconds / AGE_UNITS[i][0]) + AGE_UNITS[i][1];
+        return future ? "in " + n : n + " ago";
+      }
+    }
+    return future ? "in 1m" : "1m ago";
+  }
+  function refreshAges(root) {
+    (root || document).querySelectorAll(".ago[data-ts]").forEach(function (el) {
+      el.textContent = "(" + relative(el.dataset.ts) + ")";
+    });
+  }
+  setInterval(refreshAges, 30000);
+
   document.addEventListener("htmx:load", function (evt) {
     initSortables(evt.detail.elt);
     typesetMath(evt.detail.elt);
+    refreshAges(evt.detail.elt);
   });
 
   document.addEventListener("htmx:afterSwap", function (evt) {
@@ -170,7 +192,11 @@
       document.querySelectorAll(".tile.selected").forEach(function (t) { t.classList.remove("selected"); });
       if (inner) {
         var tile = document.getElementById("tile-" + inner.dataset.cardId);
-        if (tile) tile.classList.add("selected");
+        if (tile) {
+          tile.classList.add("selected");
+          // Bring the card's list into view (lists can sit far to the right of the board).
+          tile.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+        }
         history.replaceState(null, "", location.pathname + location.search + "#card=" + inner.dataset.cardId);
       }
     }

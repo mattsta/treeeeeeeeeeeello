@@ -11,7 +11,7 @@
   <p class="empty">No eval run yet: <code>treeeeeeeeeeeello eval seed</code> then <code>treeeeeeeeeeeello eval run</code>.</p>
   {% else %}
   <section class="section">
-    <h2>Queries <span class="muted small">run #{{ run.id }} · {{ run.started_at[:16] | replace("T", " ") }} · depth {{ run.depth }}</span></h2>
+    <h2>Queries <span class="muted small">run #{{ run.id }} · {{ run.started_at | ts }} · depth {{ run.depth }}</span></h2>
     <div class="table-wrap">
       <table class="grid small">
         <tr><th>#</th><th>query</th><th>judged cards</th><th></th></tr>

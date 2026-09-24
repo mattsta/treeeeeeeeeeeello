@@ -22,7 +22,7 @@
         {% for r in runs %}
         <tr class="{{ 'conflict' if r.status == 'failed' }}">
           <td>{{ r.id }}</td><td>{{ r.workspace }}</td><td>{{ r.mode }}</td>
-          <td>{{ r.started_at[:16] | replace("T", " ") }}</td>
+          <td>{{ r.started_at | ts }}</td>
           <td title="{{ r.error or '' }}">{{ r.status }}</td><td>{{ r.requests }}</td><td>{{ r.boards_fetched }}/{{ r.boards_seen }}</td>
           <td>{{ r.versions_added }}</td><td>{{ r.tombstones }}</td><td>{{ r.actions_added }}</td><td>{{ r.rate_wait_s }}s</td>
         </tr>
@@ -37,7 +37,7 @@
       <table class="grid small">
         <tr><th>at</th><th>path</th><th>status</th><th>try</th><th>ms</th><th>bytes</th><th>token left</th><th>key left</th></tr>
         {% for c in calls %}
-        <tr><td>{{ c.at[11:19] }}</td><td><code>{{ c.path }}</code></td><td>{{ c.status }}</td><td>{{ c.attempt }}</td>
+        <tr><td>{{ c.at | ts }}</td><td><code>{{ c.path }}</code></td><td>{{ c.status }}</td><td>{{ c.attempt }}</td>
           <td>{{ c.duration_ms | round | int }}</td><td>{{ c.response_bytes }}</td><td>{{ c.token_remaining }}</td><td>{{ c.key_remaining }}</td></tr>
         {% endfor %}
       </table>

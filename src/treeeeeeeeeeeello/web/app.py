@@ -32,7 +32,7 @@ from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
 from ..store import SchemaOutdated, Store, connect, ensure_schema
-from . import runner, views
+from . import runner, timefmt, views
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
@@ -110,6 +110,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon,
                                  read_only=read_only)
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
+    templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     syncer = SyncRunner(config, env_file)
 

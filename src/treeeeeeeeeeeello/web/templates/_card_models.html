@@ -14,12 +14,12 @@
 
   <h5>Model calls that included this card ({{ m.calls | length }})</h5>
   {% if m.calls %}
-  <ul class="plain small">{% for c in m.calls %}<li><a href="/models/{{ c.id }}">#{{ c.id }}</a> {{ c.purpose }} <span class="muted">{{ c.at[5:16] | replace("T", " ") }}</span></li>{% endfor %}</ul>
+  <ul class="plain small">{% for c in m.calls %}<li><a href="/models/{{ c.id }}">#{{ c.id }}</a> {{ c.purpose }} <span class="muted">{{ c.at | ts }}</span></li>{% endfor %}</ul>
   {% else %}<p class="muted small">None.</p>{% endif %}
 
   <h5>This card's text under each template (exactly what gets embedded, before the prompt)</h5>
   {% for t in m.texts %}
-  <details><summary><b>{{ t.template }}</b> <span class="muted small">{{ t.composition }} · {{ t.text | length }} chars</span></summary>
+  <details open><summary><b>{{ t.template }}</b> <span class="muted small">{{ t.composition }} · {{ t.text | length }} chars</span></summary>
     <pre class="sent">{{ t.text }}</pre></details>
   {% endfor %}
 </div>

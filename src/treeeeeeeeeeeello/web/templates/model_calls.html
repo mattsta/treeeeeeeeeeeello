@@ -32,7 +32,7 @@
         <tr><th>#</th><th>at</th><th>purpose</th><th>model</th><th>run</th><th>status</th><th>ms</th><th>cards</th><th>sent</th><th>received</th></tr>
         {% for c in calls %}
         <tr class="{{ 'conflict' if c.error }}">
-          <td><a href="/models/{{ c.id }}">#{{ c.id }}</a></td><td>{{ c.at[5:16] | replace("T", " ") }}</td>
+          <td><a href="/models/{{ c.id }}">#{{ c.id }}</a></td><td>{{ c.at | ts }}</td>
           <td>{{ c.purpose }}</td><td><code>{{ c.model }}</code></td>
           <td>{% if c.run_id %}<a href="/runs/{{ c.run_id }}">#{{ c.run_id }}</a>{% endif %}</td>
           <td title="{{ c.error or '' }}">{{ c.status or "—" }}{% if c.error %} <span class="badge warn">error</span>{% endif %}</td>

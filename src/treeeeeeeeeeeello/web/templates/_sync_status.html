@@ -8,7 +8,7 @@
 <form hx-post="/sync" hx-target="#sync" hx-swap="innerHTML" class="sync-idle">
   {% if s and s.finished_at %}
   <span class="sync-line {{ 'err' if s.error else 'ok' }}" title="{{ s.lines | join('\n') }}">
-    {{ s.error or ("synced " ~ s.finished_at[11:16] ~ " UTC") }}
+    {% if s.error %}{{ s.error }}{% else %}synced {{ s.finished_at | ts }}{% endif %}
   </span>
   {% endif %}
   {% if read_only %}<span class="muted">sync disabled</span>{% else %}<button type="submit" title="Pull the latest state from Trello (read-only)">Sync now</button>{% endif %}

@@ -38,7 +38,7 @@
   <section class="section"><h2>Comments <span class="muted small">{{ s.comments | length }}</span></h2>
     <ul class="results">{% for c in s.comments %}
       <li><a href="/b/{{ c.board_id }}#card={{ c.card_id }}">{{ c.card }}</a>
-        <span class="muted small">{{ c.board }} · {{ c.username }} · {{ c.date[:10] }}</span>
+        <span class="muted small">{{ c.board }} · {{ c.username }} · {{ c.date | ts }}</span>
         <div class="muted small quote">{{ c.text }}</div></li>
     {% endfor %}</ul>
   </section>

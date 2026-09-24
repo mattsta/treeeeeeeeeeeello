@@ -13,7 +13,7 @@
         <td title="{{ r.error or '' }}">{{ r.status }}</td><td>{{ r.cards_in }}</td><td>{{ r.rows_out }}</td>
         <td>{% if r.model_calls %}<a href="/models?run={{ r.id }}">{{ r.model_calls }}</a>{% else %}0{% endif %}</td>
         <td>{% if r.synthetic %}<a href="/s/{{ r.synthetic | urlencode }}">{{ r.synthetic }}</a> <span class="muted">build {{ r.build_id }}</span>{% endif %}</td>
-        <td>{{ r.started_at[5:16] | replace("T", " ") }}</td></tr>
+        <td>{{ r.started_at | ts }}</td></tr>
       {% else %}
       <tr><td colspan="9" class="muted">No plugin runs yet.</td></tr>
       {% endfor %}

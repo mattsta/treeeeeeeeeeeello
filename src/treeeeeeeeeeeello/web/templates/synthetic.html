@@ -6,7 +6,7 @@
   <span class="badge synthetic-badge" title="Derived by rules from the mirror; placements are read-only">synthetic</span>
   <h1>{{ definition.name }}</h1>
   {% if build %}
-  <span class="muted">build {{ build.id }} · {{ build.built_at[:16] | replace("T", " ") }} · {{ build.cards_placed }} of {{ build.cards_in }} cards</span>
+  <span class="muted">build {{ build.id }} · {{ build.built_at | ts }} · {{ build.cards_placed }} of {{ build.cards_in }} cards</span>
   {% else %}
   <span class="muted">not built yet</span>
   {% endif %}

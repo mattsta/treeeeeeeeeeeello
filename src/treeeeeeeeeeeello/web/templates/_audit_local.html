@@ -30,7 +30,7 @@
         <tr><th>#</th><th>at</th><th>actor</th><th>op</th><th>target</th><th>payload</th><th></th></tr>
         {% for o in ops %}
         <tr class="{{ 'reverted' if o.reverted }}">
-          <td>{{ o.id }}</td><td>{{ o.at[:16] | replace("T", " ") }}</td><td>{{ o.actor }}</td><td>{{ o.op }}</td>
+          <td>{{ o.id }}</td><td>{{ o.at | ts }}</td><td>{{ o.actor }}</td><td>{{ o.op }}</td>
           <td>{% if o.kind == "card" %}<a href="/c/{{ o.target_id }}">{{ o.target_id[-8:] }}</a>{% else %}{{ o.kind }} {{ o.target_id[-8:] }}{% endif %}</td>
           <td class="clip">{{ pretty(o.payload) }}</td>
           <td>{% if o.op != "revert" and not o.reverted and not read_only %}

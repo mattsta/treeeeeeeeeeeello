@@ -84,6 +84,8 @@ def _card_tiles(conn: sqlite3.Connection, where: str, params: list[Any]) -> list
     cards = query.rows(
         conn,
         "SELECT c.id, c.board_id, c.list_id, c.name, c.closed, c.pos, c.due, c.due_complete, c.short_link,"
+        " (SELECT name FROM boards WHERE id = c.board_id) AS board_name,"
+        " (SELECT name FROM lists WHERE id = c.list_id) AS list_name,"
         " c.local_modified, c.local_new, (c.description IS NOT NULL AND c.description != '') AS has_description,"
         " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id) AS check_total,"
         " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id AND i.state = 'complete') AS check_done,"
@@ -125,7 +127,7 @@ def synthetic_columns(conn: sqlite3.Connection, name: str) -> tuple[Record | Non
             columns.append({"id": f"synthetic-{p['list_pos']}", "name": p["list_name"], "cards": []})
         tile = tiles.get(p["card_id"])
         if tile:  # a card deleted since the build simply drops out
-            columns[-1]["cards"].append({**tile, "reason": p["reason"], "score": p["score"]})
+            columns[-1]["cards"].append({**tile, "reason": p["reason"], "score": p["score"], "origin": True})
     return build, columns
 
 

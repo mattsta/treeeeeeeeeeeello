@@ -134,11 +134,11 @@
     <h4>💬 Comments &amp; notes</h4>
     <ul class="comments">
       {% for c in card.comments %}
-      <li><div class="who">{{ c.username or "?" }} <span class="muted">{{ c.date[:16] | replace("T", " ") }}</span></div>
+      <li><div class="who">{{ c.username or "?" }} <span class="muted">{{ c.date | ts }}</span></div>
         <div class="text md">{{ c.text | trello_md }}</div></li>
       {% endfor %}
       {% for n in card.notes %}
-      <li class="local"><div class="who">local note <span class="muted">{{ n.at[:16] | replace("T", " ") }}</span>
+      <li class="local"><div class="who">local note <span class="muted">{{ n.at | ts }}</span>
         {% if not read_only %}<button class="link" hx-post="/ops/{{ n.id }}/revert" hx-swap="none"
                 hx-on::after-request="htmx.ajax('GET', '/c/{{ card.id }}', '#panel')">remove</button>{% endif %}</div>
         <div class="text md">{{ n.text | md }}</div></li>
@@ -153,20 +153,20 @@
   </section>
 
   {% if card.activity %}
-  <details class="section">
+  <details class="section" open>
     <summary><h4>Activity ({{ card.activity | length }})</h4></summary>
     <ul class="plain small">
-      {% for a in card.activity | reverse %}<li><span class="muted">{{ a.date[:16] | replace("T", " ") }}</span> {{ a.type }} · {{ a.username or "" }}</li>{% endfor %}
+      {% for a in card.activity | reverse %}<li><span class="muted">{{ a.date | ts }}</span> {{ a.type }} · {{ a.username or "" }}</li>{% endfor %}
     </ul>
   </details>
   {% endif %}
 
   {% if card.versions %}
-  <details class="section">
+  <details class="section" open>
     <summary><h4>Mirror history ({{ card.versions | length }} version{{ "s" if card.versions | length != 1 }})</h4></summary>
     <ul class="plain small">
       {% for v in card.versions | reverse %}
-      <li><span class="muted">#{{ v.seq }} · {{ v.observed_at[:16] | replace("T", " ") }} · run {{ v.sync_run_id }}</span>
+      <li><span class="muted">#{{ v.seq }} · {{ v.observed_at | ts }} · run {{ v.sync_run_id }}</span>
         {% if v.deleted %}<span class="badge warn">deleted</span>{% endif %}
         {{ v.changed | join(", ") if loop.revindex > 1 else "first seen" }}</li>
       {% endfor %}
@@ -175,15 +175,15 @@
   {% endif %}
 
   {% if card.ops %}
-  <details class="section">
+  <details class="section" open>
     <summary><h4>Local op log ({{ card.ops | length }})</h4></summary>
     <ul class="plain small">
-      {% for o in card.ops %}<li class="{{ 'reverted' if o.reverted }}">#{{ o.id }} {{ o.op }} {{ pretty(o.payload) }} <span class="muted">{{ o.at[:16] | replace("T", " ") }}</span></li>{% endfor %}
+      {% for o in card.ops %}<li class="{{ 'reverted' if o.reverted }}">#{{ o.id }} {{ o.op }} {{ pretty(o.payload) }} <span class="muted">{{ o.at | ts }}</span></li>{% endfor %}
     </ul>
   </details>
   {% endif %}
 
-  <details class="section" hx-get="/c/{{ card.id }}/models" hx-trigger="toggle once" hx-target="find .lazy" hx-swap="innerHTML">
+  <details class="section" open hx-get="/c/{{ card.id }}/models" hx-trigger="load" hx-target="find .lazy" hx-swap="innerHTML">
     <summary><h4>Models &amp; embeddings</h4> <span class="muted small">what models saw of this card</span></summary>
     <div class="lazy muted small">loading…</div>
   </details>

@@ -26,7 +26,7 @@
       {% endfor %}
     </select>
   </form>
-  <span class="muted synced">mirror synced {{ (board.last_fetched_at or "never")[:16] | replace("T", " ") }}</span>
+  <span class="muted synced">mirror synced {{ board.last_fetched_at | ts }}</span>
 </div>
 {% include "_columns.html" %}
 {% endblock %}
