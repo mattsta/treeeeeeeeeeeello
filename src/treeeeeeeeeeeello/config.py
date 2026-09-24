@@ -83,7 +83,7 @@ class WorkspaceConfig:
     include_closed_boards: bool = False
     """Empty means every board in the workspace; otherwise board ids or names."""
     boards: tuple[str, ...] = ()
-    download_attachments: bool = False
+    download_attachments: bool = True
 
 
 @dataclass(frozen=True)
@@ -130,6 +130,6 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
             organization=ws["organization"],
             include_closed_boards=ws.get("include_closed_boards", False),
             boards=tuple(ws.get("boards", ())),
-            download_attachments=ws.get("download_attachments", False),
+            download_attachments=ws.get("download_attachments", settings.get("download_attachments", True)),
         )
     return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces)

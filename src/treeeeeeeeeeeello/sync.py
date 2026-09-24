@@ -24,6 +24,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+import httpx
+
 from .client import TrelloClient
 from .config import AppConfig, WorkspaceConfig
 from .store import BOARD_SCOPED_KINDS, Store, utcnow
@@ -44,6 +46,7 @@ class SyncReport:
     tombstones: int = 0
     actions_added: int = 0
     attachments_downloaded: int = 0
+    attachments_failed: int = 0
     requests: int = 0
     rate_wait_s: float = 0.0
 
@@ -80,6 +83,16 @@ class WorkspaceSync:
         board_selectors: tuple[str, ...] = (),
         download_attachments: bool | None = None,
     ) -> SyncReport:
+        """Sync this workspace. Raises SyncBusy if another sync holds the store."""
+        with self.store.sync_lock():
+            return self._run(full, board_selectors, download_attachments)
+
+    def _run(
+        self,
+        full: bool,
+        board_selectors: tuple[str, ...],
+        download_attachments: bool | None,
+    ) -> SyncReport:
         mode = "full" if full else "incremental"
         run_id = self.store.start_run(self.workspace.name, mode)
         report = SyncReport(run_id=run_id, mode=mode)
@@ -106,9 +119,11 @@ class WorkspaceSync:
                 if unchanged and not full:
                     report.boards_skipped.append(board["name"])
                     self.progress(f"· {board['name']}: unchanged since last sync")
-                    continue
-                self._sync_board(board["id"], run_id, report, full=full, last_action_id=(
-                    None if full or state is None else state["last_action_id"]))
+                else:
+                    self._sync_board(board["id"], run_id, report, full=full, last_action_id=(
+                        None if full or state is None else state["last_action_id"]))
+                # Every board, changed or not: files missing locally (never fetched,
+                # or a previous download failed/was interrupted) are fetched now.
                 if download:
                     self._download_attachments(board["id"], run_id, report)
         except BaseException as exc:
@@ -202,7 +217,14 @@ class WorkspaceSync:
                 continue
             relative = Path("attachments") / row["card_id"] / row["id"] / safe_filename(row["name"] or "file")
             destination = self.config.data_dir / relative
-            size = self.client.download(row["url"], destination)
+            try:
+                size = self.client.download(row["url"], destination)
+            except (httpx.HTTPError, OSError) as exc:
+                # Recorded and retried next sync; one bad file doesn't abort the import.
+                self.store.record_attachment_error(row["id"], row["card_id"], f"{type(exc).__name__}: {exc}", run_id)
+                report.attachments_failed += 1
+                self.progress(f"  ✗ {row['name']}: {exc}")
+                continue
             digest = hashlib.sha256(destination.read_bytes()).hexdigest()
             self.store.record_attachment_file(row["id"], row["card_id"], str(relative), size, digest, run_id)
             report.attachments_downloaded += 1

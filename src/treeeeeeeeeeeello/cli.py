@@ -11,11 +11,11 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from . import query, refs, spec
+from . import attachments, query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
 from .local import LocalError, LocalLayer
-from .store import Store
+from .store import Store, SyncBusy
 from .sync import WorkspaceSync
 
 app = typer.Typer(no_args_is_help=True, help="Read-only Trello mirror: sync, audit, and query locally.")
@@ -160,7 +160,7 @@ def fetch_all(
             sync = WorkspaceSync(trello, store, config, ws, progress=lambda m: err.print(f"  {m}"))
             try:
                 report = sync.run(full=full, board_selectors=tuple(board or ()), download_attachments=attachments)
-            except TrelloError as exc:
+            except (TrelloError, SyncBusy) as exc:
                 fail(f"{ws.name}: {exc}")
                 return
             summary = {"workspace": ws.name, **{k: v for k, v in vars(report).items() if k != "boards_skipped"}}
@@ -217,6 +217,17 @@ def status(as_json: JsonOpt = False) -> None:
     emit([{"table": k, "rows": v} for k, v in info["counts"].items()], False, title="Local store")
     emit(info["last_runs"], False, title="Recent sync runs")
     emit(info["boards"], False, title="Board cursors")
+
+
+@app.command("attachments")
+def attachments_cmd(
+    missing: Annotated[bool, typer.Option("--missing", help="Only files not stored locally.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Uploaded attachments and whether each file is stored locally (stored / missing / failed)."""
+    result = attachments.inventory(open_readonly(), missing_only=missing)
+    emit(result, as_json, title=f"Attachments ({len(result)})",
+         columns=("state", "board", "card", "name", "bytes", "downloaded_at", "errors", "last_error"))
 
 
 @app.command()

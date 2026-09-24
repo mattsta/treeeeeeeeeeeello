@@ -141,6 +141,39 @@ Measured on live data:
 - Boards deleted from or moved out of a workspace are not tombstoned yet.
   Their last state stays in the store.
 
+## Attachment files
+
+Uploaded attachment files are part of every import (`--no-attachments` or
+`download_attachments = false` skips them). After each board is processed,
+changed or not, every uploaded attachment without an `attachment_files`
+row is downloaded. So files that were never fetched, or whose earlier
+download failed or was interrupted, are picked up by the next ordinary sync.
+
+- Downloads go through the same rate limiter, retry/backoff, and `api_calls`
+  log as API requests.
+- Files are written as `<name>.part` and renamed only when complete.
+- A failed download is recorded in `attachment_errors` and doesn't abort the
+  sync.
+- `treeeeeeeeeeeello attachments [--missing]` and the `status` counts show
+  which files are stored, missing, or failed.
+- The auth header is sent only to `trello.com` hosts.
+
+## Sync lock and interrupted runs
+
+A sync holds an exclusive OS file lock (`<data_dir>/sync.lock`), so a second
+concurrent sync fails immediately with `another sync is running`. The OS
+releases the lock if the process dies, so a new sync that gets the lock knows
+any `sync_runs` row still marked `running` belongs to a dead process. It marks
+those runs `failed` ("interrupted …"), and the incremental cursors resume
+from the last board that committed.
+
+## Schema versions
+
+`meta.schema_version` records which `schema.sql` a store was built with.
+Opening a store for writing re-applies the idempotent schema and records the
+current version. Read-only commands check the version and upgrade an outdated
+store first, printing a notice.
+
 ## Rate limits
 
 Trello enforces rolling windows, currently **100 requests / 10 s per token**

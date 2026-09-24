@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import sqlite3
@@ -16,7 +17,41 @@ from typing import Any
 from . import normalize
 from .client import CallRecord
 
-SCHEMA_VERSION = "1"
+# Bump whenever schema.sql changes. Stores are upgraded by re-applying the
+# idempotent schema (CREATE ... IF NOT EXISTS) when their recorded version differs.
+#   1: initial      2: attachment_errors
+SCHEMA_VERSION = "2"
+
+
+class SchemaOutdated(RuntimeError):
+    pass
+
+
+def recorded_schema_version(db_path: Path) -> str | None:
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        return row[0] if row else None
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        conn.close()
+
+
+def ensure_schema(db_path: Path, allow_upgrade: bool = True) -> str | None:
+    """Bring an existing store's schema up to date. Returns the old version if
+    an upgrade happened, None if already current. With allow_upgrade=False an
+    outdated store raises SchemaOutdated instead of being written to."""
+    current = recorded_schema_version(db_path)
+    if current == SCHEMA_VERSION:
+        return None
+    if not allow_upgrade:
+        raise SchemaOutdated(
+            f"store schema is v{current}, this version needs v{SCHEMA_VERSION}; "
+            "run any writable command once (e.g. `treeeeeeeeeeeello status`) to upgrade it"
+        )
+    Store(db_path).close()
+    return current or "none"
 
 # Object kinds that belong to a board and are fully re-listed on every board
 # fetch, so their absence in a fetch means Trello deleted them.
@@ -30,6 +65,10 @@ def utcnow() -> str:
 def content_hash(raw: dict[str, Any]) -> str:
     canonical = json.dumps(normalize.hashable(raw), sort_keys=True, separators=(",", ":"))
     return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+class SyncBusy(RuntimeError):
+    pass
 
 
 @dataclass
@@ -55,7 +94,9 @@ class Store:
             self.conn.execute("PRAGMA journal_mode = WAL")
             self.conn.executescript(resources.files(__package__).joinpath("schema.sql").read_text())
             self.conn.execute(
-                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,)
+                "INSERT INTO meta (key, value) VALUES ('schema_version', ?)"
+                " ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+                (SCHEMA_VERSION,),
             )
             self.conn.commit()
 
@@ -78,6 +119,29 @@ class Store:
             raise
 
     # --- sync runs ---------------------------------------------------------------
+
+    @contextmanager
+    def sync_lock(self) -> Iterator[None]:
+        """Exclusive per-store sync lock (an OS file lock, released if the process
+        dies). Holding it proves no other sync is live, so any run still marked
+        'running' was interrupted and is closed out as failed."""
+        lock_path = self.path.parent / "sync.lock"
+        with lock_path.open("w") as fh:
+            try:
+                fcntl.flock(fh, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                raise SyncBusy(f"another sync is running against {self.path}") from None
+            try:
+                with self.transaction() as conn:
+                    conn.execute(
+                        "UPDATE sync_runs SET status = 'failed', finished_at = ?,"
+                        " error = 'interrupted: the process ended before this run finished'"
+                        " WHERE status = 'running'",
+                        (utcnow(),),
+                    )
+                yield
+            finally:
+                fcntl.flock(fh, fcntl.LOCK_UN)
 
     def start_run(self, workspace: str, mode: str) -> int:
         with self.transaction() as conn:
@@ -216,6 +280,13 @@ class Store:
         return self.conn.execute(
             "SELECT * FROM attachment_files WHERE attachment_id = ?", (attachment_id,)
         ).fetchone()
+
+    def record_attachment_error(self, attachment_id: str, card_id: str, error: str, run_id: int) -> None:
+        self.conn.execute(
+            "INSERT INTO attachment_errors (attachment_id, card_id, at, sync_run_id, error) VALUES (?, ?, ?, ?, ?)",
+            (attachment_id, card_id, utcnow(), run_id, error),
+        )
+        self.conn.commit()
 
     def record_attachment_file(
         self, attachment_id: str, card_id: str, local_path: str, size: int, sha256: str, run_id: int

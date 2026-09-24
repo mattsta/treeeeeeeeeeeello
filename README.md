@@ -46,7 +46,7 @@ uv run treeeeeeeeeeeello fetch-all                         # all configured work
 uv run treeeeeeeeeeeello fetch-all --workspace family      # one workspace (repeatable)
 uv run treeeeeeeeeeeello fetch-all --board "Homework"      # specific boards
 uv run treeeeeeeeeeeello fetch-all --full                  # ignore cursors, refetch everything
-uv run treeeeeeeeeeeello fetch-all --attachments           # also download uploaded files
+uv run treeeeeeeeeeeello fetch-all --no-attachments        # skip attachment files (stored by default)
 ```
 
 `sync` is an alias for `fetch-all`.
@@ -117,6 +117,7 @@ Trello.** You can inspect and undo the same edits from the CLI with
 
 ```sh
 uv run treeeeeeeeeeeello status                  # row counts, recent runs, per-board cursors
+uv run treeeeeeeeeeeello attachments --missing   # attachment files not (yet) stored, with last error
 uv run treeeeeeeeeeeello calls --run 3           # each API call with rate-limit headroom
 uv run treeeeeeeeeeeello history card <id>       # every version of an object and what changed
 uv run treeeeeeeeeeeello rebuild                 # regenerate derived tables from the ledger

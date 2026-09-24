@@ -12,6 +12,7 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -129,24 +130,7 @@ class TrelloClient:
             response = self._http.get(path, params=params)
             self.request_count += 1
             self.limiter.observe(response.headers)
-            if self.observer:
-                token_bucket = self.limiter.buckets.get("api-token")
-                key_bucket = self.limiter.buckets.get("api-key")
-                self.observer(
-                    CallRecord(
-                        method="GET",
-                        path=path,
-                        params=params,
-                        status=response.status_code,
-                        duration_ms=(time.perf_counter() - started) * 1000,
-                        response_bytes=len(response.content),
-                        attempt=attempt,
-                        rate_limit={
-                            "token_remaining": token_bucket.remaining if token_bucket else None,
-                            "key_remaining": key_bucket.remaining if key_bucket else None,
-                        },
-                    )
-                )
+            self._record(path, params, response.status_code, started, len(response.content), attempt)
             if response.status_code in RETRY_STATUSES and attempt < self.max_attempts:
                 self.limiter.backoff(attempt, response.headers.get("retry-after"))
                 continue
@@ -154,6 +138,21 @@ class TrelloClient:
                 raise TrelloError(response.status_code, path, response.text)
             return response
         raise AssertionError("unreachable")
+
+    def _record(self, path: str, params: dict[str, str], status: int, started: float, size: int,
+                attempt: int) -> None:
+        if not self.observer:
+            return
+        token_bucket = self.limiter.buckets.get("api-token")
+        key_bucket = self.limiter.buckets.get("api-key")
+        self.observer(CallRecord(
+            method="GET", path=path, params=params, status=status,
+            duration_ms=(time.perf_counter() - started) * 1000, response_bytes=size, attempt=attempt,
+            rate_limit={
+                "token_remaining": token_bucket.remaining if token_bucket else None,
+                "key_remaining": key_bucket.remaining if key_bucket else None,
+            },
+        ))
 
     def get(self, path: str, **params: str) -> Any:
         return self._send(path, params).json()
@@ -210,16 +209,32 @@ class TrelloClient:
             before = page[-1]["id"]
 
     def download(self, url: str, destination: Path) -> int:
-        """Stream an attachment to disk. Trello-hosted files need the auth header."""
-        self.limiter.acquire()
+        """Stream an attachment to disk, rate-limited, retried, and logged like
+        every API call. Writes to `<name>.part` and renames on success, so an
+        interrupted download never leaves a truncated file in place."""
+        host = urlsplit(url).hostname or ""
+        is_trello = host == "trello.com" or host.endswith(".trello.com")
+        headers = {"Authorization": self._auth_header} if is_trello else {}  # never sent to other hosts
+        log_path = urlsplit(url).path if is_trello else url
         destination.parent.mkdir(parents=True, exist_ok=True)
-        headers = {"Authorization": self._auth_header} if "trello.com" in url else {}
-        total = 0
-        with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=120) as response:
-            self.request_count += 1
+        partial = destination.with_name(destination.name + ".part")
+        for attempt in range(1, self.max_attempts + 1):
+            self.limiter.acquire()
+            started = time.perf_counter()
+            total = 0
+            with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=120) as response:
+                self.request_count += 1
+                self.limiter.observe(response.headers)
+                if response.status_code < 400:
+                    with partial.open("wb") as fh:
+                        for chunk in response.iter_bytes():
+                            fh.write(chunk)
+                            total += len(chunk)
+            self._record(log_path, {}, response.status_code, started, total, attempt)
+            if response.status_code in RETRY_STATUSES and attempt < self.max_attempts:
+                self.limiter.backoff(attempt, response.headers.get("retry-after"))
+                continue
             response.raise_for_status()
-            with destination.open("wb") as fh:
-                for chunk in response.iter_bytes():
-                    fh.write(chunk)
-                    total += len(chunk)
-        return total
+            partial.replace(destination)
+            return total
+        raise AssertionError("unreachable")

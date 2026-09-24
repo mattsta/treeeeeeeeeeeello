@@ -5,17 +5,22 @@ from __future__ import annotations
 
 import json
 import sqlite3
+import sys
 from pathlib import Path
 from typing import Any
 
-from . import refs
+from . import refs, store
 
 Record = dict[str, Any]
 
 
-def connect_readonly(db_path: Path) -> sqlite3.Connection:
+def connect_readonly(db_path: Path, allow_upgrade: bool = True) -> sqlite3.Connection:
+    """Read-only connection. An outdated store schema is upgraded first (a
+    notice goes to stderr), or refused when allow_upgrade=False."""
     if not db_path.exists():
         raise FileNotFoundError(f"no local store at {db_path}; run `treeeeeeeeeeeello fetch-all` first")
+    if (old := store.ensure_schema(db_path, allow_upgrade)) is not None:
+        print(f"upgraded store schema v{old} → v{store.SCHEMA_VERSION}", file=sys.stderr)
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
@@ -206,6 +211,11 @@ def status(conn: sqlite3.Connection) -> Record:
                       "members", "object_versions", "api_calls")
     }
     counts["comments"] = conn.execute("SELECT count(*) FROM comments").fetchone()[0]
+    counts["attachment_files_stored"] = conn.execute("SELECT count(*) FROM attachment_files").fetchone()[0]
+    counts["attachment_files_missing"] = conn.execute(
+        "SELECT count(*) FROM attachments a WHERE a.is_upload = 1"
+        " AND NOT EXISTS (SELECT 1 FROM attachment_files f WHERE f.attachment_id = a.id)"
+    ).fetchone()[0]
     return {
         "counts": counts,
         "last_runs": rows(conn, "SELECT * FROM sync_runs ORDER BY id DESC LIMIT 5"),

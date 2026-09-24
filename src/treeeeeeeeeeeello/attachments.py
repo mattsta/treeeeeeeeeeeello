@@ -85,6 +85,28 @@ def for_card(conn: sqlite3.Connection, card_id: str) -> list[Attachment]:
     return [_from_row(r) for r in conn.execute(f"{_SELECT} WHERE a.card_id = ? ORDER BY a.date, a.id", (card_id,))]
 
 
+def inventory(conn: sqlite3.Connection, missing_only: bool = False) -> list[dict]:
+    """Every uploaded attachment with its local state: stored, missing, or
+    failed (missing with recorded download errors; latest error included)."""
+    rows = conn.execute(
+        "SELECT a.id, a.name, a.bytes, b.name AS board, c.short_link AS card,"
+        " f.local_path, f.downloaded_at,"
+        " (SELECT count(*) FROM attachment_errors e WHERE e.attachment_id = a.id) AS errors,"
+        " (SELECT e.error FROM attachment_errors e WHERE e.attachment_id = a.id ORDER BY e.id DESC LIMIT 1)"
+        "   AS last_error"
+        " FROM attachments a JOIN cards c ON c.id = a.card_id JOIN boards b ON b.id = c.board_id"
+        " LEFT JOIN attachment_files f ON f.attachment_id = a.id"
+        " WHERE a.is_upload = 1 ORDER BY b.name, a.date"
+    ).fetchall()
+    out = []
+    for r in rows:
+        state = "stored" if r["local_path"] else ("failed" if r["errors"] else "missing")
+        if missing_only and state == "stored":
+            continue
+        out.append({"state": state, **dict(r)})
+    return out
+
+
 def local_file(data_dir: Path, attachment: Attachment) -> Path:
     """Absolute path of the stored file, confined to the data dir."""
     if attachment.local_path is None:

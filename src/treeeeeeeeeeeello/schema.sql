@@ -91,6 +91,18 @@ CREATE TABLE IF NOT EXISTS attachment_files (
     sync_run_id    INTEGER REFERENCES sync_runs(id)
 );
 
+-- Failed download attempts (append-only). A file with errors but no
+-- attachment_files row is retried on every sync until it succeeds.
+CREATE TABLE IF NOT EXISTS attachment_errors (
+    id             INTEGER PRIMARY KEY,
+    attachment_id  TEXT NOT NULL,
+    card_id        TEXT NOT NULL,
+    at             TEXT NOT NULL,
+    sync_run_id    INTEGER REFERENCES sync_runs(id),
+    error          TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS attachment_errors_att ON attachment_errors(attachment_id);
+
 -- Latest version pointer per object (fast "has this changed?" checks).
 CREATE TABLE IF NOT EXISTS object_heads (
     kind         TEXT NOT NULL,
