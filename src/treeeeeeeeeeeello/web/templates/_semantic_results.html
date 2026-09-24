@@ -1,0 +1,36 @@
+{% if reason %}
+<p class="muted small">{{ reason }}</p>
+{% elif r %}
+{% set n = r.profiles | length %}
+{% if not compact %}
+<p class="muted small">Every embedding model ranked all {{ r.cards_searched }} open cards (text template <code>{{ r.template }}</code>).
+  Each model embeds the query with its own published query prompt and compares it with its document vectors.
+  The <span class="badge agree">3/3</span> badge shows how many models put a card in their top {{ r.k }}.</p>
+{% endif %}
+<div class="semantic-grid" style="--cols: {{ [n, 1] | max }}">
+  {% for name, hits in r.profiles.items() %}
+  <section class="semantic-col">
+    <h4>{{ name }}
+      {% if r.query_calls and r.query_calls[name] %}<a class="muted small" href="/models/{{ r.query_calls[name] }}" title="The recorded query-embedding call">query call #{{ r.query_calls[name] }}</a>{% endif %}</h4>
+    <ol class="semantic-hits">
+      {% for h in hits %}
+      {% set c = h.card %}
+      <li>
+        <div class="hit-head">
+          <span class="sim" title="cosine similarity">{{ "%.3f" | format(h.similarity) }}</span>
+          <span class="badge {{ 'agree' if h.agreement == n and n > 1 }}" title="models with this card in their top {{ r.k }}">{{ h.agreement }}/{{ n }}</span>
+          <a href="/b/{{ c.board_id }}#card={{ c.id }}">{{ c.name }}</a>
+        </div>
+        <div class="muted small">{{ c.board }} › {{ c.list }} · <a href="/c/{{ c.id }}" title="card page: includes exactly what was embedded for this card">embedded text</a></div>
+      </li>
+      {% else %}
+      <li class="muted small">no results</li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endfor %}
+  {% for name, error in r.errors.items() %}
+  <section class="semantic-col"><h4>{{ name }}</h4><p class="warn-text small">{{ error }}</p></section>
+  {% endfor %}
+</div>
+{% endif %}

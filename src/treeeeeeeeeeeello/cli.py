@@ -325,9 +325,26 @@ def cards(
 def search(
     q: Annotated[str, typer.Argument(help="Text or any ref form (shortLink, id, id suffix, URL, name).")],
     limit: int = 25,
+    semantic: Annotated[bool, typer.Option("--semantic", help="Search by meaning with every embedding model.")] = False,
+    template: Annotated[str, typer.Option(help="Card text template for --semantic (T0–T5).")] = "T3",
     as_json: JsonOpt = False,
 ) -> None:
-    """Search cards, boards, attachment file names, and comments at once."""
+    """Search cards, boards, attachment file names, and comments at once (or by meaning with --semantic)."""
+    if semantic:
+        from .plugins import semantic as semantic_search
+
+        with Store(state.config().db_path) as store:
+            result = semantic_search.search(store.conn, embedding_profiles(None), q, template, k=min(limit, 25))
+        if as_json:
+            emit(result, True)
+            return
+        for name, hits in result["profiles"].items():
+            emit([{"sim": h["similarity"], "agree": f"{h['agreement']}/{len(result['profiles'])}",
+                   "ref": h["card"].get("short_link"), "board": h["card"].get("board"), "name": h["card"].get("name")}
+                  for h in hits], False, title=f"{name} ({template}) · query call #{result['query_calls'].get(name)}")
+        for name, error in result["errors"].items():
+            err.print(f"[red]{name}:[/red] {error}")
+        return
     found = query.search(open_readonly(), q, limit)
     if as_json:
         emit(found, True)

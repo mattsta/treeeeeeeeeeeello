@@ -115,7 +115,7 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
 - **Sync now** runs a read-only incremental sync in the background.
 - **Eval:** blind relevance judging of every strategy's results (models × card templates vs a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy (`treeeeeeeeeeeello eval seed | run | metrics`).
 - **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
-- **Search** (top bar, or press `/`): any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
+- **Search** (top bar, or press `/`): by meaning with every embedding model side by side (similarity and "found by N/3 models" per hit, template selector, links to the recorded query calls), plus keyword search over any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
 
 All edits go to the append-only local op log. **Nothing is ever written to
 Trello.** You can inspect and undo the same edits from the CLI with
@@ -135,6 +135,7 @@ uv run treeeeeeeeeeeello embed status                 # profiles, model files, s
 uv run treeeeeeeeeeeello embed audit                  # does each profile work? (see below)
 uv run treeeeeeeeeeeello embed cards --template T3    # pre-compute card embeddings
 uv run treeeeeeeeeeeello embed templates --card aB3dE5gH   # exactly what a card contributes
+uv run treeeeeeeeeeeello search --semantic "how to avoid big trading losses"   # every model side by side
 uv run treeeeeeeeeeeello plugins run similar -p 'query="database replication"'
 ```
 

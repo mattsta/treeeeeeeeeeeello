@@ -1,10 +1,27 @@
 {% extends "base.html" %}
 {% block title %}Search: {{ s.q }} · treeeeeeeeeeeello{% endblock %}
 {% block main %}
-<div class="page narrow search-page">
+<div class="page search-page">
   <h1>Results for “{{ s.q }}”</h1>
   {% set total = s.cards | length + s.boards | length + s.attachments | length + s.comments | length %}
-  {% if not total %}<p class="empty">Nothing matches. Try part of a card title, a ref like <code>kL7mN9pQ</code>, a Trello URL, or a file name.</p>{% endif %}
+  {% if s.q %}
+  <section class="section">
+    <h2>Semantic matches <span class="muted small">by meaning, every model side by side</span></h2>
+    <form class="row small" hx-get="/search/semantic" hx-target="#semantic" hx-trigger="change" hx-indicator="#semantic-loading">
+      <input type="hidden" name="q" value="{{ s.q }}">
+      <label>card text template
+        <select name="template">
+          {% for key, desc in templates_.items() %}<option value="{{ key }}" {{ 'selected' if key == 'T3' }}>{{ key }} · {{ desc }}</option>{% endfor %}
+        </select></label>
+      <span id="semantic-loading" class="htmx-indicator muted">embedding query with each model…</span>
+    </form>
+    <div id="semantic" hx-get="/search/semantic?q={{ s.q | urlencode }}" hx-trigger="load" hx-swap="innerHTML">
+      <p class="muted small">embedding the query with each model (first search may take a few seconds while model servers start)…</p>
+    </div>
+  </section>
+  <h2 class="keyword-head">Keyword matches</h2>
+  {% endif %}
+  {% if not total %}<p class="empty">No keyword matches. Try part of a card title, a ref like <code>kL7mN9pQ</code>, a Trello URL, or a file name.</p>{% endif %}
 
   {% if s.boards %}
   <section class="section"><h2>Boards</h2>

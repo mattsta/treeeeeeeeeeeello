@@ -24,13 +24,16 @@ from markupsafe import Markup
 from .. import attachments, highlight, markdown, query, refs
 from ..config import AppConfig
 from ..embedding.profiles import default_profile
+from ..embedding.profiles import from_config as embedding_profiles_from
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
 from ..plugins import evaluation
 from ..plugins import runner as plugin_runner
+from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
+from ..plugins.vectors import DEFAULT_TEMPLATE, TEMPLATES
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import runner, timefmt, views
 from .sync_runner import SyncRunner
@@ -440,6 +443,28 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         found = query.search(ctx.conn, q)
         if found["exact"] and not any(found[k] for k in ("attachments", "comments")) and len(found["cards"]) <= 1:
             return RedirectResponse(location(ctx, found["exact"]["kind"], found["exact"]["id"]), status_code=303)
-        return render(request, "search.html", s=found)
+        return render(request, "search.html", s=found, templates_=TEMPLATES)
+
+    def all_profiles() -> list:
+        return list(embedding_profiles_from(config)[1].values())
+
+    @app.get("/search/semantic", response_class=HTMLResponse)
+    def search_semantic(request: Request, ctx: DB, q: str, template: str = DEFAULT_TEMPLATE):
+        """Semantic results from every embedding profile, side by side (lazy-loaded)."""
+        if read_only:
+            return render(request, "_semantic_results.html", r=None, q=q, reason=(
+                "Semantic search is off in read-only mode: every model call is recorded, which needs writes."))
+        if template not in TEMPLATES:
+            raise HTTPException(400, f"unknown template {template!r}")
+        result = semantic.search(ctx.conn, all_profiles(), q, template)
+        return render(request, "_semantic_results.html", r=result, q=q, reason=None)
+
+    @app.get("/c/{card_id}/similar", response_class=HTMLResponse)
+    def card_similar(request: Request, ctx: DB, card_id: str, template: str = DEFAULT_TEMPLATE):
+        if read_only:
+            return render(request, "_semantic_results.html", r=None, q=None, reason=(
+                "Similar cards are off in read-only mode: every model call is recorded, which needs writes."))
+        result = guard(lambda: semantic.similar_to(ctx.conn, all_profiles(), card_id, template))
+        return render(request, "_semantic_results.html", r=result, q=None, reason=None, compact=True)
 
     return app
