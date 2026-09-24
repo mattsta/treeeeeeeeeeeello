@@ -1,6 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Search: {{ s.q }} · treeeeeeeeeeeello{% endblock %}
 {% block main %}
+{% from "_crumbs.html" import crumbs, card_crumbs %}
 <div class="page search-page">
   <h1>Results for “{{ s.q }}”</h1>
   {% set total = s.cards | length + s.boards | length + s.attachments | length + s.comments | length %}
@@ -35,7 +36,7 @@
   <section class="section"><h2>Cards <span class="muted small">{{ s.cards | length }}</span></h2>
     <ul class="results">{% for c in s.cards %}
       <li><a href="/b/{{ c.board_id }}#card={{ c.id }}">{{ c.name }}</a>
-        <span class="muted small">{{ c.board }} › {{ c.list }}</span> <code>{{ c.ref or c.id }}</code>
+        <span class="muted small">{{ card_crumbs(c, cls="crumbs inline") }}</span> <code>{{ c.ref or c.id }}</code>
         {% if c.closed %}<span class="badge">archived</span>{% endif %}</li>
     {% endfor %}</ul>
   </section>
@@ -45,7 +46,7 @@
   <section class="section"><h2>Attachments <span class="muted small">{{ s.attachments | length }}</span></h2>
     <ul class="results">{% for a in s.attachments %}
       <li><button class="link" hx-get="/a/{{ a.id }}" hx-target="#modal" hx-swap="innerHTML">{{ a.name }}</button>
-        <span class="muted small">on <a href="/b/{{ a.board_id }}#card={{ a.card_id }}">{{ a.card }}</a> · {{ a.board }} › {{ a.list }}</span>
+        <span class="muted small">on {{ crumbs(a.board_id, a.board, a.list_id, a.list, a.card_id, a.card, a.workspace_id, a.workspace, "crumbs inline") }}</span>
         <code>{{ a.card_ref }}</code>{% if not a.stored %} <span class="badge warn">not stored</span>{% endif %}</li>
     {% endfor %}</ul>
   </section>
@@ -55,7 +56,7 @@
   <section class="section"><h2>Comments <span class="muted small">{{ s.comments | length }}</span></h2>
     <ul class="results">{% for c in s.comments %}
       <li><a href="/b/{{ c.board_id }}#card={{ c.card_id }}">{{ c.card }}</a>
-        <span class="muted small">{{ c.board }} · {{ c.username }} · {{ c.date | ts }}</span>
+        <span class="muted small">{{ crumbs(c.board_id, c.board, c.list_id, c.list, None, None, c.workspace_id, c.workspace, "crumbs inline") }} · {{ c.username }} · {{ c.date | ts }}</span>
         <div class="muted small quote">{{ c.text }}</div></li>
     {% endfor %}</ul>
   </section>

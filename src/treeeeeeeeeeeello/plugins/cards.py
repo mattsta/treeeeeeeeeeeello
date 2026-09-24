@@ -53,13 +53,15 @@ def load(
     rows = query.rows(
         conn,
         "SELECT c.id, c.name, c.description, c.closed, c.due, c.due_complete, c.pos, c.short_link,"
-        " c.date_last_activity, c.local_modified, c.local_new, c.board_id, b.name AS board, l.name AS list,"
+        " c.date_last_activity, c.local_modified, c.local_new, c.board_id, b.name AS board, c.list_id, l.name AS list,"
+        " w.display_name AS workspace,"
         " l.pos AS list_pos, b.workspace_id, m.created_at,"
         " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id) AS check_total,"
         " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id AND i.state = 'complete') AS check_done,"
         " (SELECT count(*) FROM comments cm WHERE cm.card_id = c.id) AS comments,"
         " (SELECT count(*) FROM attachments a WHERE a.card_id = c.id) AS attachments"
         " FROM eff_cards c JOIN boards b ON b.id = c.board_id LEFT JOIN lists l ON l.id = c.list_id"
+        " LEFT JOIN workspaces w ON w.id = b.workspace_id"
         " LEFT JOIN cards m ON m.id = c.id"
         f" WHERE {' AND '.join(where)} ORDER BY b.name, l.pos, c.pos",
         params,

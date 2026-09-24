@@ -1,6 +1,7 @@
 <div class="panel-inner" data-card-id="{{ card.id }}">
   <header class="panel-head">
-    <div class="crumbs muted">{{ card.board_name }} › {{ card.list_name }}</div>
+    {% from "_crumbs.html" import crumbs %}
+    {{ crumbs(card.board_id, card.board_name, card.list_id, card.list_name, card.id, card.name, card.workspace_id, card.workspace_name, "crumbs muted") }}
     <button class="icon close" onclick="closePanel()" title="Close (Esc)">✕</button>
   </header>
 

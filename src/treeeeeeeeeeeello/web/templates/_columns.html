@@ -2,7 +2,7 @@
      hx-get="/b/{{ board.id }}/columns" hx-include=".filters" hx-trigger="boardChanged from:body"
      hx-swap="outerHTML">
   {% for lst in columns %}
-  <section class="column">
+  <section class="column" id="list-{{ lst.id }}">
     <header class="column-head">
       <h3>{{ lst.name }}</h3>
       <span class="count">{{ lst.cards | length }}</span>

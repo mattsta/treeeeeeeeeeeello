@@ -203,11 +203,20 @@
     }
   });
 
-  // Deep link: /b/<board>#card=<id> reopens that card's panel.
+  // Deep links: /b/<board>#card=<id> reopens that card's panel;
+  // /b/<board>#list=<id> scrolls to that list and highlights it.
   function openFromHash() {
     var m = location.hash.match(/^#card=([\w-]+)$/);
     if (m && document.getElementById("panel") && document.getElementById("panel").classList.contains("panel")) {
       htmx.ajax("GET", "/c/" + m[1], { target: "#panel", swap: "innerHTML" });
+    }
+    var l = location.hash.match(/^#list=([\w-]+)$/);
+    var column = l && document.getElementById("list-" + l[1]);
+    if (column) {
+      column.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      column.classList.remove("flash");
+      void column.offsetWidth;  // restart the highlight animation
+      column.classList.add("flash");
     }
   }
   document.addEventListener("DOMContentLoaded", openFromHash);
@@ -318,6 +327,27 @@
     return request();
   }
   window.jobFetch = jobFetch;
+
+  // Where a card lives, every part a link: the same rules as the crumbs macro
+  // (templates/_crumbs.html). c: {workspace, workspace_id, board, board_id,
+  // list, list_id, id, name}; withCard also links the card itself.
+  window.crumbs = function (c, withCard) {
+    var nav = document.createElement("nav");
+    nav.className = "crumbs inline";
+    var parts = [];
+    if (c.workspace) parts.push([c.workspace, c.workspace_id ? "/#ws-" + c.workspace_id : null, "Workspace"]);
+    if (c.board) parts.push([c.board, c.board_id ? "/b/" + c.board_id : null, "Board"]);
+    if (c.list) parts.push([c.list, c.board_id && c.list_id ? "/b/" + c.board_id + "#list=" + c.list_id : null, "List, in its board"]);
+    if (withCard && c.name) parts.push([c.name, c.board_id && c.id ? "/b/" + c.board_id + "#card=" + c.id : null, "This card, in its board"]);
+    parts.forEach(function (p, i) {
+      if (i) { var sep = document.createElement("span"); sep.className = "sep"; sep.textContent = " › "; nav.appendChild(sep); }
+      var el = document.createElement(p[1] ? "a" : "span");
+      if (p[1]) el.href = p[1];
+      el.title = p[2]; el.textContent = p[0];
+      nav.appendChild(el);
+    });
+    return nav;
+  };
 
   // One line describing a job, for status lines.
   window.jobLine = function (job, ahead) {

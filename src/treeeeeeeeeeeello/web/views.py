@@ -182,6 +182,9 @@ def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Rec
     card = layer.card(card_id)
     card["list_name"] = (query.rows(conn, "SELECT name FROM lists WHERE id = ?", (card["list_id"],)) or [{}])[0].get(
         "name")
+    ws = (query.rows(conn, "SELECT w.id, w.display_name FROM boards b JOIN workspaces w ON w.id = b.workspace_id"
+                           " WHERE b.id = ?", (card["board_id"],)) or [{}])[0]
+    card["workspace_id"], card["workspace_name"] = ws.get("id"), ws.get("display_name")
     card["board_name"] = (query.rows(conn, "SELECT name FROM boards WHERE id = ?", (card["board_id"],)) or [{}])[
         0].get("name")
     card["lists"] = query.rows(

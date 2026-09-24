@@ -1,0 +1,22 @@
+{#- Where a card lives: workspace › board › list › card, every part a link.
+    Used wherever a card appears outside its board (panel, search, similar,
+    eval, explorer, synthetic boards). Parts without an id render as text.
+      workspace → /#ws-<id>          (its section on the home page)
+      board     → /b/<id>
+      list      → /b/<id>#list=<id>  (scrolls to the list and highlights it)
+      card      → /b/<id>#card=<id>  (the card in its real board, panel open) -#}
+{% macro crumbs(board_id=None, board=None, list_id=None, list=None, card_id=None, card=None,
+                workspace_id=None, workspace=None, cls="crumbs") -%}
+<nav class="{{ cls }}" aria-label="Where this card lives">
+  {%- if workspace %}{% if workspace_id %}<a href="/#ws-{{ workspace_id }}" title="Workspace">{{ workspace }}</a>{% else %}<span>{{ workspace }}</span>{% endif %}<span class="sep"> › </span>{% endif -%}
+  {%- if board %}{% if board_id %}<a href="/b/{{ board_id }}" title="Board">{{ board }}</a>{% else %}<span>{{ board }}</span>{% endif %}{% endif -%}
+  {%- if list %}<span class="sep"> › </span>{% if board_id and list_id %}<a href="/b/{{ board_id }}#list={{ list_id }}" title="List, in its board">{{ list }}</a>{% else %}<span>{{ list }}</span>{% endif %}{% endif -%}
+  {%- if card %}<span class="sep"> › </span>{% if board_id and card_id %}<a href="/b/{{ board_id }}#card={{ card_id }}" title="This card, in its board">{{ card }}</a>{% else %}<span>{{ card }}</span>{% endif %}{% endif -%}
+</nav>
+{%- endmacro %}
+
+{#- A card row from plugins.cards.load (keys: board, board_id, list, list_id, workspace, workspace_id, id, name). -#}
+{% macro card_crumbs(c, with_card=False, cls="crumbs") -%}
+{{ crumbs(c.board_id, c.board, c.list_id, c.list, c.id if with_card else None, c.name if with_card else None,
+          c.workspace_id, c.workspace, cls) }}
+{%- endmacro %}

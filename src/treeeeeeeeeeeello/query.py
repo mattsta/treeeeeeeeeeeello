@@ -257,8 +257,10 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
     ref_ids = refs.resolve_many(conn, "card", q)
     out["cards"] = rows(
         conn,
-        "SELECT c.id, c.short_link AS ref, c.name, c.closed, b.name AS board, l.name AS list, c.board_id"
+        "SELECT c.id, c.short_link AS ref, c.name, c.closed, b.name AS board, l.name AS list, c.board_id, c.list_id,"
+        " b.workspace_id, w.display_name AS workspace"
         " FROM eff_cards c JOIN boards b ON b.id = c.board_id LEFT JOIN lists l ON l.id = c.list_id"
+        " LEFT JOIN workspaces w ON w.id = b.workspace_id"
         f" WHERE c.name LIKE ? OR c.description LIKE ? OR c.short_link = ?"
         f"{' OR c.id IN (' + ', '.join('?' for _ in ref_ids) + ')' if ref_ids else ''}"
         " ORDER BY c.closed, c.date_last_activity DESC LIMIT ?",
@@ -273,17 +275,21 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
     out["attachments"] = rows(
         conn,
         "SELECT a.id, a.name, a.card_id, c.short_link AS card_ref, c.name AS card, b.name AS board,"
-        " l.name AS list, c.board_id, (f.attachment_id IS NOT NULL) AS stored"
+        " l.name AS list, c.board_id, c.list_id, b.workspace_id, w.display_name AS workspace,"
+        " (f.attachment_id IS NOT NULL) AS stored"
         " FROM attachments a JOIN eff_cards c ON c.id = a.card_id JOIN boards b ON b.id = c.board_id"
         " LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN attachment_files f ON f.attachment_id = a.id"
+        " LEFT JOIN workspaces w ON w.id = b.workspace_id"
         " WHERE a.name LIKE ? OR a.id = ? ORDER BY a.date DESC LIMIT ?",
         [like, q, limit],
     )
     out["comments"] = rows(
         conn,
         "SELECT cm.id, cm.card_id, c.short_link AS card_ref, c.name AS card, b.name AS board, c.board_id,"
+        " c.list_id, l.name AS list, b.workspace_id, w.display_name AS workspace,"
         " cm.date, cm.username, substr(cm.text, 1, 240) AS text"
         " FROM comments cm JOIN eff_cards c ON c.id = cm.card_id JOIN boards b ON b.id = c.board_id"
+        " LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN workspaces w ON w.id = b.workspace_id"
         " WHERE cm.text LIKE ? ORDER BY cm.date DESC LIMIT ?",
         [like, limit],
     )

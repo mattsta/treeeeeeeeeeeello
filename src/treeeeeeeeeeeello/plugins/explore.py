@@ -146,7 +146,8 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
         unit = units.get(key)
         card = by_id[unit.card_id if unit else key]
         point = {"id": card["id"], "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[key],
-                 "name": card["name"], "board": card["board"], "list": card["list"], "board_id": card["board_id"]}
+                 "name": card["name"], "board": card["board"], "list": card["list"], "board_id": card["board_id"],
+                 "list_id": card["list_id"], "workspace": card["workspace"], "workspace_id": card["workspace_id"]}
         if unit:
             view = subdocs.matched_view(unit)
             point.update({"unit": key, "kind": unit.kind, "chunk": f"{unit.index + 1}/{unit.of}",

@@ -8,8 +8,8 @@
   </div>
   {% endif %}
   <div class="tile-name">{{ card.name }}</div>
-  {% if card.origin %}<a class="tile-origin" href="/b/{{ card.board_id }}#card={{ card.id }}" onclick="event.stopPropagation()"
-     title="Open this card in its real board and list">{{ card.board_name }} › {{ card.list_name }} ↗</a>{% endif %}
+  {% if card.origin %}{% from "_crumbs.html" import crumbs %}<span class="tile-origin" onclick="event.stopPropagation()"
+     title="Where this card really lives: board, then list (each opens it)">{{ crumbs(card.board_id, card.board_name, card.list_id, card.list_name, cls="crumbs inline") }} ↗</span>{% endif %}
   {% if card.reason %}<div class="tile-reason" title="Why this card is here">{{ card.reason }}</div>{% endif %}
   <div class="tile-badges">
     {% if card.local_new %}<span class="badge local">local</span>

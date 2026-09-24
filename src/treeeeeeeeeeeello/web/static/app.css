@@ -468,3 +468,11 @@ tr.job-failed td { background: var(--warn-soft); }
 .matched { margin: 4px 0 2px; padding: 4px 6px; border-left: 3px solid var(--accent); background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 0 4px 4px 0; }
 .matched .matched-text { white-space: pre-wrap; }
 .tip-excerpt { margin-top: 4px; white-space: pre-wrap; max-height: 8em; overflow: hidden; }
+/* crumbs: workspace › board › list › card, every part a link (templates/_crumbs.html) */
+.crumbs a { color: inherit; text-decoration: none; border-bottom: 1px dotted currentColor; }
+.crumbs a:hover { color: var(--accent); border-bottom-style: solid; }
+.crumbs.inline { display: inline; }
+.crumbs .sep { opacity: .7; }
+.column.flash { animation: list-flash 1.6s ease-out; }
+@keyframes list-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@media (prefers-reduced-motion: reduce) { .column.flash { animation: none; outline: 3px solid var(--accent); } }

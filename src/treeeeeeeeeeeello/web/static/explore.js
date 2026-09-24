@@ -130,7 +130,8 @@
       var a = document.createElement("a");
       a.href = "/b/" + p.board_id + "#card=" + p.id; a.textContent = p.name + (p.unit ? " — " + p.kind + (p.chunk !== "1/1" ? " " + p.chunk : "") : "");
       li.appendChild(a);
-      li.appendChild(document.createTextNode(" · " + p.board + " › " + p.list));
+      li.appendChild(document.createTextNode(" · "));
+      li.appendChild(crumbs(p, false));
       membersEl.appendChild(li);
     });
   }
