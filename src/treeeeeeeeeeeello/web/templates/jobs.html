@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Jobs · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Jobs</h1>
+  <p class="muted">Everything slow runs here, one job at a time, instead of inside a page request:
+    embedding cards, chunking sub-documents, clustering, model comparisons, sweeps, semantic search and synthetic-board
+    builds. Identical requests share one job. Every step is listed below and written to the server log
+    (the terminal running <code>treeeeeeeeeeeello serve</code>, and <code>data/logs/server.log</code>). This page keeps
+    the most recent 200 jobs since the server started; their results (vectors, model calls, sweeps, builds) are in the store.</p>
+  {% include "_jobs_table.html" %}
+</div>
+{% endblock %}

@@ -56,22 +56,46 @@
 
   function load() {
     var profile = field("profile").value, template = field("template").value;
-    fetch("/explore/sweeps.json?template=" + encodeURIComponent(template)).then(function (r) { return r.json(); })
-      .then(function (all) {
-        current = all.filter(function (s) { return s.profile === profile && s.scope.length === 0; })[0] || null;
-        var others = all.filter(function (s) { return s.scope.length === 0; }).map(function (s) { return s.profile; });
-        if (!current) {
-          statusEl.innerHTML = "";
-          statusEl.textContent = "No sweep recorded for " + profile + " · " + template + (others.length ? " (recorded for: " + others.join(", ") + ")" : "") +
-            ". Run: treeeeeeeeeeeello cluster sweep " + profile + " --template " + template;
-        } else {
-          statusEl.textContent = "Sweep #" + current.id + " · " + current.cards + " cards in " + current.lists + " lists · " +
-            current.rows.length + " settings · " + current.subsamples + " subsamples each · " + current.seconds + " s · recorded " +
-            current.created_at + (field("board").value ? " · recorded over all boards, not the board chosen above" : "");
-        }
-        render();
-      });
+    statusEl.classList.remove("error-text");
+    jobFetch("/explore/sweeps.json?template=" + encodeURIComponent(template)).then(function (all) {
+      current = all.filter(function (s) { return s.profile === profile && s.scope.length === 0; })[0] || null;
+      var others = all.filter(function (s) { return s.scope.length === 0; }).map(function (s) { return s.profile; });
+      if (!current) {
+        statusEl.textContent = "No sweep recorded for " + profile + " · " + template +
+          (others.length ? " (recorded for: " + others.join(", ") + ")" : "") +
+          ". Use “Run sweep” (a background job, about 3–4 minutes per model) or `treeeeeeeeeeeello cluster sweep " +
+          profile + " --template " + template + "`.";
+      } else {
+        statusEl.textContent = "Sweep #" + current.id + " · " + current.cards + " cards in " + current.lists + " lists · " +
+          current.rows.length + " settings · " + current.subsamples + " subsamples each · " + current.seconds + " s · recorded " +
+          current.created_at + (field("board").value ? " · recorded over all boards, not the board chosen above" : "");
+      }
+      render();
+    }).catch(function (e) {
+      statusEl.classList.add("error-text");
+      statusEl.textContent = "Could not load recorded sweeps: " + e.message;
+    });
   }
+
+  // Run a sweep for the chosen model and card text as a background job.
+  var runButton = document.getElementById("sweep-run"), runLine = document.getElementById("sweep-job");
+  if (runButton) runButton.addEventListener("click", function () {
+    var body = new URLSearchParams({ profile: field("profile").value, template: field("template").value });
+    runButton.disabled = true;
+    runLine.classList.remove("error-text");
+    runLine.textContent = "starting…";
+    jobFetch("/explore/sweep", function (job, ahead) {
+      runLine.innerHTML = "";
+      var a = document.createElement("a"); a.href = "/jobs/" + job.id; a.textContent = jobLine(job, ahead);
+      runLine.appendChild(a);
+    }, null, { method: "POST", body: body }).then(function (job) {
+      runLine.textContent = "Sweep finished in " + job.seconds + " s.";
+      load();
+    }).catch(function (e) {
+      runLine.classList.add("error-text");
+      runLine.textContent = "Sweep failed: " + e.message;
+    }).finally(function () { runButton.disabled = false; });
+  });
 
   function sorted() {
     var hide = document.getElementById("sweep-hide-blobs").checked;

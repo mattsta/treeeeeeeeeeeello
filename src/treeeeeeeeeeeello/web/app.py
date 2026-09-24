@@ -8,9 +8,15 @@ Trello except the explicit, read-only "Sync now" action.
 from __future__ import annotations
 
 import json
+import re
+import logging
 import sqlite3
+import time
+import traceback
+import uuid
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote
@@ -23,11 +29,13 @@ from markupsafe import Markup
 
 from .. import attachments, highlight, markdown, query, refs
 from ..config import AppConfig
+from ..jobs import Job, JobQueue, setup_logging
 from ..embedding.profiles import default_profile
 from ..embedding.profiles import from_config as embedding_profiles_from
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
+from ..plugins import cards as plugin_cards
 from ..plugins import evaluation, explore, sweep
 from ..plugins import runner as plugin_runner
 from ..plugins import semantic
@@ -39,6 +47,23 @@ from . import runner, timefmt, views
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
+log = logging.getLogger("treeeeeeeeeeeello.web")
+QUIET_PATHS = ("/jobs/badge", "/sync/status", "/healthz")
+
+
+class QuietPolls(logging.Filter):
+    """Keep the server log readable: drop access lines for successful status polls."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args if isinstance(record.args, tuple) else ()
+        path, status = (str(args[2]), args[4]) if len(args) >= 5 else ("", 0)
+        polling = path.startswith(QUIET_PATHS) or (path.startswith("/jobs/") and path.split("?")[0].endswith(".json"))
+        return not (polling and status in (200, 202))
+
+
+def utcnow_minus(seconds: int) -> str:
+    """The store's timestamp format, `seconds` ago (for "recent" comparisons)."""
+    return (datetime.now(UTC) - timedelta(seconds=seconds)).strftime("%Y-%m-%dT%H:%M:%SZ")
 LABEL_COLORS = {
     "green", "yellow", "orange", "red", "purple", "blue", "sky", "lime", "pink", "black",
 }
@@ -76,6 +101,7 @@ def get_ctx(request: Request) -> Iterator[Ctx]:
 DB = Annotated[Ctx, Depends(get_ctx)]
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+CANCEL_PATH = re.compile(r"/jobs/\d+/cancel")  # changes nothing in the store: allowed read-only
 READ_ONLY_DETAIL = "read-only mode: this server does not change anything (restart without --read-only to edit)"
 
 
@@ -104,7 +130,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.middleware("http")
     async def read_only_lock(request: Request, call_next):
         """Server-side lock: in read-only mode no mutating request reaches a route."""
-        if read_only and request.method not in SAFE_METHODS:
+        if read_only and request.method not in SAFE_METHODS and not CANCEL_PATH.fullmatch(request.url.path):
             return JSONResponse({"detail": READ_ONLY_DETAIL}, status_code=403)
         return await call_next(request)
 
@@ -116,6 +142,97 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     syncer = SyncRunner(config, env_file)
+    setup_logging(config.data_dir / "logs" / "server.log")
+    logging.getLogger("uvicorn.access").addFilter(QuietPolls())
+    jobs = JobQueue(config.db_path, read_only)
+    app.state.jobs = jobs
+    log.info("server started (%s); jobs run in the background and are listed at /jobs",
+             "read-only" if read_only else "read-write")
+
+    @app.exception_handler(Exception)
+    async def unhandled(request: Request, exc: Exception):
+        """Every unexpected error is logged with a traceback and an id, and shown
+        to the user (htmx: an error fragment; fetch/JSON callers: a detail)."""
+        error_id = uuid.uuid4().hex[:8]
+        log.error("error %s on %s %s: %s: %s\n%s", error_id, request.method, request.url.path,
+                  type(exc).__name__, exc, "".join(traceback.format_exception(exc)))
+        detail = f"{type(exc).__name__}: {exc} (error {error_id}; full traceback in the server log)"
+        if is_htmx(request) or "text/html" in request.headers.get("accept", "") and "json" not in request.url.path:
+            return render(request, "_error.html", status_code=500, detail=detail, error_id=error_id)
+        return JSONResponse({"detail": detail, "error_id": error_id}, status_code=500)
+
+    def job_json(job: Job) -> JSONResponse:
+        """A job-backed JSON endpoint: 200 + result when done, 202 + job while
+        queued/running (the page polls /jobs/{id}.json), 500 + error if it failed."""
+        if job.status == "done":
+            return JSONResponse(job.result)
+        if job.status == "failed":
+            return JSONResponse({"detail": job.error, "job": job.view()}, status_code=500)
+        return JSONResponse({"job": job.view(), "ahead": jobs.ahead_of(job)}, status_code=202)
+
+    def job_partial(request: Request, job: Job, template: str, /, **extra: Any) -> HTMLResponse:
+        """A job-backed htmx fragment: the result when done; otherwise a progress
+        fragment that re-requests itself every second (and shows failures)."""
+        if job.status == "done":
+            return render(request, template, **job.result, **extra)
+        return render(request, "_job_wait.html", job=job.view(), ahead=jobs.ahead_of(job), url=str(request.url))
+
+    def snapshot(conn: sqlite3.Connection) -> str:
+        """Identifies the card inputs a job saw: mirror + local edits. (Not stored vectors:
+        a job that embeds new cards must not invalidate its own result.)"""
+        seq, op = plugin_cards.input_snapshot(conn)
+        return f"{seq}/{op}"
+
+    # --- jobs ------------------------------------------------------------------------------
+
+    @app.get("/jobs", response_class=HTMLResponse)
+    def jobs_page(request: Request):
+        page = "_jobs_table.html" if is_htmx(request) else "jobs.html"
+        return render(request, page, jobs=[j.view() for j in jobs.recent()], sync=syncer.status)
+
+    @app.get("/jobs/badge", response_class=HTMLResponse)
+    def jobs_badge(request: Request):
+        active = jobs.active()
+        running = next((j for j in active if j.status == "running"), None)
+        failed = [j for j in jobs.recent(20) if j.status == "failed" and j.finished_at and
+                  j.finished_at >= utcnow_minus(600)]
+        return render(request, "_jobs_badge.html", running=running.view() if running else None,
+                      queued=sum(1 for j in active if j.status == "queued"), failed=len(failed),
+                      sync_running=syncer.status.running)
+
+    @app.get("/jobs/{job_id}.json")
+    def job_status(job_id: int):
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(404, f"no job #{job_id} (the server keeps the most recent jobs only)")
+        return JSONResponse({**job.view(steps=True), "ahead": jobs.ahead_of(job)})
+
+    @app.post("/jobs/{job_id}/cancel")
+    def job_cancel(request: Request, job_id: int, why: str = "cancelled from the web UI"):
+        job = jobs.cancel(job_id, why)
+        if job is None:
+            raise HTTPException(404, f"no job #{job_id}")
+        if is_htmx(request):
+            return Response(status_code=204, headers={"HX-Trigger": "jobsChanged"})
+        return JSONResponse(job.view())
+
+    @app.get("/jobs/{job_id}/progress", response_class=HTMLResponse)
+    def job_progress(request: Request, job_id: int, reload: bool = False):
+        """Self-refreshing progress fragment; with ?reload=1 the page reloads when the job is done."""
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(404, f"no job #{job_id} (the server keeps the most recent jobs only)")
+        headers = {"HX-Refresh": "true"} if reload and job.status == "done" else None
+        return render(request, "_job_poll.html", job=job.view(), ahead=jobs.ahead_of(job), reload=reload,
+                      headers=headers)
+
+    @app.get("/jobs/{job_id}", response_class=HTMLResponse)
+    def job_page(request: Request, job_id: int):
+        job = jobs.get(job_id)
+        if job is None:
+            raise HTTPException(404, f"no job #{job_id} (the server keeps the most recent jobs only)")
+        page = "_job_detail.html" if is_htmx(request) else "job.html"
+        return render(request, page, job=job.view(steps=True), ahead=jobs.ahead_of(job))
 
     def render(request: Request, template: str, /, status_code: int = 200, headers: dict[str, str] | None = None,
                **context: Any) -> HTMLResponse:
@@ -186,22 +303,32 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         known = {d["name"]: d for d in plugin_synthetic.definitions(ctx.conn)}
         if name not in known:
             raise HTTPException(404, f"no synthetic workspace {name!r}")
-        try:
-            verdict = (plugin_synthetic.freshness(ctx.conn, name) if read_only
-                       else plugin_synthetic.ensure_built(ctx.conn, name, embedding=default_profile(config)))
-        except (PluginError, ModelError, ValueError) as exc:
-            verdict = {"stale": True, "why": f"build failed: {exc}"}
+        verdict = plugin_synthetic.freshness(ctx.conn, name)
+        job = None
+        if verdict.get("stale") and not read_only:
+            job = submit_build(ctx.conn, name)
+            if job.status == "done":  # built already by an earlier identical job
+                verdict = plugin_synthetic.freshness(ctx.conn, name)
+                job = None
+            elif job.status == "failed":
+                verdict = {"stale": True, "why": f"build failed: {job.error}"}
         build, columns = views.synthetic_columns(ctx.conn, name)
         return render(request, "synthetic.html", definition=known[name], build=build, columns=columns,
-                      verdict=verdict)
+                      verdict=verdict, job=job.view() if job else None)
+
+    def submit_build(conn: sqlite3.Connection, name: str, force: bool = False) -> Job:
+        """Build a synthetic board as a job; the page shows its progress and reloads when done."""
+        return jobs.submit(
+            "build", f"build|{name}|{snapshot(conn)}|{time.time() if force else ''}",
+            f"build synthetic board {name!r}",
+            lambda jc: {"build": plugin_synthetic.build(jc.conn, name, embedding=default_profile(config),
+                                                        progress=jc.progress)},
+            {"name": name})
 
     @app.post("/s/{name}/build")
     def synthetic_rebuild(ctx: DB, name: str):
-        try:
-            plugin_synthetic.build(ctx.conn, name, embedding=default_profile(config))
-        except (PluginError, ModelError, LookupError, ValueError) as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return Response(status_code=204, headers={"HX-Refresh": "true"})
+        job = submit_build(ctx.conn, name, force=True)
+        return Response(status_code=204, headers={"HX-Redirect": f"/s/{quote(name)}"})
 
     @app.get("/b/{board_id}", response_class=HTMLResponse)
     def board(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",
@@ -456,8 +583,12 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
                 "Semantic search is off in read-only mode: every model call is recorded, which needs writes."))
         if template not in ALL_TEMPLATES:
             raise HTTPException(400, f"unknown template {template!r}")
-        result = semantic.search(ctx.conn, all_profiles(), q, template)
-        return render(request, "_semantic_results.html", r=result, q=q, reason=None)
+        profiles = all_profiles()
+        job = jobs.submit("search", f"search|{q}|{template}|{snapshot(ctx.conn)}",
+                          f"semantic search {q[:60]!r} · {template} · {len(profiles)} models",
+                          lambda jc: {"r": semantic.search(jc.conn, profiles, q, template, progress=jc.progress)},
+                          {"q": q, "template": template})
+        return job_partial(request, job, "_semantic_results.html", q=q, reason=None)
 
     # --- cluster explorer ------------------------------------------------------------------
 
@@ -483,20 +614,46 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         chosen = embedding_profiles_from(config)[1].get(profile)
         if chosen is None:
             raise HTTPException(404, f"no embedding profile {profile!r}")
-        try:
-            data = explore.explore(ctx.conn, chosen, projection=projection, can_embed=not read_only,
-                                   **explore_params(request))
-        except (ModelError, ValueError, LookupError) as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return JSONResponse(data)
+        params = explore_params(request)
+        cluster = {k: v for k, v in params.items() if k not in ("template", "boards")}
+        scope = f" · {len(params['boards'])} board(s)" if params["boards"] else ""
+        described = f"{params['template']} · {explore.describe(explore.settings(**cluster))}{scope}"
+        job = jobs.submit(
+            "explore", f"explore|{profile}|{projection}|{sorted(params.items())}|{snapshot(ctx.conn)}",
+            f"cluster map: {profile} · {described} · map {projection.upper()}",
+            lambda jc: explore.explore(jc.conn, chosen, projection=projection, can_embed=not read_only,
+                                       progress=jc.progress, **params),
+            {"profile": profile, "projection": projection, **params})
+        return job_json(job)
 
     @app.get("/explore/compare.json")
     def explore_compare(request: Request, ctx: DB):
-        try:
-            data = explore.compare(ctx.conn, all_profiles(), can_embed=not read_only, **explore_params(request))
-        except (ModelError, ValueError, LookupError) as exc:
-            raise HTTPException(400, str(exc)) from exc
-        return JSONResponse(data)
+        params = explore_params(request)
+        profiles = all_profiles()
+        job = jobs.submit(
+            "compare", f"compare|{sorted(params.items())}|{snapshot(ctx.conn)}",
+            f"compare models: {', '.join(p.name for p in profiles)} · {params['template']} · "
+            f"{explore.describe(explore.settings(**{k: v for k, v in params.items() if k not in ('template', 'boards')}))}",
+            lambda jc: explore.compare(jc.conn, profiles, can_embed=not read_only, progress=jc.progress, **params),
+            params)
+        return job_json(job)
+
+    @app.post("/explore/sweep")
+    def explore_sweep_run(request: Request, profile: str = Form(...), template: str = Form("U-mean")):
+        """Run `cluster sweep` for one profile as a job (recorded in cluster_sweeps)."""
+        chosen = embedding_profiles_from(config)[1].get(profile)
+        if chosen is None:
+            raise HTTPException(404, f"no embedding profile {profile!r}")
+
+        def run(jc):
+            started = time.perf_counter()
+            result = sweep.sweep(jc.conn, chosen, template, None, progress=jc.progress)
+            return {"sweep_id": sweep.record(jc.conn, result, None, sweep.SUBSAMPLES, time.perf_counter() - started)}
+
+        job = jobs.submit("sweep", f"sweep|{profile}|{template}|{time.time()}",
+                          f"clustering sweep: {profile} · {template} ({len(sweep.settings())} settings)",
+                          run, {"profile": profile, "template": template})
+        return JSONResponse({"job": job.view(), "ahead": jobs.ahead_of(job)}, status_code=202)
 
     @app.get("/explore/sweeps.json")
     def explore_sweeps(ctx: DB, template: str | None = None):
@@ -508,7 +665,12 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         if read_only:
             return render(request, "_semantic_results.html", r=None, q=None, reason=(
                 "Similar cards are off in read-only mode: every model call is recorded, which needs writes."))
-        result = guard(lambda: semantic.similar_to(ctx.conn, all_profiles(), card_id, template))
-        return render(request, "_semantic_results.html", r=result, q=None, reason=None, compact=True)
+        profiles = all_profiles()
+        job = jobs.submit("similar", f"similar|{card_id}|{template}|{snapshot(ctx.conn)}",
+                          f"similar cards to {card_id[-8:]} · {template} · {len(profiles)} models",
+                          lambda jc: {"r": semantic.similar_to(jc.conn, profiles, card_id, template,
+                                                               progress=jc.progress)},
+                          {"card": card_id, "template": template})
+        return job_partial(request, job, "_semantic_results.html", q=None, reason=None, compact=True)
 
     return app

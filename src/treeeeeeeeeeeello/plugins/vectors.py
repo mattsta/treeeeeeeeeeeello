@@ -80,7 +80,7 @@ def card_context(conn: sqlite3.Connection, card_ids: list[str]) -> dict[str, dic
 def compose(card: dict[str, Any], template: str, context: dict[str, list[str]] | None = None) -> str:
     """The exact text a card contributes under a template."""
     if template not in TEMPLATES:
-        raise ValueError(f"unknown template {template!r}; use one of {', '.join(TEMPLATES)}")
+        raise ValueError(f"unknown template {template!r}; use one of {', '.join(ALL_TEMPLATES)}")
     title = (card.get("name") or "").strip()
     if template == "T0":
         return title
@@ -109,7 +109,7 @@ class Embedder:
     profile: EmbeddingProfile
     conn: sqlite3.Connection
     run_id: int | None = None
-    progress: Callable[[str], None] = lambda _m: None
+    progress: Callable[..., None] = lambda *_: None  # progress(message, done=None, total=None)
     label: str = ""  # context prefix for recorded call purposes (e.g. "synthetic X build 3")
 
     @property
@@ -150,6 +150,8 @@ class Embedder:
         if not todo:
             return have
         client = self.client  # starts the server if needed (tokenizing uses it too)
+        self.progress(f"{self.profile.name} {template}/{purpose}: checking {len(todo)} new inputs fit the "
+                      f"{self.profile.context}-token context (counted with the model's tokenizer)")
         if skip_over_length:
             self.skipped = self._over_length({k: items[k] for k in todo}, purpose)
             skip = {k for k, _ in self.skipped}
@@ -172,7 +174,7 @@ class Embedder:
                      utcnow()))
                 have[key] = int(cur.lastrowid or 0)
             self.conn.commit()
-            self.progress(f"{purpose_label}: {len(chunk)}")
+            self.progress(f"{purpose_label}: {len(chunk)} inputs", start // BATCH + 1, batches)
         return have
 
     def embed_cards(self, cards: list[dict[str, Any]], template: str = DEFAULT_TEMPLATE,

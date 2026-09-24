@@ -431,8 +431,50 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
    │  SortableJS drop → POST /c/{id}/move                    │
    │                                                          ├─ web/views.py  read models over eff_* views
    ◀── server-rendered Jinja2 partials (web/templates) ───────┤─ LocalLayer    every write → local_ops
-                                                              └─ SyncRunner    background read-only sync
+                                                              ├─ SyncRunner    background read-only sync
+                                                              └─ JobQueue      background jobs (jobs.py)
 ```
+
+**Jobs** (`jobs.py`). Heavy work never runs inside a request. Two failures
+forced this, both reproduced on a copy of a live store:
+- two explorer requests ran UMAP concurrently, and numba's workqueue layer
+  aborted the whole server process;
+- chunking held a write transaction open while it tokenized every card over
+  HTTP, so other writers got "database is locked".
+
+How the queue works:
+- **One worker.** A single thread runs jobs in submission order, so there is
+  one heavy writer and numba is never re-entered. UMAP also takes a
+  process-wide lock, and chunking writes in one short transaction after all
+  tokenizing is done.
+- **Submitting.** A route submits `(kind, key, title, fn)`. The key holds the
+  parameters and the card-input snapshot (max `object_versions.seq`, max
+  `local_ops.id`), so identical requests share one job. Stored vectors are
+  left out of the key: a job that embeds cards must not invalidate its own
+  result.
+- **Progress.** Job functions get their own connection and a
+  `progress(message, done=None, total=None)` callback. The same convention
+  runs through `Embedder`, `subdocs.build`, `explore`, `semantic`, `sweep` and
+  synthetic builds; `jobs.nested` folds per-model progress into one
+  percentage.
+- **Cancelling.** A queued job is dropped. A running job raises `Cancelled` at
+  its next progress step, and work already committed (embedded batches) is
+  kept.
+- **Web side:**
+  - JSON endpoints answer 202 `{job}` until the job is done, and the page polls
+    `/jobs/{id}.json` (`jobFetch` in app.js).
+  - htmx fragments render `_job_wait.html`, which re-requests itself every
+    second.
+  - The top-bar badge polls `/jobs/badge`, and `/jobs` and `/jobs/{id}` show
+    every step and traceback.
+  - Status polls are filtered out of the access log.
+- **Server log.** Job start, progress (at most every 2 s), completion,
+  cancellation and failure (with traceback) go to the `treeeeeeeeeeeello`
+  logger, on stderr and in `data/logs/server.log` (rotating).
+- **Errors.** Unexpected request errors are logged with a traceback and a
+  short error id. The response is JSON `{detail, error_id}` or the
+  `_error.html` fragment. app.js shows it in place and as a toast that stays
+  until dismissed.
 
 - **Server-rendered.** Every interaction returns an HTML partial; client
   state is only what's in the DOM. `static/app.js` just turns drag gestures

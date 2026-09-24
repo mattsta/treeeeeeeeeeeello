@@ -22,6 +22,7 @@
       <a href="/runs">Runs</a>
       <a href="/explore">Explore</a>
       <a href="/eval">Eval</a>
+      {% include "_jobs_badge_slot.html" %}
       <a href="/audit">Audit
         <span hx-get="/local/badge" hx-trigger="load, localChanged from:body" hx-swap="innerHTML"></span>
       </a>

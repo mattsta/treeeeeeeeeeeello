@@ -113,6 +113,16 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.
 - **Sync now** runs a read-only incremental sync in the background.
+- **Jobs:** everything slow (embedding, chunking, clustering, model comparison,
+  sweeps, semantic search, synthetic-board builds) runs as a background job,
+  one at a time. The **Jobs** item in the top bar shows what is running, its
+  percentage, what is queued, and recent failures. `/jobs` lists every job
+  with its steps, timings and errors (full tracebacks); a page that waits for
+  a job shows its progress in place, and changing the explorer's controls
+  cancels the job it no longer needs. Errors always appear where you are (in
+  place and as a toast that stays until dismissed) with an id to find the
+  traceback in the server log: the terminal running `serve`, and
+  `data/logs/server.log`.
 - **Eval:** blind relevance judging of every strategy's results (models × card templates vs a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy (`treeeeeeeeeeeello eval seed | run | metrics`).
 - **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
 - **Search** (top bar, or press `/`): by meaning with every embedding model side by side (similarity and "found by N/3 models" per hit, template selector, links to the recorded query calls), plus keyword search over any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.

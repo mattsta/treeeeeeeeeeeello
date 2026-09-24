@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}Job #{{ job.id }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/jobs">← all jobs</a></p>
+  {% include "_job_detail.html" %}
+</div>
+{% endblock %}

@@ -119,7 +119,7 @@ def measure(red: Reductions, lists: np.ndarray, s: dict[str, Any]) -> dict[str, 
 def sweep(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "U-mean",
           boards: list[str] | None = None, grid: list[dict[str, Any]] | None = None,
           subsamples: int = SUBSAMPLES, can_embed: bool = True,
-          progress: Callable[[str], None] = lambda _m: None) -> dict[str, Any]:
+          progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:
     cards = scope_cards(conn, boards)
     keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed)
     by_id = {c["id"]: c for c in cards}
@@ -136,7 +136,7 @@ def sweep(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "
     todo = grid or settings()
     for i, s in enumerate(todo, 1):
         rows.append(measure(red, lists, s))
-        progress(f"{profile.name} {template}: {i}/{len(todo)} {s}")
+        progress(f"sweep {profile.name} {template}: setting {i}/{len(todo)}", i, len(todo))
     return {"profile": profile.name, "template": template, "cards": len(keys), "missing": missing,
             "lists": len(codes), "rows": rows,
             "reduce_seconds": {f"{r}/{d}": round(t, 2) for (r, d), t in red.seconds.items()}}

@@ -14,6 +14,8 @@
   var legend = document.getElementById("explore-legend");
   var membersEl = document.getElementById("explore-members");
   var membersTitle = document.getElementById("explore-members-title");
+  var wrap = document.querySelector(".explore-map-wrap");
+  var bar = document.getElementById("explore-job");
   var ctx = canvas.getContext("2d");
   var data = null, selected = [], hover = null, request = 0;
   var R = 4;          // marker radius → 8px markers
@@ -28,23 +30,59 @@
     return p;
   }
 
+  function busy(on, job, ahead) {
+    wrap.classList.toggle("busy", on);
+    bar.hidden = !on;
+    if (!on) return;
+    bar.firstElementChild.style.width = (job && job.percent != null ? job.percent : 100) + "%";
+    bar.firstElementChild.classList.toggle("indeterminate", !job || job.percent == null);
+    statusEl.classList.remove("error-text");
+    statusEl.innerHTML = "";
+    if (!job) { statusEl.textContent = "asking the server…"; return; }
+    var a = document.createElement("a");
+    a.href = "/jobs/" + job.id; a.textContent = jobLine(job, ahead);
+    statusEl.appendChild(a);
+    if (job.status === "queued") statusEl.appendChild(document.createTextNode(" (jobs run one at a time)"));
+  }
+
+  // The map job this page is waiting for. Changing a control cancels it (a queued
+  // job is dropped, a running one stops at its next step), so jobs never pile up.
+  var pending = null;
+  function cancelPending(why) {
+    if (pending && pending.status !== "done" && pending.status !== "failed" && pending.status !== "cancelled") {
+      fetch("/jobs/" + pending.id + "/cancel?why=" + encodeURIComponent(why), { method: "POST" });
+    }
+    pending = null;
+  }
+
   function load() {
     var mine = ++request;
     var p = params();
-    statusEl.textContent = "computing " + p.get("profile") + " · " + p.get("template") + " · " +
-      (p.get("projection") === "tsne" ? "t-SNE (can take a few seconds)" : "PCA") + "…";
-    fetch("/explore/data.json?" + p.toString()).then(function (r) {
-      if (!r.ok) return r.json().then(function (e) { throw new Error(e.detail || r.statusText); });
-      return r.json();
-    }).then(function (d) {
+    cancelPending("superseded: the explorer's settings changed");
+    busy(true, null);
+    jobFetch("/explore/data.json?" + p.toString(), function (job, ahead) {
       if (mine !== request) return;
+      pending = job;
+      busy(true, job, ahead);
+    }, function () { return mine === request; }).then(function (d) {
+      if (mine !== request) return;
+      pending = null;
+      busy(false);
       data = d; selected = []; hover = null;
       var clustered = d.points.filter(function (pt) { return pt.cluster !== "(unclustered)"; }).length;
       statusEl.textContent = d.points.length + " cards mapped · " + (d.clusters.filter(function (c) { return !c.outliers; }).length) +
         " clusters · " + (d.points.length - clustered) + " unclustered" + (d.missing ? " · " + d.missing + (d.can_embed ? " cards not embeddable (longer than the model context; never truncated)" : " cards not embedded yet (read-only server: run `treeeeeeeeeeeello embed cards --purpose clustering --template " + d.params.template + " --profile " + d.params.profile + "` first)") : "");
       renderTable(); draw();
-    }).catch(function (e) { if (mine === request) statusEl.textContent = "error: " + e.message; });
+    }).catch(function (e) {
+      if (mine !== request || e.message === "superseded") return;
+      busy(false);
+      statusEl.classList.add("error-text");
+      statusEl.textContent = "Could not load the map: " + e.message;
+      data = null; selected = []; tbody.innerHTML = ""; membersEl.innerHTML = ""; paintLegendEmpty(); draw();
+    });
   }
+
+  function paintLegendEmpty() { legend.textContent = "No map: the request above failed."; }
 
   function renderTable() {
     tbody.innerHTML = "";
@@ -178,8 +216,13 @@
   document.getElementById("explore-compare-run").addEventListener("click", function () {
     var out = document.getElementById("explore-compare"), p = params();
     p.delete("profile"); p.delete("projection");
-    out.textContent = "clustering the same cards with every model…";
-    fetch("/explore/compare.json?" + p.toString()).then(function (r) { return r.json(); }).then(function (d) {
+    out.classList.remove("error-text");
+    out.textContent = "asking the server…";
+    jobFetch("/explore/compare.json?" + p.toString(), function (job, ahead) {
+      out.innerHTML = "";
+      var a = document.createElement("a"); a.href = "/jobs/" + job.id; a.textContent = jobLine(job, ahead);
+      out.appendChild(a);
+    }).then(function (d) {
       if (!d.profiles) { out.textContent = "error: " + (d.detail || "no result"); return; }
       var html = "<p>" + d.common_cards + " cards clustered by every model.</p><table class='grid'><tr><th></th>";
       d.profiles.forEach(function (n) { html += "<th>" + escapeHtml(n) + "</th>"; });
@@ -194,7 +237,7 @@
         html += "<tr><td>" + escapeHtml(s.profile) + "</td><td>" + s.clusters + "</td><td>" + s.outliers + "</td><td>" + s.cards + "</td><td>" + s.missing + "</td></tr>";
       });
       out.innerHTML = html + "</table>";
-    }).catch(function (e) { out.textContent = "error: " + e.message; });
+    }).catch(function (e) { out.classList.add("error-text"); out.textContent = "Comparison failed: " + e.message; });
   });
 
   load();

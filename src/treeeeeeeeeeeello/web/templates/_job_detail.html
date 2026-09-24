@@ -1,0 +1,22 @@
+<div id="job-detail" {% if job.status in ("queued", "running") %}hx-get="/jobs/{{ job.id }}" hx-trigger="every 1s" hx-swap="outerHTML"{% endif %}>
+  <h1>Job #{{ job.id }} <span class="badge {{ 'warn' if job.status == 'failed' else '' }}">{{ job.status }}</span>
+    {% if job.status in ("queued", "running") %}<button hx-post="/jobs/{{ job.id }}/cancel" hx-swap="none">Cancel</button>{% endif %}</h1>
+  <p>{{ job.title }}</p>
+  {% include "_job_progress.html" %}
+  <table class="kv small">
+    <tr><th>kind</th><td>{{ job.kind }}</td></tr>
+    <tr><th>parameters</th><td><code>{{ job.params | tojson }}</code></td></tr>
+    <tr><th>queued</th><td>{{ job.created_at | ts }}</td></tr>
+    <tr><th>started</th><td>{{ job.started_at | ts if job.started_at else "—" }}</td></tr>
+    <tr><th>finished</th><td>{{ job.finished_at | ts if job.finished_at else "—" }}{% if job.seconds is not none %} ({{ job.seconds }}s){% endif %}</td></tr>
+    <tr><th>dedupe key</th><td><code class="small">{{ job.key }}</code></td></tr>
+  </table>
+  {% if job.error %}
+  <div class="error-box" role="alert"><b>Error</b><div data-error-detail>{{ job.error }}</div>
+    <details open><summary>traceback</summary><pre class="sent">{{ job.traceback }}</pre></details></div>
+  {% endif %}
+  <h4>Steps ({{ job.steps | length }})</h4>
+  <table class="grid small">
+    {% for at, message in job.steps %}<tr><td class="nowrap">{{ at | ts }}</td><td>{{ message }}</td></tr>{% endfor %}
+  </table>
+</div>

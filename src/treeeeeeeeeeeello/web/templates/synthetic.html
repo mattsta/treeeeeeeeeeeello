@@ -10,12 +10,12 @@
   {% else %}
   <span class="muted">not built yet</span>
   {% endif %}
-  {% if verdict and verdict.stale %}
-    {% if read_only or verdict.why.startswith("build failed") %}
-    <span class="badge warn" title="Read-only mode shows the last build without rebuilding">stale: {{ verdict.why }}</span>
-    {% else %}
-    <span class="badge" title="Opening a synthetic board rebuilds it when its rules or your boards changed">rebuilt just now · {{ verdict.why }}</span>
-    {% endif %}
+  {% if job %}
+  <div class="board-job" hx-get="/jobs/{{ job.id }}/progress?reload=1" hx-trigger="load" hx-swap="innerHTML"
+       title="This board is rebuilding in the background; the page reloads when the build is done">
+    rebuilding ({{ verdict.why }})…</div>
+  {% elif verdict and verdict.stale %}
+  <span class="badge warn" title="{{ 'Read-only mode shows the last build without rebuilding' if read_only else 'Showing the last build; see Jobs for the build that failed' }}">stale: {{ verdict.why }}</span>
   {% endif %}
   {% if not read_only %}
   <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules now (it also rebuilds automatically when boards change)">Rebuild</button>

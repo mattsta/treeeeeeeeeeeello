@@ -1,0 +1,11 @@
+<a id="jobs-badge" href="/jobs" class="jobs-badge {{ 'busy' if running or queued or sync_running }} {{ 'failed' if failed }}"
+   hx-get="/jobs/badge" hx-trigger="every 2s" hx-swap="outerHTML"
+   title="Background work: embedding, clustering, sweeps, board builds, syncs. Click for every job's steps and errors.">
+  Jobs
+  {%- if running %}
+  <span class="jobs-now">● #{{ running.id }} {{ running.kind }}{% if running.percent is not none %} {{ running.percent | round | int }}%{% endif %}</span>
+  {%- endif %}
+  {%- if queued %} <span class="muted">+{{ queued }} queued</span>{% endif %}
+  {%- if sync_running %} <span class="jobs-now">● sync</span>{% endif %}
+  {%- if failed %} <span class="jobs-failed">⚠ {{ failed }} failed</span>{% endif %}
+</a>

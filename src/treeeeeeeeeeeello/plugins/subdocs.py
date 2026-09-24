@@ -126,7 +126,8 @@ def chunk_card(card: dict[str, Any], sources: list[tuple[str, str, str]], count:
 
 
 def build(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]],
-          chunker: str = DEFAULT_CHUNKER) -> dict[str, list[SubDoc]]:
+          chunker: str = DEFAULT_CHUNKER, progress: Callable[..., None] = lambda *_: None
+          ) -> dict[str, list[SubDoc]]:
     """{card_id: sub-documents} for a profile and chunker. Cards whose sources
     and context are unchanged since the last build are read back, not re-chunked."""
     sources: dict[str, list[tuple[str, str, str]]] = {c["id"]: [] for c in cards}
@@ -153,19 +154,25 @@ def build(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[
             return cache[text]
 
         limit = budget(profile, chunker, count)
+        # Chunk everything first (tokenizing is slow: one HTTP call per new text),
+        # then write in one short transaction, so no write lock is held while waiting.
+        fresh: dict[str, list[SubDoc]] = {}
+        for i, card in enumerate(todo, 1):
+            fresh[card["id"]] = chunk_card(card, sources[card["id"]], count, limit)
+            if i % 100 == 0 or i == len(todo):
+                progress(f"chunking {profile.name} {chunker}: {i}/{len(todo)} cards", i, len(todo))
         now = utcnow()
-        for card in todo:
-            subs = chunk_card(card, sources[card["id"]], count, limit)
-            conn.execute("DELETE FROM units WHERE profile = ? AND chunker = ? AND card_id = ?",
-                         (profile.name, chunker, card["id"]))
-            conn.executemany(
-                "INSERT INTO units (profile, chunker, unit_key, card_id, card_hash, kind, source_id, idx, of_n,"
-                " char_start, char_end, header, text, tokens, created_at)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-                [(profile.name, chunker, s.key, s.card_id, wanted[s.card_id], s.kind, s.source_id, s.index, s.of,
-                  s.start, s.end, s.header, s.text, s.tokens, now) for s in subs])
-            stored[card["id"]] = subs
-        conn.commit()
+        with conn:
+            for card_id, subs in fresh.items():
+                conn.execute("DELETE FROM units WHERE profile = ? AND chunker = ? AND card_id = ?",
+                             (profile.name, chunker, card_id))
+                conn.executemany(
+                    "INSERT INTO units (profile, chunker, unit_key, card_id, card_hash, kind, source_id, idx, of_n,"
+                    " char_start, char_end, header, text, tokens, created_at)"
+                    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                    [(profile.name, chunker, s.key, s.card_id, wanted[s.card_id], s.kind, s.source_id, s.index,
+                      s.of, s.start, s.end, s.header, s.text, s.tokens, now) for s in subs])
+        stored.update(fresh)
     return stored
 
 
@@ -198,7 +205,7 @@ def embed_pooled(embedder: Any, cards: list[dict[str, Any]], template: str, purp
     conn, profile = embedder.conn, embedder.profile
     if not server.healthy(profile):
         _ = embedder.client  # starts the server (tokenizing needs it)
-    subs_by_card = build(conn, profile, cards, chunker)
+    subs_by_card = build(conn, profile, cards, chunker, embedder.progress)
     subs = [s for card_subs in subs_by_card.values() for s in card_subs]
     ids = embedder.embed_items({s.key: s.text for s in subs}, {s.key: s.card_id for s in subs},
                                unit_template(chunker), purpose)

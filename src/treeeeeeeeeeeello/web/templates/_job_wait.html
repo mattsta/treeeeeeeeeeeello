@@ -1,0 +1,13 @@
+{# A job-backed fragment that is not ready: shows the job's progress and
+   re-requests itself every second; a failed job shows its error instead. #}
+{% if job.status == "failed" %}
+<div class="error-box" role="alert">
+  <b>Job <a href="/jobs/{{ job.id }}">#{{ job.id }}</a> failed:</b> {{ job.title }}
+  <div data-error-detail>{{ job.error }}</div>
+  <div class="muted small">The job page has the full traceback and every step. Reload to try again.</div>
+</div>
+{% else %}
+<div class="job-wait" hx-get="{{ url }}" hx-trigger="load delay:1s" hx-swap="outerHTML">
+  {% include "_job_progress.html" %}
+</div>
+{% endif %}

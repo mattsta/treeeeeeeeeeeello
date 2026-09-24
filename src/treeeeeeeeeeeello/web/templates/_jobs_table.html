@@ -1,0 +1,24 @@
+<div id="jobs-table" hx-get="/jobs" hx-trigger="every 2s" hx-swap="outerHTML">
+  {% if sync.running %}
+  <p class="small"><span class="badge">running</span> Trello sync started {{ sync.started_at | ts }} — progress in the top bar.</p>
+  {% endif %}
+  {% if jobs %}
+  <table class="grid small jobs">
+    <tr><th>#</th><th>status</th><th>what</th><th>now / result</th><th>progress</th><th>queued</th><th>took</th><th></th></tr>
+    {% for j in jobs %}
+    <tr class="job-{{ j.status }}">
+      <td><a href="/jobs/{{ j.id }}">#{{ j.id }}</a></td>
+      <td><span class="badge {{ 'warn' if j.status == 'failed' else '' }}">{{ j.status }}</span></td>
+      <td>{{ j.title }}</td>
+      <td class="{{ 'error-text' if j.status == 'failed' else '' }}">{{ j.error if j.status == 'failed' else j.message }}</td>
+      <td>{% if j.percent is not none %}<div class="job-bar mini"><span style="width: {{ j.percent }}%"></span></div> {{ j.percent }}%{% endif %}</td>
+      <td>{{ j.created_at | ts }}</td>
+      <td>{% if j.elapsed is not none %}{{ j.elapsed }}s{% endif %}</td>
+      <td>{% if j.status in ("queued", "running") %}<button class="small" hx-post="/jobs/{{ j.id }}/cancel" hx-swap="none" title="Queued: dropped. Running: stops at its next step (work already saved is kept).">Cancel</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No jobs since the server started.</p>
+  {% endif %}
+</div>

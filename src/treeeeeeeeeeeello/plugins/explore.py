@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
 
@@ -38,10 +39,13 @@ def scope_cards(conn: sqlite3.Connection, boards: list[str] | None) -> list[dict
 
 
 def scope_vectors(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]], template: str,
-                  can_embed: bool) -> tuple[list[str], np.ndarray, int]:
+                  can_embed: bool, progress: Callable[..., None] = lambda *_: None
+                  ) -> tuple[list[str], np.ndarray, int]:
     """Clustering-purpose vectors for the cards (embedding missing ones only if allowed)."""
+    progress(f"{profile.name} {template}: loading vectors for {len(cards)} cards (embedding any that are new)")
     if can_embed:
-        ids = Embedder(profile, conn, label="explore").embed_cards(cards, template, "clustering", skip_over_length=True)
+        ids = Embedder(profile, conn, label="explore", progress=progress).embed_cards(
+            cards, template, "clustering", skip_over_length=True)
     else:
         wanted = {c["id"] for c in cards}
         ids = {r["item_key"]: r["id"] for r in conn.execute(
@@ -70,20 +74,32 @@ def settings(**given: Any) -> dict[str, Any]:
     return {**CLUSTER_DEFAULTS, **{k: v for k, v in given.items() if v is not None or k == "min_samples"}}
 
 
+def describe(cluster: dict[str, Any]) -> str:
+    """Clustering settings in words, for progress lines."""
+    if cluster["method"] == "kmeans":
+        return f"k-means k={cluster['k']}"
+    reduce = f"{cluster['reducer'].upper()} {cluster['dims']}" if cluster["dims"] else "full space"
+    samples = "= min" if cluster["min_samples"] is None else cluster["min_samples"]
+    return (f"{reduce} → HDBSCAN {cluster['selection']}, min size {cluster['min_cluster_size']},"
+            f" min samples {samples}")
+
+
 def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "T3",
             boards: list[str] | None = None, projection: str = "pca", can_embed: bool = True,
-            **cluster: Any) -> dict[str, Any]:
+            progress: Callable[..., None] = lambda *_: None, **cluster: Any) -> dict[str, Any]:
     cluster = settings(**cluster)
     if projection not in PROJECTIONS:
         raise ValueError(f"projection must be one of {PROJECTIONS}")
     cards = scope_cards(conn, boards)
-    keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed)
+    keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, progress)
     if len(keys) < 3:
         return {"points": [], "clusters": [], "missing": missing, "cards": len(cards), "can_embed": can_embed,
                 "params": {"profile": profile.name, "template": template}}
     by_id = {c["id"]: c for c in cards}
     texts = {cid: by_id[cid]["name"] or "" for cid in keys}
+    progress(f"clustering {len(keys)} cards: {describe(cluster)}")
     result = topics.cluster(keys, data, texts, **cluster)
+    progress(f"{result.topics} clusters, {result.outliers} unclustered; drawing the map ({projection})")
     digest = hashlib.sha256(data.tobytes()).hexdigest()
     xy = _project(digest, data.astype(np.float32).tobytes(), data.shape, projection)
     points = [{"id": cid, "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[cid],
@@ -100,18 +116,26 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
 
 
 def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template: str = "T3",
-            boards: list[str] | None = None, can_embed: bool = True, **cluster: Any) -> dict[str, Any]:
+            boards: list[str] | None = None, can_embed: bool = True,
+            progress: Callable[..., None] = lambda *_: None, **cluster: Any) -> dict[str, Any]:
     """Cluster the same cards with every profile; pairwise adjusted Rand index
     (1 = identical partitions, ~0 = no more agreement than chance)."""
     cluster = settings(**cluster)
     cards = scope_cards(conn, boards)
     labelings: dict[str, dict[str, str]] = {}
     summary = []
-    for profile in profiles:
-        keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed)
+    for i, profile in enumerate(profiles):
+        def step(message: str, done: int | None = None, total: int | None = None, i: int = i,
+                 name: str = profile.name) -> None:
+            within = done / total if done is not None and total else 0.0  # e.g. embedding batches
+            progress(f"model {i + 1}/{len(profiles)} ({name}): {message}", int(100 * (i + within)),
+                     100 * len(profiles))
+
+        keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, step)
         if len(keys) < 3:
             continue
         texts = {c["id"]: c["name"] or "" for c in cards}
+        step(f"clustering {len(keys)} cards: {describe(cluster)}")
         result = topics.cluster(keys, data, texts, **cluster)
         labelings[profile.name] = result.labels
         summary.append({"profile": profile.name, "clusters": result.topics, "outliers": result.outliers,

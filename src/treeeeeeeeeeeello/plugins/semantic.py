@@ -12,9 +12,11 @@ from __future__ import annotations
 
 import sqlite3
 from collections import Counter
+from collections.abc import Callable
 from typing import Any
 
 from ..embedding.profiles import EmbeddingProfile
+from ..jobs import nested
 from ..models import ModelError
 from . import cards as card_rows
 from .vectors import DEFAULT_TEMPLATE, Embedder, nearest, vectors_for
@@ -33,14 +35,16 @@ def _decorate(conn: sqlite3.Connection, per_profile: dict[str, list[tuple[str, f
 
 
 def search(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], text: str, template: str = DEFAULT_TEMPLATE,
-           k: int = 10, status: str = "open") -> dict[str, Any]:
+           k: int = 10, status: str = "open", progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:
     """Top-k cards per profile for a free-text query; errors are reported per profile."""
     cards = card_rows.load(conn, status=status)
     per_profile: dict[str, list[tuple[str, float]]] = {}
     errors: dict[str, str] = {}
     calls: dict[str, int | None] = {}
-    for profile in profiles:
-        embedder = Embedder(profile, conn, label=f"search {text[:40]!r}")
+    for i, profile in enumerate(profiles):
+        step = nested(progress, i, len(profiles), profile.name)
+        step(f"vectors for {len(cards)} cards ({template}; embedding any that are new)")
+        embedder = Embedder(profile, conn, label=f"search {text[:40]!r}", progress=step)
         try:
             ids = embedder.embed_cards(cards, template, "document", skip_over_length=True)
             vector = embedder.embed_query(text)
@@ -55,7 +59,8 @@ def search(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], text: str
 
 
 def similar_to(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], card_id: str,
-               template: str = DEFAULT_TEMPLATE, k: int = 5) -> dict[str, Any]:
+               template: str = DEFAULT_TEMPLATE, k: int = 5,
+               progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:
     """Cards most similar to one card (document vs document), per profile."""
     cards = card_rows.load(conn, status="open")
     anchor = next((c for c in cards if c["id"] == card_id), None) or card_rows.load_by_ids(conn, [card_id])[0]
@@ -63,8 +68,11 @@ def similar_to(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], card_
         cards.append(anchor)
     per_profile: dict[str, list[tuple[str, float]]] = {}
     errors: dict[str, str] = {}
-    for profile in profiles:
-        embedder = Embedder(profile, conn, label=f"similar to {anchor.get('short_link') or card_id}")
+    for i, profile in enumerate(profiles):
+        step = nested(progress, i, len(profiles), profile.name)
+        step(f"vectors for {len(cards)} cards ({template}; embedding any that are new)")
+        embedder = Embedder(profile, conn, label=f"similar to {anchor.get('short_link') or card_id}",
+                            progress=step)
         try:
             ids = embedder.embed_cards(cards, template, "document", skip_over_length=True)
             if card_id not in ids:

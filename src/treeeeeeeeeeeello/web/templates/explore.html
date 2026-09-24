@@ -22,7 +22,8 @@
     <label>k <input type="number" name="k" value="8" min="2" max="60" step="1"></label>
     <label>map <select name="projection"><option value="pca">PCA (fast, linear)</option><option value="tsne">t-SNE (slower, local)</option></select></label>
   </form>
-  <p id="explore-status" class="muted small" aria-live="polite">loading…</p>
+  <p id="explore-status" class="small" aria-live="polite">loading…</p>
+  <div id="explore-job" class="job-bar" hidden><span></span></div>
 
   <div class="explore-layout">
     <div class="explore-map-wrap">
@@ -61,6 +62,7 @@
     </div>
     <p class="small"><label><input type="checkbox" id="sweep-hide-blobs" checked> hide settings where one cluster holds more than 30% of cards (they look stable because almost everything is in one group)</label></p>
     <p id="sweep-status" class="muted small"></p>
+    {% if not read_only %}<p class="small"><button type="button" id="sweep-run" title="Runs every setting for the model and card text chosen above (recorded; about 3–4 minutes per model)">Run sweep for this model and card text</button> <span id="sweep-job"></span></p>{% endif %}
   </section>
 
   <section class="section">

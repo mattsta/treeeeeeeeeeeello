@@ -16,6 +16,7 @@ Sources are listed in the project docs (clustering section).
 from __future__ import annotations
 
 import re
+import threading
 from dataclasses import dataclass
 
 import numpy as np
@@ -41,6 +42,9 @@ def _unit(x: np.ndarray) -> np.ndarray:
 
 
 REDUCERS = ("pca", "umap")
+# numba's default threading layer aborts the whole process when entered from two
+# threads at once ("Concurrent access has been detected"), so UMAP runs one at a time.
+_NUMBA = threading.Lock()
 
 
 def reduce(unit: np.ndarray, dims: int, seed: int = 42, reducer: str = "pca") -> np.ndarray:
@@ -54,8 +58,9 @@ def reduce(unit: np.ndarray, dims: int, seed: int = 42, reducer: str = "pca") ->
     if reducer == "umap":
         from umap import UMAP  # numba JIT: imported only when used
 
-        return UMAP(n_neighbors=min(15, len(unit) - 1), n_components=dims, min_dist=0.0, metric="cosine",
-                    random_state=seed, n_jobs=1).fit_transform(unit)
+        with _NUMBA:
+            return UMAP(n_neighbors=min(15, len(unit) - 1), n_components=dims, min_dist=0.0, metric="cosine",
+                        random_state=seed, n_jobs=1).fit_transform(unit)
     if reducer != "pca":
         raise ValueError(f"unknown reducer {reducer!r}; use one of {REDUCERS}")
     return PCA(n_components=dims, random_state=seed).fit_transform(unit)

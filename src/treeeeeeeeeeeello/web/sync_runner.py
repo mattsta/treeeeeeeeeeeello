@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import threading
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -10,6 +11,8 @@ from ..client import TrelloClient
 from ..config import AppConfig, load_credentials
 from ..store import Store, utcnow
 from ..sync import WorkspaceSync
+
+log = logging.getLogger("treeeeeeeeeeeello.sync")
 
 
 @dataclass
@@ -41,6 +44,7 @@ class SyncRunner:
         return True
 
     def _log(self, line: str) -> None:
+        log.info("sync: %s", line.strip())
         self.status.lines.append(line)
         del self.status.lines[:-500]
 
@@ -58,6 +62,7 @@ class SyncRunner:
                     )
         except Exception as exc:  # surfaced in the UI, and in sync_runs for failed runs
             self.status.error = f"{type(exc).__name__}: {exc}"
+            log.exception("sync failed")
             self._log(f"✗ {self.status.error}")
         finally:
             self.status.running = False

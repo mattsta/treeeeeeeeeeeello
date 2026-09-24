@@ -234,23 +234,110 @@
     if (!inFlight) document.body.classList.remove("loading");
   });
 
+  // Errors stay until dismissed (click); other notices fade after 5 s.
   function toast(message, kind) {
     var box = document.getElementById("toasts");
     var el = document.createElement("div");
-    el.className = "toast " + (kind || "error");
+    kind = kind || "error";
+    el.className = "toast " + kind;
     el.setAttribute("role", "alert");
     el.textContent = message;
-    el.addEventListener("click", function () { el.remove(); });
+    if (kind === "error") {
+      var more = document.createElement("div");
+      more.className = "toast-more";
+      more.innerHTML = 'Details: <a href="/jobs">jobs</a> · server log (data/logs/server.log) · click to dismiss';
+      el.appendChild(more);
+    }
+    el.addEventListener("click", function (evt) { if (evt.target.tagName !== "A") el.remove(); });
     box.appendChild(el);
-    setTimeout(function () { el.classList.add("fade"); }, 5000);
-    setTimeout(function () { el.remove(); }, 5600);
+    if (kind !== "error") {
+      setTimeout(function () { el.classList.add("fade"); }, 5000);
+      setTimeout(function () { el.remove(); }, 5600);
+    }
   }
   window.toast = toast;
 
+  // The server's error text: JSON {"detail"} or the _error.html fragment.
+  function errorText(xhr) {
+    var text = xhr.responseText || "";
+    try { return JSON.parse(text).detail || xhr.statusText; } catch (e) { /* not JSON */ }
+    var doc = new DOMParser().parseFromString(text, "text/html");
+    var detail = doc.querySelector("[data-error-detail]");
+    return detail ? detail.textContent.trim() : (xhr.statusText || "request failed");
+  }
+  window.errorText = errorText;
+
+  // fetch() for job-backed JSON endpoints. 200 → the result. 202 → {job}: poll
+  // /jobs/{id}.json every second, reporting each state to onJob(job, ahead),
+  // then fetch the endpoint again for the result. Every failure rejects with a
+  // readable message: HTTP errors, failed jobs, or an unreachable server.
+  // isCurrent() lets a caller abandon polling when its inputs have changed.
+  function jobFetch(url, onJob, isCurrent, opts) {
+    isCurrent = isCurrent || function () { return true; };
+    function readable(r) {
+      return r.text().then(function (text) {
+        var detail = text;
+        try { detail = JSON.parse(text).detail || text; } catch (e) {
+          var doc = new DOMParser().parseFromString(text, "text/html");
+          var node = doc.querySelector("[data-error-detail]");
+          detail = node ? node.textContent.trim() : (r.statusText || "request failed");
+        }
+        return new Error(r.status + " · " + detail);
+      });
+    }
+    function request() {
+      return fetch(url, opts).catch(function () {
+        throw new Error("The server is not responding. Is `treeeeeeeeeeeello serve` still running? Check its terminal.");
+      }).then(function (r) {
+        if (r.status === 202) return r.json().then(function (body) { return poll(body.job.id, body.ahead); });
+        if (!r.ok) return readable(r).then(function (err) { throw err; });
+        return r.json();
+      });
+    }
+    function poll(id) {
+      return new Promise(function (resolve, reject) {
+        function tick() {
+          if (!isCurrent()) return reject(new Error("superseded"));
+          fetch("/jobs/" + id + ".json").then(function (r) {
+            if (!r.ok) return readable(r).then(function (err) { throw err; });
+            return r.json();
+          }).then(function (job) {
+            onJob && onJob(job, job.ahead);
+            if (job.status === "done") resolve(opts && opts.method && opts.method !== "GET" ? job : request());
+            else if (job.status === "failed") reject(new Error("Job #" + job.id + " failed: " + job.error));
+            else if (job.status === "cancelled") reject(new Error(isCurrent() ? "Job #" + job.id + " was " + job.message : "superseded"));
+            else setTimeout(tick, 1000);
+          }).catch(function (err) {
+            reject(err.message && err.message.indexOf("·") > 0 ? err :
+              new Error("The server is not responding while job #" + id + " runs. Is it still running? Check its terminal."));
+          });
+        }
+        tick();
+      });
+    }
+    return request();
+  }
+  window.jobFetch = jobFetch;
+
+  // One line describing a job, for status lines.
+  window.jobLine = function (job, ahead) {
+    if (job.status === "queued") return "Job #" + job.id + " queued (" + ahead + " ahead): " + job.title;
+    var pct = job.percent == null ? "" : " · " + job.percent + "%";
+    return "Job #" + job.id + " · " + job.message + pct + " · " + (job.elapsed == null ? 0 : job.elapsed) + "s";
+  };
+
   document.addEventListener("htmx:responseError", function (evt) {
-    var xhr = evt.detail.xhr, message = xhr.statusText || "Request failed";
-    try { message = JSON.parse(xhr.responseText).detail || message; } catch (e) { /* not JSON */ }
-    toast(xhr.status + " · " + message);
+    var xhr = evt.detail.xhr;
+    toast(xhr.status + " · " + evt.detail.requestConfig.verb.toUpperCase() + " " +
+          evt.detail.pathInfo.requestPath + " · " + errorText(xhr));
+  });
+  // Server error fragments are also shown in place of the content that failed to load.
+  document.addEventListener("htmx:beforeSwap", function (evt) {
+    var xhr = evt.detail.xhr;
+    if (xhr.status >= 500 && (xhr.responseText || "").indexOf("data-error-detail") >= 0 &&
+        evt.detail.target && evt.detail.target.id !== "panel") {
+      evt.detail.shouldSwap = true;
+    }
   });
   document.addEventListener("htmx:sendError", function () {
     toast("Can't reach the treeeeeeeeeeeello server. Is `treeeeeeeeeeeello serve` still running?");

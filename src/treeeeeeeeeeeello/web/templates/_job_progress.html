@@ -1,0 +1,15 @@
+<div class="job-progress" data-status="{{ job.status }}">
+  <div class="job-line">
+    <a href="/jobs/{{ job.id }}">Job #{{ job.id }}</a>
+    <span class="badge {{ 'warn' if job.status == 'failed' else '' }}">{{ job.status }}</span>
+    <span>{{ job.title }}</span>
+  </div>
+  {% if job.status == "queued" %}
+  <div class="muted small">Waiting: {{ ahead }} job{{ 's' if ahead != 1 }} ahead of it (jobs run one at a time).</div>
+  {% else %}
+  <div class="job-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" {% if job.percent is not none %}aria-valuenow="{{ job.percent }}"{% endif %}>
+    <span style="width: {{ job.percent if job.percent is not none else 100 }}%" class="{{ '' if job.percent is not none else 'indeterminate' }}"></span>
+  </div>
+  <div class="small">{{ job.message }}{% if job.percent is not none %} · <b>{{ job.percent }}%</b>{% endif %}{% if job.elapsed is not none %} · {{ job.elapsed }}s{% endif %}</div>
+  {% endif %}
+</div>

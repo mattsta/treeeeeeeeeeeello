@@ -1,0 +1,5 @@
+<div class="job-poll" {% if job.status in ("queued", "running") %}hx-get="/jobs/{{ job.id }}/progress{{ '?reload=1' if reload }}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+  {% include "_job_progress.html" %}
+  {% if job.status == "failed" %}<div class="error-box" role="alert"><div data-error-detail>{{ job.error }}</div>
+    <div class="muted small"><a href="/jobs/{{ job.id }}">Traceback and steps</a></div></div>{% endif %}
+</div>

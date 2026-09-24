@@ -178,7 +178,7 @@ def fetch_all(
     with client() as trello, Store(config.db_path) as store:
         for ws in selected:
             err.print(f"[bold]{ws.name}[/bold] ({ws.organization})")
-            sync = WorkspaceSync(trello, store, config, ws, progress=lambda m: err.print(f"  {m}"))
+            sync = WorkspaceSync(trello, store, config, ws, progress=lambda m, *_: err.print(f"  {m}"))
             try:
                 report = sync.run(full=full, board_selectors=tuple(board or ()), download_attachments=attachments)
             except (TrelloError, SyncBusy) as exc:
@@ -590,7 +590,7 @@ def plugins_run(
             cards = plugin_cards.load(store.conn, boards=board, status=status_)
             run_id, _ = plugin_runner.run(store.conn, plugin, params, cards, {"boards": board, "status": status_},
                                           embedding=default_profile(state.config()),
-                                          progress=lambda m: err.print(f"  {m}"))
+                                          progress=lambda m, *_: err.print(f"  {m}"))
         except (PluginError, ModelError, LookupError, ValueError) as exc:
             fail(str(exc))
             return
@@ -655,7 +655,7 @@ def synth_build(name: str) -> None:
     with Store(state.config().db_path) as store:
         try:
             build_id = plugin_synthetic.build(store.conn, name, embedding=default_profile(state.config()),
-                                              progress=lambda m: err.print(f"  {m}"))
+                                              progress=lambda m, *_: err.print(f"  {m}"))
         except (PluginError, ModelError, LookupError, ValueError) as exc:
             fail(str(exc))
             return
@@ -839,7 +839,7 @@ def embed_cards(
         cards = plugin_cards.load(store.conn, boards=board, status=status_)
         before = store.conn.execute("SELECT max(id) FROM model_calls").fetchone()[0] or 0
         try:
-            Embedder(profile, store.conn, progress=lambda m: err.print(f"  {m}")).embed_cards(cards, template, purpose)
+            Embedder(profile, store.conn, progress=lambda m, *_: err.print(f"  {m}")).embed_cards(cards, template, purpose)
         except (ModelError, ValueError) as exc:
             fail(str(exc))
             return
@@ -926,7 +926,7 @@ def cluster_sweep(
             started = time.perf_counter()
             try:
                 result = sweep.sweep(store.conn, profile, template, board, subsamples=subsamples,
-                                     progress=lambda m: err.print(f"  {m}", end="\r"))
+                                     progress=lambda m, *_: err.print(f"  {m}", end="\r"))
             except (ModelError, ValueError, LookupError) as exc:
                 fail(str(exc))
                 return
@@ -989,7 +989,7 @@ def embed_audit(
             try:
                 server.start(config.data_dir, profile)
                 report.append(audit_profile(store.conn, conn, config.data_dir, profile, sample, threshold,
-                                            progress=lambda m: err.print(f"  {m}")))
+                                            progress=lambda m, *_: err.print(f"  {m}")))
             except (server.ServerError, reference.ReferenceError, ModelError) as exc:
                 report.append({"profile": profile.name, "verdict": "FAIL", "error": str(exc)[:500]})
     emit(report, as_json, title="Embedding audit",
@@ -1024,7 +1024,7 @@ def eval_run(
     with Store(state.config().db_path) as store:
         try:
             run_id = evaluation.run(store.conn, embedding_profiles(profile), template or ["T0", "T2", "T3", "T5"],
-                                    depth, progress=lambda m: err.print(f"  {m}"))
+                                    depth, progress=lambda m, *_: err.print(f"  {m}"))
         except (ModelError, ValueError) as exc:
             fail(str(exc))
             return

@@ -439,3 +439,29 @@ time.ts { font-variant-numeric: tabular-nums; }
 .sweep-row { cursor: pointer; }
 .sweep-row.on td { font-weight: 600; }
 .sweep-table td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+
+/* jobs: progress, badge, errors — nothing slow happens without showing here */
+.job-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 6px 0 4px; max-width: 520px; }
+.job-bar > span { display: block; height: 100%; background: var(--accent); transition: width .4s ease; }
+.job-bar > span.indeterminate { width: 30% !important; animation: job-slide 1.2s ease-in-out infinite; }
+@keyframes job-slide { from { margin-left: -30%; } to { margin-left: 100%; } }
+@media (prefers-reduced-motion: reduce) { .job-bar > span.indeterminate { animation: none; width: 100% !important; opacity: .5; } }
+.job-bar.mini { display: inline-block; width: 80px; height: 5px; margin: 0 4px 0 0; vertical-align: middle; }
+.job-progress { font-size: 13px; }
+.job-line { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.job-wait, .job-poll, .board-job { padding: 8px 0; }
+.board-job { font-size: 13px; min-width: 280px; }
+.jobs-badge { display: inline-flex; gap: 6px; align-items: baseline; white-space: nowrap; }
+.jobs-badge .jobs-now { color: var(--accent); font-weight: 600; }
+.jobs-badge .jobs-failed { color: var(--warn); font-weight: 600; }
+.jobs-badge.busy .jobs-now::first-letter { animation: job-pulse 1s ease-in-out infinite alternate; }
+@keyframes job-pulse { from { opacity: 1; } to { opacity: .3; } }
+table.jobs td { vertical-align: top; }
+tr.job-failed td { background: var(--warn-soft); }
+.error-box { border: 1px solid var(--warn); background: var(--warn-soft); color: var(--text); border-radius: 8px; padding: 10px 12px; margin: 8px 0; font-size: 13px; }
+.error-box [data-error-detail] { margin: 4px 0; font-family: ui-monospace, monospace; white-space: pre-wrap; }
+.error-text { color: var(--warn); font-weight: 600; }
+.toast .toast-more { font-size: 11px; opacity: .85; margin-top: 4px; }
+.toast .toast-more a { color: inherit; text-decoration: underline; }
+.explore-map-wrap.busy canvas { opacity: .35; transition: opacity .2s; }
+.nowrap { white-space: nowrap; }
