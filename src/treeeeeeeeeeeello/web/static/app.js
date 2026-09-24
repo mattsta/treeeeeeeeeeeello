@@ -129,15 +129,16 @@
     }
   });
 
-  // Click outside the open panel closes it. Tiles are excluded: clicking one
-  // switches the panel to that card instead. Modals (the attachment viewer)
-  // handle their own outside clicks.
+  // Click outside the open panel closes it. Tiles and [data-opens-panel]
+  // elements (the cluster map) are excluded: clicking one switches the panel
+  // to that card instead. Modals (the attachment viewer) handle their own
+  // outside clicks.
   document.addEventListener("click", function (evt) {
     var panel = document.getElementById("panel");
     if (!panel || !panel.classList.contains("open")) return;
     var t = evt.target;
     if (!t.isConnected) return; // element was swapped out by the click itself
-    if (panel.contains(t) || t.closest(".tile") || t.closest(".modal")) return;
+    if (panel.contains(t) || t.closest(".tile, [data-opens-panel]") || t.closest(".modal")) return;
     window.closePanel();
   });
 

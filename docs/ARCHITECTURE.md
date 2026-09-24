@@ -258,6 +258,16 @@ On the 655 cards of one board, `leaf` produced coherent topics (trading
 strategies, VLM/agents, datakit, earnings tickers) and left heterogeneous notes
 unclustered. `eom` merged 549 cards into one group.
 
+**Cluster explorer** (`plugins/explore.py`) runs `topics.cluster` exactly as
+topic boards do. Clusters come from the model space; the 2-D projection (PCA or
+t-SNE with cosine metric, cached per vector set) is only a view. A read-only
+server never embeds: it maps stored `clustering` vectors and reports cards
+without one. The compare view clusters the cards every profile could embed and
+reports pairwise adjusted Rand index. HDBSCAN outliers count as one label, so
+k-means gives the fairer comparison. On 1,890 open cards with T3 and k-means
+k=8, agreement was 0.43–0.58; with HDBSCAN `eom`, bge-m3 formed 4 clusters
+while the other two models formed 18 and 24.
+
 Schema v6 replaced earlier embeddings-cache layouts through `store.MIGRATIONS`,
 which may only drop caches, never ledger or ground-truth tables.
 
@@ -412,6 +422,8 @@ as usual.
 | `GET /c/{id}/models` | panel section: a card's stored embeddings, calls that included it, its text per template |
 | `GET /eval`, `/eval/{query}` | retrieval eval: queries, per-strategy metrics; blind judging of a query's pooled results (debug toggle shows ranks/scores) |
 | `POST /eval/{query}/judge`, `POST /eval/queries` | record a grade (append-only); add a query |
+| `GET /explore` | cluster explorer: 2-D map of card embeddings, clusters, members; per-profile comparison |
+| `GET /explore/data.json`, `/explore/compare.json` | map points + clusters for one profile; every profile clustered on common cards with pairwise ARI |
 
 **Retrieval evaluation** (`plugins/evaluation.py`, schema v7) uses pooled relevance
 judgments, as in TREC, with a BM25 baseline, as in BEIR:

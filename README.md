@@ -207,6 +207,13 @@ HDBSCAN, with names from c-TF-IDF. Its options:
 
 `template = "T0"`…`"T5"` chooses the card text that gets clustered.
 
+`/explore` in the web UI shows the same clustering interactively. Every card is
+a dot on a 2-D map (PCA, or t-SNE for local neighbourhoods). You pick the model,
+card text, board, method and minimum size, highlight up to three clusters, and
+hover or click a dot to see or open its card. **Compare all models** clusters the
+same cards with every embedding profile and reports how far they agree
+(adjusted Rand index).
+
 Built-in plugins: `text`, `label`, `has`, and `stale` (selectors), `similar`
 (embedding scorer), and `priority.v1`
 (scorer: due pressure, recency, checklist progress, discussion). Other

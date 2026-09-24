@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Explore clusters · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page explore-page">
+  <h1>Explore clusters</h1>
+  <p class="muted">Each dot is a card, placed by its embedding (projected to 2-D). Clusters are computed in the model's own
+    space with the same pipeline as topic boards; the map is only a view. <b>t-SNE</b> keeps neighbourhoods but distorts
+    distances. Positions and gaps between groups on a t-SNE map carry no meaning. Select up to three clusters in the list
+    to highlight them; hover a dot for its card, click to open it.</p>
+
+  <form id="explore-controls" class="explore-controls">
+    <label>model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p == default }}>{{ p }}</option>{% endfor %}</select></label>
+    <label>card text <select name="template">{% for k, v in templates_.items() %}<option value="{{ k }}" {{ 'selected' if k == 'T3' }}>{{ k }} · {{ v }}</option>{% endfor %}</select></label>
+    <label>board <select name="board"><option value="">all boards</option>{% for b in boards %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
+    <label>method <select name="method"><option value="hdbscan">HDBSCAN (outliers kept apart)</option><option value="kmeans">k-means (every card assigned)</option></select></label>
+    <label>selection <select name="selection"><option value="leaf">leaf (many small)</option><option value="eom">eom (few large)</option></select></label>
+    <label>min size <input type="number" name="min_cluster_size" value="8" min="2" max="200" step="1"></label>
+    <label>k <input type="number" name="k" value="8" min="2" max="30" step="1"></label>
+    <label>map <select name="projection"><option value="pca">PCA (fast, linear)</option><option value="tsne">t-SNE (slower, local)</option></select></label>
+  </form>
+  <p id="explore-status" class="muted small" aria-live="polite">loading…</p>
+
+  <div class="explore-layout">
+    <div class="explore-map-wrap">
+      <canvas id="explore-map" data-opens-panel aria-label="Card embedding map" role="img"></canvas>
+      <div id="explore-tip" class="explore-tip" hidden></div>
+      <div id="explore-legend" class="explore-legend small"></div>
+    </div>
+    <aside class="explore-side">
+      <h4>Clusters <span class="muted small" id="explore-count"></span></h4>
+      <table class="grid small explore-clusters">
+        <thead><tr><th></th><th>cluster</th><th>cards</th></tr></thead>
+        <tbody id="explore-clusters"></tbody>
+      </table>
+      <h4 id="explore-members-title" hidden>Cards in selection</h4>
+      <ol id="explore-members" class="small explore-members"></ol>
+    </aside>
+  </div>
+
+  <section class="section">
+    <h2>Do the models agree? <span class="muted small">same cards, same settings, each model's clustering</span></h2>
+    <button type="button" id="explore-compare-run">Compare all models</button>
+    <div id="explore-compare" class="small"></div>
+    <p class="muted small">Adjusted Rand index: 1 means identical groupings, about 0 means no more agreement than chance. HDBSCAN's unclustered cards count as one group, so with many outliers the score mostly reflects agreement on which cards are clustered at all. Use k-means for a comparison where every card is assigned.</p>
+  </section>
+</div>
+<script src="/static/explore.js" defer></script>
+{% endblock %}

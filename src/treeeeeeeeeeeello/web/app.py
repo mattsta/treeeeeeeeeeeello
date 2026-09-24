@@ -28,7 +28,7 @@ from ..embedding.profiles import from_config as embedding_profiles_from
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
-from ..plugins import evaluation
+from ..plugins import evaluation, explore
 from ..plugins import runner as plugin_runner
 from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
@@ -458,6 +458,40 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             raise HTTPException(400, f"unknown template {template!r}")
         result = semantic.search(ctx.conn, all_profiles(), q, template)
         return render(request, "_semantic_results.html", r=result, q=q, reason=None)
+
+    # --- cluster explorer ------------------------------------------------------------------
+
+    @app.get("/explore", response_class=HTMLResponse)
+    def explore_page(request: Request, ctx: DB):
+        boards = query.rows(ctx.conn, "SELECT id, name FROM boards WHERE deleted = 0 AND closed = 0 ORDER BY name")
+        return render(request, "explore.html", profiles=[p.name for p in all_profiles()],
+                      default=getattr(default_profile(config), "name", None), boards=boards, templates_=TEMPLATES)
+
+    def explore_params(request: Request) -> dict[str, Any]:
+        q = request.query_params
+        return {"template": q.get("template", "T3"), "boards": q.getlist("board") or None,
+                "method": q.get("method", "hdbscan"), "min_cluster_size": int(q.get("min_cluster_size", 8)),
+                "selection": q.get("selection", "leaf"), "k": int(q.get("k", 8))}
+
+    @app.get("/explore/data.json")
+    def explore_data(request: Request, ctx: DB, profile: str, projection: str = "pca"):
+        chosen = embedding_profiles_from(config)[1].get(profile)
+        if chosen is None:
+            raise HTTPException(404, f"no embedding profile {profile!r}")
+        try:
+            data = explore.explore(ctx.conn, chosen, projection=projection, can_embed=not read_only,
+                                   **explore_params(request))
+        except (ModelError, ValueError, LookupError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse(data)
+
+    @app.get("/explore/compare.json")
+    def explore_compare(request: Request, ctx: DB):
+        try:
+            data = explore.compare(ctx.conn, all_profiles(), can_embed=not read_only, **explore_params(request))
+        except (ModelError, ValueError, LookupError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return JSONResponse(data)
 
     @app.get("/c/{card_id}/similar", response_class=HTMLResponse)
     def card_similar(request: Request, ctx: DB, card_id: str, template: str = DEFAULT_TEMPLATE):
