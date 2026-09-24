@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Judge: {{ q.text }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow eval-judge">
+  <p><a href="/eval">← all queries</a>
+    {% set ids = queries | map(attribute="id") | list %}{% set i = ids.index(q.id) %}
+    {% if i + 1 < ids | length %} · <a href="/eval/{{ ids[i + 1] }}">next query →</a>{% endif %}</p>
+  <h1>“{{ q.text }}”</h1>
+  <p class="muted">{{ pool | length }} candidate cards pooled from {{ strategies | length }} strategies, shown blind.
+    Grade each: would you want this card when searching for this?</p>
+  <label class="row small"><input type="checkbox" onchange="document.body.classList.toggle('eval-debug', this.checked)">
+    Debug: show which strategies returned each card (rank · score)</label>
+
+  <ol class="pool">
+    {% for item in pool %}
+    {% set c = item.card %}
+    <li class="pool-item">
+      <div class="pool-head">
+        <a href="/b/{{ c.board_id }}#card={{ c.id }}" target="_blank" rel="noopener" class="pool-name">{{ c.name }}</a>
+        <span class="muted small">{{ c.board }} › {{ c.list }}</span>
+      </div>
+      {% if c.description %}<div class="muted small pool-desc">{{ c.description[:280] }}{% if c.description | length > 280 %}…{% endif %}</div>{% endif %}
+      <div class="pool-debug small">
+        {% for s in strategies %}{% if s in item.ranks %}<span class="badge">{{ s }} #{{ item.ranks[s][0] }} · {{ item.ranks[s][1] }}</span>{% endif %}{% endfor %}
+      </div>
+      <div id="grade-{{ c.id }}">{% with query_id = q.id, card_id = c.id, grade = item.grade %}{% include "_eval_grade.html" %}{% endwith %}</div>
+    </li>
+    {% endfor %}
+  </ol>
+</div>
+{% endblock %}

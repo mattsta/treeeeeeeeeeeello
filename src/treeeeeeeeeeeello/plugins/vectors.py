@@ -118,18 +118,25 @@ class Embedder:
             server.start(self.profile.data_dir, self.profile)
         return ModelClient(self.profile.model_config(), self.conn, self.run_id)
 
-    def _check_lengths(self, items: dict[str, str], purpose: str) -> None:
+    def _over_length(self, items: dict[str, str], purpose: str) -> list[tuple[str, int]]:
         prefix = self.profile.prompt(purpose)
-        over = [(key, n) for key, text in items.items()
+        return [(key, n) for key, text in items.items()
                 if (n := server.tokenize_count(self.profile, prefix + text)) > self.profile.context]
+
+    def _check_lengths(self, items: dict[str, str], purpose: str) -> None:
+        over = self._over_length(items, purpose)
         if over:
             listed = ", ".join(f"{k} ({n} tokens)" for k, n in over[:10])
             raise ModelError(f"{len(over)} input(s) exceed {self.profile.name}'s context of {self.profile.context} "
                              f"tokens and would need chunking (never truncated): {listed}")
 
     def embed_items(self, items: dict[str, str], card_of: dict[str, str], template: str,
-                    purpose: str = "document") -> dict[str, int]:
-        """{item_key: embeddings.id}, embedding only items whose exact text isn't stored yet."""
+                    purpose: str = "document", skip_over_length: bool = False) -> dict[str, int]:
+        """{item_key: embeddings.id}, embedding only items whose exact text isn't stored yet.
+
+        Over-length input raises, unless skip_over_length: then those items are left
+        out and listed in `self.skipped` (never truncated)."""
+        self.skipped: list[tuple[str, int]] = []
         prefix = self.profile.prompt(purpose)
         have = {r["item_key"]: r["id"] for r in self.conn.execute(
             "SELECT id, item_key, source_hash FROM embeddings WHERE profile = ? AND template = ? AND purpose = ?",
@@ -139,7 +146,12 @@ class Embedder:
         if not todo:
             return have
         client = self.client  # starts the server if needed (tokenizing uses it too)
-        self._check_lengths({k: items[k] for k in todo}, purpose)
+        if skip_over_length:
+            self.skipped = self._over_length({k: items[k] for k in todo}, purpose)
+            skip = {k for k, _ in self.skipped}
+            todo = [k for k in todo if k not in skip]
+        else:
+            self._check_lengths({k: items[k] for k in todo}, purpose)
         batches = (len(todo) + BATCH - 1) // BATCH
         for start in range(0, len(todo), BATCH):
             chunk = todo[start:start + BATCH]
@@ -160,11 +172,11 @@ class Embedder:
         return have
 
     def embed_cards(self, cards: list[dict[str, Any]], template: str = DEFAULT_TEMPLATE,
-                    purpose: str = "document") -> dict[str, int]:
+                    purpose: str = "document", skip_over_length: bool = False) -> dict[str, int]:
         """{card_id: embeddings.id} for each card's text under a template."""
         ctx = card_context(self.conn, [c["id"] for c in cards]) if template in ("T4", "T5") else {}
         items = {c["id"]: compose(c, template, ctx.get(c["id"])) for c in cards}
-        return self.embed_items(items, {k: k for k in items}, template, purpose)
+        return self.embed_items(items, {k: k for k in items}, template, purpose, skip_over_length)
 
     def embed_query(self, text: str) -> list[float]:
         client = self.client

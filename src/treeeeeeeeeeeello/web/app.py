@@ -7,6 +7,7 @@ Trello except the explicit, read-only "Sync now" action.
 
 from __future__ import annotations
 
+import json
 import sqlite3
 from collections.abc import Iterator
 from dataclasses import dataclass
@@ -26,6 +27,7 @@ from ..embedding.profiles import default_profile
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
+from ..plugins import evaluation
 from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
@@ -280,6 +282,36 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.get("/models/{call_id}", response_class=HTMLResponse)
     def model_call_page(request: Request, ctx: DB, call_id: int):
         return render(request, "model_call.html", c=guard(lambda: views.model_call_view(ctx.conn, call_id)))
+
+    # --- retrieval evaluation (pooled, blind judging) ------------------------------------
+
+    @app.get("/eval", response_class=HTMLResponse)
+    def eval_home(request: Request, ctx: DB):
+        run = evaluation.latest_run(ctx.conn)
+        return render(request, "eval.html", run=run, queries=evaluation.queries(ctx.conn),
+                      metrics=evaluation.metrics(ctx.conn, run["id"]) if run else [],
+                      coverage=json.loads(run["coverage"] or "{}") if run else {})
+
+    @app.get("/eval/{query_id}", response_class=HTMLResponse)
+    def eval_query(request: Request, ctx: DB, query_id: int):
+        run = evaluation.latest_run(ctx.conn)
+        q = next((q for q in evaluation.queries(ctx.conn) if q["id"] == query_id), None)
+        if run is None or q is None:
+            raise HTTPException(404, "no eval run or unknown query")
+        return render(request, "eval_query.html", run=run, q=q, pool=evaluation.pool(ctx.conn, run["id"], query_id),
+                      strategies=json.loads(run["strategies"]), queries=evaluation.queries(ctx.conn))
+
+    @app.post("/eval/{query_id}/judge", response_class=HTMLResponse)
+    def eval_judge(request: Request, ctx: DB, query_id: int, card_id: Annotated[str, Form()],
+                   grade: Annotated[int, Form()]):
+        guard(lambda: evaluation.judge(ctx.conn, query_id, card_id, grade))
+        return render(request, "_eval_grade.html", query_id=query_id, card_id=card_id, grade=grade)
+
+    @app.post("/eval/queries", response_class=HTMLResponse)
+    def eval_add_query(ctx: DB, text: Annotated[str, Form()]):
+        if text.strip():
+            evaluation.add_query(ctx.conn, text)
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
 
     @app.get("/c/{card_id}/models", response_class=HTMLResponse)
     def card_models(request: Request, ctx: DB, card_id: str):

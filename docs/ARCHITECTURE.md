@@ -410,6 +410,20 @@ as usual.
 | `GET /models`, `/models/{id}` | embedding profiles; every model call; one call's inputs exactly as sent + raw bodies |
 | `GET /runs`, `/runs/{id}` | plugin runs (filter `?build=`); one run's params/provenance, snapshot, results |
 | `GET /c/{id}/models` | panel section: a card's stored embeddings, calls that included it, its text per template |
+| `GET /eval`, `/eval/{query}` | retrieval eval: queries, per-strategy metrics; blind judging of a query's pooled results (debug toggle shows ranks/scores) |
+| `POST /eval/{query}/judge`, `POST /eval/queries` | record a grade (append-only); add a query |
+
+**Retrieval evaluation** (`plugins/evaluation.py`, schema v7) uses pooled relevance
+judgments, as in TREC, with a BM25 baseline, as in BEIR:
+1. Every strategy (profile × template, plus BM25) ranks all open cards for each
+   query, and its top k is stored per run (`eval_results`).
+2. The pool for a query is shown blind, in a stable pseudo-random order.
+3. Grades (0/1/2) are appended to `eval_judgments`; the latest grade per
+   (query, card) counts.
+4. `metrics()` computes recall@10, MRR and nDCG@10 per strategy, counting
+   unjudged results as not relevant. It also reports how much of each strategy's
+   top 10 is judged, and coverage (cards skipped because they exceed a model's
+   context: never truncated).
 | `GET /assets/highlight.css` | Pygments token styles (light + dark) |
 | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
 | `GET /r/{ref}` | resolve any ref form and redirect |

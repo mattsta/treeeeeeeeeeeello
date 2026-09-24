@@ -1,0 +1,7 @@
+<div class="seg grade" role="group" aria-label="Relevance">
+  {% for value, text in [(2, "Relevant"), (1, "Partly"), (0, "Not relevant")] %}
+  <button class="{{ 'on' if grade == value }}"
+          {% if read_only %}disabled{% else %}hx-post="/eval/{{ query_id }}/judge" hx-vals='{"card_id": "{{ card_id }}", "grade": {{ value }}}'
+          hx-target="#grade-{{ card_id }}" hx-swap="innerHTML"{% endif %}>{{ text }}</button>
+  {% endfor %}
+</div>

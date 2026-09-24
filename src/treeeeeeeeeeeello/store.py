@@ -22,7 +22,8 @@ from .client import CallRecord
 #   1: initial      2: attachment_errors      3: plugin + synthetic tables
 #   4: model_calls, model_call_cards, embeddings, classifications
 #   5–6: embeddings cache reshaped (profile, template, purpose, prefix, vector): see MIGRATIONS
-SCHEMA_VERSION = "6"
+#   7: retrieval eval tables (eval_queries, eval_judgments, eval_runs, eval_results)
+SCHEMA_VERSION = "7"
 
 # Reshaping steps keyed by the version that introduces them. Only caches may be
 # dropped here; ledger and ground-truth tables are never rewritten.

@@ -153,3 +153,48 @@ CREATE TABLE IF NOT EXISTS embeddings (
     UNIQUE (item_key, profile, template, purpose, source_hash)
 );
 CREATE INDEX IF NOT EXISTS embeddings_lookup ON embeddings(profile, template, purpose, item_key);
+
+-- ---------------------------------------------------------- retrieval eval ---
+-- Queries and the user's relevance judgments (append-only; the latest judgment
+-- per (query, card) counts), plus each strategy's ranked results per eval run.
+CREATE TABLE IF NOT EXISTS eval_queries (
+    id          INTEGER PRIMARY KEY,
+    text        TEXT NOT NULL UNIQUE,
+    note        TEXT NOT NULL DEFAULT '',
+    created_at  TEXT NOT NULL,
+    retired     INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS eval_judgments (
+    id        INTEGER PRIMARY KEY,
+    query_id  INTEGER NOT NULL REFERENCES eval_queries(id),
+    card_id   TEXT NOT NULL,
+    grade     INTEGER NOT NULL CHECK (grade IN (0, 1, 2)),   -- 0 not, 1 partly, 2 relevant
+    at        TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS eval_judgments_pair ON eval_judgments(query_id, card_id, id);
+CREATE TRIGGER IF NOT EXISTS eval_judgments_no_update BEFORE UPDATE ON eval_judgments
+BEGIN SELECT RAISE(ABORT, 'eval_judgments is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS eval_judgments_no_delete BEFORE DELETE ON eval_judgments
+BEGIN SELECT RAISE(ABORT, 'eval_judgments is append-only'); END;
+
+CREATE TABLE IF NOT EXISTS eval_runs (
+    id          INTEGER PRIMARY KEY,
+    started_at  TEXT NOT NULL,
+    finished_at TEXT,
+    strategies  TEXT NOT NULL,            -- JSON list
+    depth       INTEGER NOT NULL,
+    input_seq   INTEGER,
+    input_op    INTEGER,
+    coverage    TEXT                      -- JSON {strategy: {"cards": n, "skipped": m}}
+);
+
+CREATE TABLE IF NOT EXISTS eval_results (
+    run_id    INTEGER NOT NULL REFERENCES eval_runs(id),
+    strategy  TEXT NOT NULL,              -- e.g. "qwen3-embedding-0.6b/T3" or "bm25/T3"
+    query_id  INTEGER NOT NULL REFERENCES eval_queries(id),
+    rank      INTEGER NOT NULL,           -- 1-based
+    card_id   TEXT NOT NULL,
+    score     REAL NOT NULL,
+    PRIMARY KEY (run_id, strategy, query_id, rank)
+);
