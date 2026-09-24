@@ -23,6 +23,8 @@ from markupsafe import Markup
 from .. import attachments, highlight, markdown, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
+from ..plugins import synthetic as plugin_synthetic
+from ..plugins.base import PluginError
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import runner, views
 from .sync_runner import SyncRunner
@@ -132,7 +134,25 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, ctx: DB):
         return render(request, "index.html", workspaces=views.workspaces_with_boards(ctx.conn),
-                      sync=syncer.status)
+                      synthetic=plugin_synthetic.definitions(ctx.conn), sync=syncer.status)
+
+    # --- synthetic workspaces (derived, read-only placements) ---------------------------
+
+    @app.get("/s/{name}", response_class=HTMLResponse)
+    def synthetic_board(request: Request, ctx: DB, name: str):
+        known = {d["name"]: d for d in plugin_synthetic.definitions(ctx.conn)}
+        if name not in known:
+            raise HTTPException(404, f"no synthetic workspace {name!r}")
+        build, columns = views.synthetic_columns(ctx.conn, name)
+        return render(request, "synthetic.html", definition=known[name], build=build, columns=columns)
+
+    @app.post("/s/{name}/build")
+    def synthetic_rebuild(ctx: DB, name: str):
+        try:
+            plugin_synthetic.build(ctx.conn, name)
+        except (PluginError, LookupError, ValueError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
 
     @app.get("/b/{board_id}", response_class=HTMLResponse)
     def board(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",

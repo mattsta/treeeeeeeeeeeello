@@ -15,6 +15,10 @@ from . import attachments, query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
 from .local import LocalError, LocalLayer
+from .plugins import cards as plugin_cards
+from .plugins import runner as plugin_runner
+from .plugins import synthetic as plugin_synthetic
+from .plugins.base import PluginError
 from .store import SchemaOutdated, Store, SyncBusy
 from .sync import WorkspaceSync
 
@@ -23,6 +27,10 @@ spec_app = typer.Typer(no_args_is_help=True, help="Browse the saved Trello OpenA
 app.add_typer(spec_app, name="spec")
 local_app = typer.Typer(no_args_is_help=True, help="Local edits layered over the mirror (never sent to Trello).")
 app.add_typer(local_app, name="local")
+plugins_app = typer.Typer(no_args_is_help=True, help="Analysis plugins: run them and inspect recorded results.")
+app.add_typer(plugins_app, name="plugins")
+synth_app = typer.Typer(no_args_is_help=True, help="Synthetic workspaces: rule-defined boards over the mirror.")
+app.add_typer(synth_app, name="synth")
 
 console = Console()
 err = Console(stderr=True)
@@ -487,6 +495,122 @@ def local_reset(card: Annotated[str, typer.Argument(help=f"Card: {REF_HELP}, or 
             console.print(f"reverted {layer.reset('card', card_id)} ops on {card_id}")
         except (LookupError, LocalError) as exc:
             fail(str(exc))
+
+
+# --- plugins & synthetic workspaces ------------------------------------------------
+
+
+def parse_param(text: str) -> tuple[str, object]:
+    """k=v where v is parsed as TOML when possible (numbers, lists, tables), else a string."""
+    import tomllib
+
+    key, _, raw = text.partition("=")
+    if not key or not _:
+        raise typer.BadParameter(f"expected key=value, got {text!r}")
+    try:
+        return key.strip(), tomllib.loads(f"v = {raw}")["v"]
+    except tomllib.TOMLDecodeError:
+        return key.strip(), raw
+
+
+@plugins_app.command("list")
+def plugins_list(as_json: JsonOpt = False) -> None:
+    """Available plugins (built-in and installed via entry points)."""
+    emit([{"name": p.name, "version": p.version, "kind": p.kind, "description": p.description,
+           "params": ", ".join(p.params_schema().get("properties", {}))}
+          for p in plugin_runner.registry().values()], as_json, title="Plugins")
+
+
+@plugins_app.command("run")
+def plugins_run(
+    name: str,
+    param: Annotated[list[str] | None, typer.Option("--param", "-p", help="key=value (TOML value), repeatable.")] = None,
+    board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
+    status_: Annotated[str, typer.Option("--status", help="open | archived | all")] = "open",
+    limit: int = 25,
+    as_json: JsonOpt = False,
+) -> None:
+    """Run one plugin over cards in scope; the run and its results are recorded."""
+    with Store(state.config().db_path) as store:
+        try:
+            plugin = plugin_runner.get(name)
+            params = dict(parse_param(p) for p in param or [])
+            cards = plugin_cards.load(store.conn, boards=board, status=status_)
+            run_id, _ = plugin_runner.run(store.conn, plugin, params, cards, {"boards": board, "status": status_})
+        except (PluginError, LookupError, ValueError) as exc:
+            fail(str(exc))
+            return
+        rows = plugin_runner.results(store.conn, run_id, limit)
+    emit(rows, as_json, title=f"{name} · run {run_id} · {len(cards)} cards in scope",
+         columns=("value", "ref", "board", "name", "reason"))
+
+
+@plugins_app.command("runs")
+def plugins_runs(limit: int = 30, as_json: JsonOpt = False) -> None:
+    """Recorded plugin runs with provenance (input snapshot, params)."""
+    emit(plugin_runner.runs(open_readonly(), limit), as_json, title="Plugin runs",
+         columns=("id", "plugin", "version", "status", "cards_in", "rows_out", "input_seq", "input_op", "build_id",
+                  "started_at", "params"))
+
+
+@plugins_app.command("results")
+def plugins_results(run_id: int, limit: int | None = None, as_json: JsonOpt = False) -> None:
+    """Results of one recorded run."""
+    emit(plugin_runner.results(open_readonly(), run_id, limit), as_json, title=f"Run {run_id}")
+
+
+@synth_app.command("define")
+def synth_define(
+    name: str,
+    file: Annotated[Path, typer.Option("--file", "-f", help="TOML definition (see `synth example`).")],
+) -> None:
+    """Create or update (append a new version of) a synthetic workspace definition."""
+    with Store(state.config().db_path) as store:
+        try:
+            definition_id = plugin_synthetic.define(store.conn, name, file.read_text())
+        except (PluginError, OSError) as exc:
+            fail(str(exc))
+            return
+    console.print(f"defined {name!r} (definition {definition_id}); build it with `synth build {name!r}`")
+
+
+@synth_app.command("example")
+def synth_example() -> None:
+    """Print an annotated example definition."""
+    print(plugin_synthetic.EXAMPLE, end="")
+
+
+@synth_app.command("list")
+def synth_list(as_json: JsonOpt = False) -> None:
+    """Synthetic workspaces and their latest build."""
+    emit(plugin_synthetic.definitions(open_readonly()), as_json, title="Synthetic workspaces",
+         columns=("name", "created_at", "build_id", "built_at", "cards_placed"))
+
+
+@synth_app.command("build")
+def synth_build(name: str) -> None:
+    """Run the definition's plugins and append a fresh set of placements."""
+    with Store(state.config().db_path) as store:
+        try:
+            build_id = plugin_synthetic.build(store.conn, name)
+        except (PluginError, LookupError, ValueError) as exc:
+            fail(str(exc))
+            return
+        build = plugin_synthetic.latest_build(store.conn, name)
+    console.print(f"built {name!r}: build {build_id}, {build['cards_placed']} of {build['cards_in']} cards placed")
+
+
+@synth_app.command("show")
+def synth_show(name: str, as_json: JsonOpt = False) -> None:
+    """The latest build's lists and cards, each with the reason it was placed."""
+    conn = open_readonly()
+    build = plugin_synthetic.latest_build(conn, name)
+    if build is None:
+        fail(f"{name!r} has not been built; run `synth build {name!r}`")
+        return
+    emit(plugin_synthetic.placements(conn, build["id"]), as_json,
+         title=f"{name} · build {build['id']} · {build['built_at']}",
+         columns=("list_name", "pos", "ref", "board", "name", "score", "reason"))
 
 
 # --- spec introspection ----------------------------------------------------------

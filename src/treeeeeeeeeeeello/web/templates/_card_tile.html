@@ -7,6 +7,7 @@
   </div>
   {% endif %}
   <div class="tile-name">{{ card.name }}</div>
+  {% if card.reason %}<div class="tile-reason" title="Why this card is here">{{ card.reason }}</div>{% endif %}
   <div class="tile-badges">
     {% if card.local_new %}<span class="badge local">local</span>
     {% elif card.local_modified %}<span class="badge local" title="Changed locally">edited</span>{% endif %}

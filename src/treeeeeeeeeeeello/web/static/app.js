@@ -9,7 +9,8 @@
 
   function initSortables(root) {
     if (READ_ONLY) return; // no dragging in read-only mode
-    root.querySelectorAll(".cards").forEach(function (el) {
+    // .static lists (synthetic workspaces) are derived placements: not draggable.
+    root.querySelectorAll(".cards:not(.static)").forEach(function (el) {
       if (el._sortable) return;
       el._sortable = Sortable.create(el, {
         group: "cards",

@@ -118,6 +118,40 @@ All edits go to the append-only local op log. **Nothing is ever written to
 Trello.** You can inspect and undo the same edits from the CLI with
 `treeeeeeeeeeeello local pending|ops|edit|add|note|revert|reset`.
 
+## Plugins and synthetic workspaces
+
+Plugins analyze your cards without changing them. Every run is recorded with
+its parameters and the exact data snapshot it saw.
+
+```sh
+uv run treeeeeeeeeeeello plugins list
+uv run treeeeeeeeeeeello plugins run stale -p days=365 --board "Reading List"
+uv run treeeeeeeeeeeello plugins run priority.v1 -p 'weights={due=3, activity=1}'
+uv run treeeeeeeeeeeello plugins runs                 # provenance of every run
+```
+
+A **synthetic workspace** is a board defined by rules, like a live mailbox
+filter:
+- selectors choose the cards,
+- a scorer ranks them,
+- a layout groups them into lists.
+
+Building it records which rule placed each card and why, and never touches
+your real boards. Synthetic workspaces appear in the web UI next to the real
+boards.
+
+```sh
+uv run treeeeeeeeeeeello synth example > triage.toml   # annotated template
+uv run treeeeeeeeeeeello synth define "Infra triage" -f triage.toml
+uv run treeeeeeeeeeeello synth build "Infra triage"
+uv run treeeeeeeeeeeello synth show "Infra triage"
+```
+
+Built-in plugins: `text`, `label`, and `stale` (selectors), and `priority.v1`
+(scorer: due pressure, recency, checklist progress, discussion). Other
+packages can add plugins through the `treeeeeeeeeeeello.plugins` entry-point
+group.
+
 ## Audit
 
 ```sh

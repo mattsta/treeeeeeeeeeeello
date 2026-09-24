@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import attachments, highlight, markdown, query
 from ..local import LocalLayer
+from ..plugins import synthetic as plugin_synthetic
 from . import runner
 
 Record = dict[str, Any]
@@ -107,6 +108,25 @@ def _card_tiles(conn: sqlite3.Connection, where: str, params: list[Any]) -> list
         for card in cards:
             card["labels"] = labels.get(card["id"], [])
     return cards
+
+
+def synthetic_columns(conn: sqlite3.Connection, name: str) -> tuple[Record | None, list[Record]]:
+    """Latest build of a synthetic workspace as columns of real card tiles,
+    each carrying the placement's score and reason."""
+    build = plugin_synthetic.latest_build(conn, name)
+    if build is None:
+        return None, []
+    placed = plugin_synthetic.placements(conn, build["id"])
+    ids = [p["card_id"] for p in placed]
+    tiles = {t["id"]: t for t in _card_tiles(conn, f"c.id IN ({', '.join('?' for _ in ids)})", ids)} if ids else {}
+    columns: list[Record] = []
+    for p in placed:
+        if not columns or columns[-1]["name"] != p["list_name"]:
+            columns.append({"id": f"synthetic-{p['list_pos']}", "name": p["list_name"], "cards": []})
+        tile = tiles.get(p["card_id"])
+        if tile:  # a card deleted since the build simply drops out
+            columns[-1]["cards"].append({**tile, "reason": p["reason"], "score": p["score"]})
+    return build, columns
 
 
 def card_tile(conn: sqlite3.Connection, card_id: str) -> Record:

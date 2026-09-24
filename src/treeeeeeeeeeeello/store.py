@@ -19,8 +19,8 @@ from .client import CallRecord
 
 # Bump whenever schema.sql changes. Stores are upgraded by re-applying the
 # idempotent schema (CREATE ... IF NOT EXISTS) when their recorded version differs.
-#   1: initial      2: attachment_errors
-SCHEMA_VERSION = "2"
+#   1: initial      2: attachment_errors      3: plugin + synthetic tables
+SCHEMA_VERSION = "3"
 
 
 class SchemaOutdated(RuntimeError):
@@ -94,7 +94,9 @@ class Store:
         self.conn = connect(path)
         if init_schema:
             self.conn.execute("PRAGMA journal_mode = WAL")
-            self.conn.executescript(resources.files(__package__).joinpath("schema.sql").read_text())
+            for schema in (resources.files(__package__) / "schema.sql",
+                           resources.files(__package__) / "plugins" / "schema.sql"):
+                self.conn.executescript(schema.read_text())
             self.conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('schema_version', ?)"
                 " ON CONFLICT(key) DO UPDATE SET value = excluded.value",

@@ -152,6 +152,12 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
 .tile-ghost { opacity: .35; }
 .tile-drag { transform: rotate(3deg); }
 .tile-name { word-wrap: break-word; }
+.tile-reason { margin-top: 4px; font-size: 11px; color: var(--muted); line-height: 1.35; }
+.synthetic-badge { background: rgba(255, 255, 255, .2); color: #fff; text-transform: uppercase; letter-spacing: .5px; }
+.board-bar .definition { margin-left: auto; }
+.board-bar .definition pre { position: absolute; right: 16px; z-index: 15; max-width: 560px; max-height: 60vh;
+  overflow: auto; background: var(--surface); color: var(--text); padding: 12px; border-radius: 8px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, .3); font-size: 12px; }
 .tile-badges { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
 .tile-badges:empty { display: none; }
 

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}{{ definition.name }} · synthetic · treeeeeeeeeeeello{% endblock %}
+{% block body_attrs %}class="on-board synthetic-board" style="--bg: #4b3b8f; --bg2: #2a6f8f"{% endblock %}
+{% block main %}
+<div class="board-bar">
+  <span class="badge synthetic-badge" title="Derived by rules from the mirror; placements are read-only">synthetic</span>
+  <h1>{{ definition.name }}</h1>
+  {% if build %}
+  <span class="muted">build {{ build.id }} · {{ build.built_at[:16] | replace("T", " ") }} · {{ build.cards_placed }} of {{ build.cards_in }} cards</span>
+  {% else %}
+  <span class="muted">not built yet</span>
+  {% endif %}
+  {% if not read_only %}
+  <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules against the current mirror">Rebuild</button>
+  {% endif %}
+  <details class="definition">
+    <summary class="muted">definition</summary>
+    <pre>{{ definition.toml }}</pre>
+  </details>
+</div>
+<div id="columns" class="columns synthetic">
+  {% for lst in columns %}
+  <section class="column">
+    <header class="column-head"><h3>{{ lst.name }}</h3><span class="count">{{ lst.cards | length }}</span></header>
+    <div class="cards static" data-list-id="{{ lst.id }}">
+      {% for card in lst.cards %}{% include "_card_tile.html" %}{% endfor %}
+    </div>
+  </section>
+  {% else %}
+  <p class="empty">{{ "No cards matched these rules." if build else "Press Rebuild (or run `synth build`) to materialize this workspace." }}</p>
+  {% endfor %}
+</div>
+{% endblock %}

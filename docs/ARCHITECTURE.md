@@ -210,6 +210,44 @@ URLs or logs.
   in `sync.py`. If it's board-scoped, add it to `store.BOARD_SCOPED_KINDS` so
   deletions are tombstoned.
 
+## Plugins and synthetic workspaces
+
+`plugins/` is a third layer on top of ground truth (the mirror plus local
+ops). It reads through the `eff_*` views and writes only to its own
+append-only tables (`plugins/schema.sql`, applied as part of store schema
+v3). Triggers block UPDATE and DELETE on results and placements.
+
+- **Plugin** (`plugins/base.py`): `name`, `version`, `kind` (`selector` or
+  `scorer`), `params_schema()`, and `run(ctx, params) → [Result(card_id,
+  value, reason, detail)]`. Plugins never write. `PluginContext` provides
+  the in-scope card rows (`plugins/cards.py`: effective state plus list,
+  board, labels, and checklist/comment/attachment counts), a connection, and
+  the `as_of` clock the run is pinned to.
+- **Discovery** (`plugins/runner.py`): built-ins plus the entry-point group
+  `treeeeeeeeeeeello.plugins`; an entry-point plugin with the same name
+  replaces the built-in.
+- **Provenance:** each run appends a `plugin_runs` row recording plugin,
+  version, canonical params (including `as_of`), params hash, scope, and
+  the input snapshot `input_seq = max(object_versions.seq)` and
+  `input_op = max(local_ops.id)`. It also appends one `plugin_results` row
+  per card, with a human-readable `reason` and a JSON `detail` breakdown.
+- **Synthetic workspaces** (`plugins/synthetic.py`): TOML definitions are
+  versioned in `synthetic_definitions`; redefining with identical text is a
+  no-op. A build does the following:
+  1. loads the scope,
+  2. applies each `[[select]]` in turn (AND; `negate` excludes),
+  3. scores what remains with `[score]`,
+  4. orders, limits, and groups (`list`, `board`, `label`, `score_band`,
+     `none`),
+  5. appends `synthetic_placements` rows carrying the combined reason.
+
+  Plugin runs made during a build carry its `build_id`, so every placement
+  can be traced to the runs and inputs behind it.
+- **Web:** `/s/{name}` renders the latest build as columns of real card
+  tiles, each with its reason. Tiles aren't draggable (placements are
+  derived); clicking one opens the real card's panel. `POST /s/{name}/build`
+  rebuilds (blocked in read-only mode).
+
 ## Local edit layer
 
 Local edits (`local.py`, `local_schema.sql`) live in the same database, but

@@ -1,6 +1,19 @@
 {% extends "base.html" %}
 {% block main %}
 <div class="page">
+  {% if synthetic %}
+  <section class="workspace">
+    <h2>Synthetic workspaces <span class="muted small">rule-defined views over your boards</span></h2>
+    <div class="board-grid">
+      {% for s in synthetic %}
+      <a class="board-tile synthetic" href="/s/{{ s.name | urlencode }}" style="--bg: #4b3b8f; --bg2: #2a6f8f">
+        <span class="board-name">{{ s.name }}</span>
+        <span class="board-meta">{% if s.build_id %}{{ s.cards_placed }} cards · built {{ s.built_at[:10] }}{% else %}not built{% endif %}</span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
   {% for ws in workspaces %}
   <section class="workspace">
     <h2>{{ ws.display_name }}</h2>
