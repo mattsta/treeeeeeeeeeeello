@@ -11,21 +11,18 @@ regenerable; nothing in ground truth changes. See EXAMPLE for the format
 from __future__ import annotations
 
 import hashlib
-import re
 import sqlite3
 import tomllib
 from collections import defaultdict
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-import numpy as np
-
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from . import cards as card_rows
-from . import runner
+from . import runner, topics
 from .base import PluginError
 from .vectors import DEFAULT_TEMPLATE, TEMPLATES, Embedder
 from .vectors import matrix as vectors_matrix
@@ -72,7 +69,11 @@ class Definition:
     group_by: str = "list"
     order_by: str = "score"
     limit: int | None = None
-    clusters: int = 6
+    clusters: int = 8                 # k, for cluster_method = "kmeans"
+    cluster_method: str = "hdbscan"   # hdbscan (outliers kept apart) | kmeans (every card assigned)
+    min_cluster_size: int = 8         # hdbscan: smallest group you would call a topic
+    cluster_selection: str = "leaf"   # hdbscan: leaf (many small, homogeneous) | eom (few large)
+    reassign_outliers: float | None = None  # opt-in: min cosine to move an outlier into its nearest topic
     template: str = DEFAULT_TEMPLATE  # card text composition used for cluster embeddings
 
 
@@ -89,7 +90,9 @@ def parse(name: str, text: str) -> Definition:
         name=name, description=doc.get("description", ""), source=doc.get("source", {}),
         select=doc.get("select", []), score=doc.get("score"), classify=doc.get("classify"),
         group_by=layout.get("group_by", "list"), order_by=layout.get("order_by", "score"),
-        limit=layout.get("limit"), clusters=layout.get("clusters", 6),
+        limit=layout.get("limit"), clusters=layout.get("clusters", 8),
+        cluster_method=layout.get("cluster_method", "hdbscan"), min_cluster_size=layout.get("min_cluster_size", 8),
+        cluster_selection=layout.get("cluster_selection", "leaf"), reassign_outliers=layout.get("reassign_outliers"),
         template=layout.get("template", DEFAULT_TEMPLATE),
     )
     if definition.group_by not in GROUPS:
@@ -102,6 +105,8 @@ def parse(name: str, text: str) -> Definition:
         raise PluginError(f"{name}: group_by = category needs a [classify] section (e.g. plugin = \"llm.categorize\")")
     if definition.template not in TEMPLATES:
         raise PluginError(f"{name}: layout.template must be one of {sorted(TEMPLATES)}")
+    if definition.cluster_method not in ("hdbscan", "kmeans"):
+        raise PluginError(f"{name}: layout.cluster_method must be hdbscan or kmeans")
     if not 2 <= definition.clusters <= 30:
         raise PluginError(f"{name}: layout.clusters must be between 2 and 30")
     sections = [(s, "selector") for s in definition.select]
@@ -307,9 +312,10 @@ def build(
         if embedding is None:
             raise PluginError(f"{name}: group_by = cluster needs an embedding profile ([embedding] in the config)")
         embedder = Embedder(embedding, conn, run_id=None, progress=progress)
-        clusters = cluster_names(conn, embedder, ordered, definition.clusters, definition.template)
+        clusters, reassigned = cluster_names(conn, embedder, ordered, definition)
         for cid, cluster in clusters.items():
-            reasons[cid].append(f"cluster: {cluster}")
+            note = f" (outlier; joined at similarity {reassigned[cid]:.2f})" if cid in reassigned else ""
+            reasons[cid].append(f"cluster: {cluster}{note}")
 
     groups = _group(ordered, definition.group_by, scores, labels, clusters)
     placements = [
@@ -363,58 +369,17 @@ def _group(ordered: list[dict[str, Any]], group_by: str, scores: dict[str, float
     return sorted(buckets.items(), key=lambda kv: sort_key[kv[0]])
 
 
-STOPWORDS = set("""a an and are as at be by for from has have in into is it its of on or that the this to
-use using was we when which with you your not no do does can will what how why vs via""".split())
-
-
-def cluster_names(conn: sqlite3.Connection, embedder: Embedder, cards: list[dict[str, Any]], k: int,
-                  template: str = DEFAULT_TEMPLATE) -> dict[str, str]:
-    """k-means (cosine, deterministic farthest-point init) over card embeddings made with the
-    model's clustering prompt (its document prompt when it publishes none).
-    Each cluster is named by its most distinctive title words."""
-    ids = embedder.embed_cards(cards, template, "clustering")
-    order, data = vectors_matrix(conn, ids)
-    if not order:
-        return {}
-    k = max(1, min(k, len(order)))
-    unit = data / np.maximum(np.linalg.norm(data, axis=1, keepdims=True), 1e-12)
-    # Farthest-point initialisation: deterministic, spreads the starting centers.
-    centers = [0]
-    closest = 1 - unit @ unit[0]
-    while len(centers) < k:
-        centers.append(int(np.argmax(closest)))
-        closest = np.minimum(closest, 1 - unit @ unit[centers[-1]])
-    center_vecs = unit[centers].copy()
-    assignment = np.full(len(order), -1)
-    for _ in range(50):
-        new = np.argmax(unit @ center_vecs.T, axis=1)
-        if np.array_equal(new, assignment):
-            break
-        assignment = new
-        for j in range(k):
-            members = unit[assignment == j]
-            if len(members):
-                mean = members.sum(axis=0)
-                center_vecs[j] = mean / max(float(np.linalg.norm(mean)), 1e-12)
-    titles = {c["id"]: c["name"] or "" for c in cards}
-    overall = _word_counts(titles.values())
-    names = {}
-    for j in range(k):
-        counts = _word_counts(titles[order[i]] for i in np.flatnonzero(assignment == j))
-        top = sorted(counts, key=lambda w: (-(counts[w] / (overall[w] ** 0.5)), w))[:3]
-        names[j] = f"{j + 1} · {' / '.join(top) or 'misc'}"
-    return {cid: names[int(assignment[i])] for i, cid in enumerate(order)}
-
-
-
-
-def _word_counts(texts: Iterable[str]) -> dict[str, int]:
-    counts: dict[str, int] = defaultdict(int)
-    for text in texts:
-        for word in set(re.findall(r"[a-z][a-z0-9+#.-]{2,}", text.lower())):
-            if word not in STOPWORDS:
-                counts[word] += 1
-    return counts
+def cluster_names(conn: sqlite3.Connection, embedder: Embedder, cards: list[dict[str, Any]],
+                  definition: Definition) -> tuple[dict[str, str], dict[str, float]]:
+    """Topic per card: embeddings made with the model's clustering prompt (its document
+    prompt when it publishes none) → plugins.topics (PCA + HDBSCAN, c-TF-IDF names)."""
+    ids = embedder.embed_cards(cards, definition.template, "clustering")
+    keys, data = vectors_matrix(conn, ids)
+    texts = {c["id"]: c["name"] or "" for c in cards}
+    result = topics.cluster(keys, data, texts, method=definition.cluster_method,
+                            min_cluster_size=definition.min_cluster_size, k=definition.clusters,
+                            selection=definition.cluster_selection, reassign_outliers=definition.reassign_outliers)
+    return result.labels, result.reassigned
 
 
 def latest_build(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:

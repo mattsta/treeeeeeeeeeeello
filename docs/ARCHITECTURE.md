@@ -242,6 +242,22 @@ URLs or logs.
 writes every request and response verbatim to `model_calls` (Authorization
 redacted), linked to the plugin run and the cards included.
 
+**Topic clustering** (`plugins/topics.py`) follows BERTopic's documented
+pipeline (https://maartengr.github.io/BERTopic/algorithm/algorithm.html):
+1. Reduce dimensionality. This uses PCA, because UMAP needs numba, which isn't
+   available on free-threaded Python. scikit-learn recommends PCA before
+   clustering high-dimensional data.
+2. Cluster with HDBSCAN, using `cluster_selection_method="leaf"` for "many small
+   homogeneous clusters"
+   (https://hdbscan.readthedocs.io/en/latest/parameter_selection.html).
+   Outliers are kept apart unless `reassign_outliers` is set.
+3. Name topics with c-TF-IDF over each topic's titles, with URLs and stop words
+   removed.
+
+On the 655 cards of one board, `leaf` produced coherent topics (trading
+strategies, VLM/agents, datakit, earnings tickers) and left heterogeneous notes
+unclustered. `eom` merged 549 cards into one group.
+
 Schema v6 replaced earlier embeddings-cache layouts through `store.MIGRATIONS`,
 which may only drop caches, never ledger or ground-truth tables.
 

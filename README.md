@@ -191,7 +191,21 @@ uv run treeeeeeeeeeeello synth build "Infra triage"
 uv run treeeeeeeeeeeello synth show "Infra triage"
 ```
 
-Built-in plugins: `text`, `label`, and `stale` (selectors), and `priority.v1`
+Grouping (`[layout] group_by`) can be `list`, `board`, `label`, `score_band`, or
+`cluster`. `cluster` groups cards by topic from their embeddings, using PCA then
+HDBSCAN, with names from c-TF-IDF. Its options:
+- `min_cluster_size`: the smallest group worth calling a topic.
+- `cluster_selection`: `leaf` (the default) gives many small, coherent topics;
+  `eom` gives a few large ones.
+- `cluster_method = "kmeans"` with `clusters = k` forces every card into a topic.
+- `reassign_outliers = 0.6` (opt-in) moves an unclustered card into its nearest
+  topic when their cosine similarity reaches the threshold. The card's reason
+  records its similarity.
+
+`template = "T0"`…`"T5"` chooses the card text that gets clustered.
+
+Built-in plugins: `text`, `label`, `has`, and `stale` (selectors), `similar`
+(embedding scorer), and `priority.v1`
 (scorer: due pressure, recency, checklist progress, discussion). Other
 packages can add plugins through the `treeeeeeeeeeeello.plugins` entry-point
 group.
