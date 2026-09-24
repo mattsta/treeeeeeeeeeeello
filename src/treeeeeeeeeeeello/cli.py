@@ -173,6 +173,30 @@ app.command("sync", help="Alias for fetch-all.")(fetch_all)
 
 
 @app.command()
+def backup(
+    dest: Annotated[Path, typer.Argument(help="Target data dir (e.g. data/sandbox); usable with --data-dir.")],
+    attachments: Annotated[bool, typer.Option("--attachments/--no-attachments")] = True,
+) -> None:
+    """Consistent copy of the local store (and attachment files) into another data dir."""
+    import shutil
+
+    config = state.config()
+    if dest.resolve() == config.data_dir.resolve():
+        fail("destination is the live data dir")
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / config.db_path.name
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{target}{suffix}").unlink(missing_ok=True)
+    with query.connect_readonly(config.db_path) as src, sqlite3.connect(target) as out:
+        src.backup(out)  # online backup: includes committed WAL content
+    copied = 0
+    if attachments and config.attachments_dir.exists():
+        shutil.copytree(config.attachments_dir, dest / "attachments", dirs_exist_ok=True)
+        copied = sum(1 for p in (dest / "attachments").rglob("*") if p.is_file())
+    err.print(f"backed up {config.db_path} → {target} ({copied} attachment files)")
+
+
+@app.command()
 def rebuild() -> None:
     """Regenerate current-state tables from the append-only ledger."""
     with Store(state.config().db_path) as store:
