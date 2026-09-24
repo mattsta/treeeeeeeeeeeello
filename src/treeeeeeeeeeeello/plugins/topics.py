@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import re
 import threading
-from dataclasses import dataclass
+from collections import Counter
+from dataclasses import dataclass, field
 
 import numpy as np
 from sklearn.cluster import HDBSCAN, KMeans
@@ -26,6 +27,7 @@ from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+|\S+\.(com|org|net|io|co|ai|dev)(/\S*)?", re.IGNORECASE)
 OUTLIERS = "(unclustered)"
+HOST_RE = re.compile(r"https?://([^/\s:]+)", re.IGNORECASE)
 # English stop words plus labels this project adds to texts (sub-document checklists start "Checklist: ").
 STOP_WORDS = sorted(ENGLISH_STOP_WORDS | {"checklist", "labels"})
 
@@ -37,6 +39,7 @@ class TopicResult:
     topics: int
     outliers: int
     reassigned: dict[str, float]    # outlier key -> similarity to the topic it joined
+    terms: dict[str, list[tuple[str, float]]] = field(default_factory=dict)  # topic name -> c-TF-IDF terms
 
 
 def _unit(x: np.ndarray) -> np.ndarray:
@@ -103,13 +106,15 @@ def cluster(keys: list[str], vectors: np.ndarray, texts: dict[str, str], method:
         return TopicResult({key: "1 · all" for key in keys}, method, 1, 0, {})
     unit = _unit(vectors.astype(np.float64))
     assignment = assign(unit, method, min_cluster_size, k, dims, seed, selection, min_samples, epsilon, reducer)
-    names = topic_names([texts.get(key, "") for key in keys], assignment)
+    ordered = [texts.get(key, "") for key in keys]
+    terms = topic_terms(ordered, assignment)
+    names = topic_names(ordered, assignment, terms=terms)
     labels = {key: names.get(int(a), OUTLIERS) for key, a in zip(keys, assignment)}
     reassigned: dict[str, float] = {}
     if reassign_outliers is not None:
         reassigned = _reassign(keys, unit, assignment, names, labels, reassign_outliers)
     return TopicResult(labels, method, len(set(assignment) - {-1}), int((assignment == -1).sum()) - len(reassigned),
-                       reassigned)
+                       reassigned, {names[t]: terms[t] for t in names})
 
 
 def _reassign(keys: list[str], unit: np.ndarray, assignment: np.ndarray, names: dict[int, str],
@@ -130,24 +135,44 @@ def _reassign(keys: list[str], unit: np.ndarray, assignment: np.ndarray, names: 
     return out
 
 
-def topic_names(texts: list[str], assignment: np.ndarray, top: int = 3) -> dict[int, str]:
-    """c-TF-IDF: each topic's texts form one class document; a term's weight is its
-    in-class frequency × log(1 + average words per class / its frequency across classes)."""
+def topic_terms(texts: list[str], assignment: np.ndarray, top: int = 8) -> dict[int, list[tuple[str, float]]]:
+    """Class-based TF-IDF over *documents*, not raw word counts: a term's weight in
+    a topic is the share of the topic's members that contain it × log(1 + all
+    documents / documents containing it). Counting each member once keeps one
+    long description (a log dump, an essay) from naming a topic of short cards.
+    Returns each topic's top terms as (term, share of members containing it)."""
     topics = sorted(set(int(a) for a in assignment) - {-1})
     if not topics:
         return {}
-    docs = [" ".join(URL_RE.sub(" ", t) for t, a in zip(texts, assignment) if a == topic) for topic in topics]
-    vectorizer = CountVectorizer(stop_words=STOP_WORDS, token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9+#-]{2,}\b")
+    vectorizer = CountVectorizer(stop_words=STOP_WORDS, token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9+#-]{2,}\b",
+                                 binary=True)
     try:
-        counts = vectorizer.fit_transform(docs).toarray().astype(np.float64)
+        present = vectorizer.fit_transform([URL_RE.sub(" ", t) for t in texts])  # documents × terms, 0/1
     except ValueError:  # no usable words at all
-        return {topic: f"{i + 1} · misc" for i, topic in enumerate(topics)}
-    tf = counts / np.maximum(counts.sum(axis=1, keepdims=True), 1)
-    idf = np.log(1 + counts.sum(axis=1).mean() / np.maximum(counts.sum(axis=0), 1))
-    weights = tf * idf
+        return {topic: [] for topic in topics}
+    df = np.asarray(present.sum(axis=0)).ravel()
+    idf = np.log(1 + present.shape[0] / np.maximum(df, 1))
     vocab = vectorizer.get_feature_names_out()
+    out: dict[int, list[tuple[str, float]]] = {}
+    for topic in topics:
+        rows = np.flatnonzero(assignment == topic)
+        share = np.asarray(present[rows].sum(axis=0)).ravel() / max(len(rows), 1)
+        weights = share * idf
+        best = [j for j in np.argsort(-weights)[:top] if weights[j] > 0 and share[j] * len(rows) >= min(2, len(rows))]
+        out[topic] = [(str(vocab[j]), round(float(share[j]), 3)) for j in best]
+    return out
+
+
+def topic_names(texts: list[str], assignment: np.ndarray, top: int = 3,
+                terms: dict[int, list[tuple[str, float]]] | None = None) -> dict[int, str]:
+    """"<n> · term / term / term" from each topic's top c-TF-IDF terms."""
+    terms = terms if terms is not None else topic_terms(texts, assignment)
     names = {}
-    for i, topic in enumerate(topics):
-        best = [vocab[j] for j in np.argsort(-weights[i])[:top] if weights[i, j] > 0]
-        names[topic] = f"{i + 1} · {' / '.join(best) or 'misc'}"
+    for i, topic in enumerate(sorted(terms)):
+        words = " / ".join(t for t, _ in terms[topic][:top])
+        if not words:  # e.g. cards that are only links: name them by the sites they link to
+            hosts = Counter(m.group(1).lower().removeprefix("www.") for t, a in zip(texts, assignment) if a == topic
+                            for m in HOST_RE.finditer(t))
+            words = " / ".join(f"{h} links" for h, _ in hosts.most_common(2)) or "misc"
+        names[topic] = f"{i + 1} · {words}"
     return names

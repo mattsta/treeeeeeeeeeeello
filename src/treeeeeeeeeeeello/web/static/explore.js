@@ -72,13 +72,14 @@
       var clustered = d.points.filter(function (pt) { return pt.cluster !== "(unclustered)"; }).length;
       statusEl.textContent = (d.subdocs ? d.points.length + " sub-documents from " + (d.cards - d.missing) + " cards mapped · " : d.points.length + " cards mapped · ") + (d.clusters.filter(function (c) { return !c.outliers; }).length) +
         " clusters · " + (d.points.length - clustered) + " unclustered" + (d.missing ? " · " + d.missing + (d.can_embed ? " cards not embeddable (longer than the model context; never truncated)" : " cards not embedded yet (read-only server: run `treeeeeeeeeeeello embed cards --purpose clustering --template " + d.params.template + " --profile " + d.params.profile + "` first)") : "");
-      renderTable(); draw();
+      renderTable(); draw(); renderMembers();
     }).catch(function (e) {
       if (mine !== request || e.message === "superseded") return;
       busy(false);
       statusEl.classList.add("error-text");
       statusEl.textContent = "Could not load the map: " + e.message;
-      data = null; selected = []; tbody.innerHTML = ""; membersEl.innerHTML = ""; paintLegendEmpty(); draw();
+      data = null; selected = []; tbody.innerHTML = ""; membersEl.innerHTML = "";
+      document.getElementById("explore-explain").innerHTML = ""; paintLegendEmpty(); draw();
     });
   }
 
@@ -89,9 +90,13 @@
     data.clusters.forEach(function (c) {
       var tr = document.createElement("tr");
       tr.className = "explore-row" + (c.outliers ? " outliers" : "");
-      tr.innerHTML = '<td><span class="swatch"></span></td><td></td><td></td>';
+      tr.innerHTML = '<td><span class="swatch"></span></td><td></td><td></td><td class="muted"></td>';
       tr.children[1].textContent = c.name;
       tr.children[2].textContent = c.size;
+      if (c.boards && c.boards[0]) {
+        tr.children[3].textContent = Math.round(c.boards[0].share * 100) + "% " + c.boards[0].name;
+        tr.children[3].title = c.boards.map(function (b) { return Math.round(b.share * 100) + "% " + b.name; }).join("\n");
+      }
       tr.tabIndex = 0;
       tr.addEventListener("click", function () { toggle(c.name); });
       tr.addEventListener("keydown", function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(c.name); } });
@@ -122,7 +127,54 @@
     }).join("") || '<span class="muted">No cluster highlighted: select up to three in the list.</span>';
   }
 
+  // Why each selected cluster is what it is: the evidence behind its name.
+  function renderExplain() {
+    var box = document.getElementById("explore-explain"), colours = slots();
+    box.innerHTML = "";
+    data.clusters.filter(function (c) { return selected.indexOf(c.name) >= 0; }).forEach(function (c) {
+      var sec = document.createElement("section");
+      sec.className = "cluster-explain";
+      sec.style.borderLeftColor = colours[selected.indexOf(c.name)];
+      function line(label, node) {
+        var p = document.createElement("div"), b = document.createElement("b");
+        b.textContent = label + " "; p.appendChild(b); p.appendChild(node); sec.appendChild(p);
+      }
+      var h = document.createElement("div"); h.className = "explain-head";
+      h.textContent = c.name + " · " + c.size + (c.cohesion != null ? " · cohesion " + c.cohesion : "");
+      h.title = "cohesion: mean cosine similarity of members to the cluster centre, in the model's own space";
+      sec.appendChild(h);
+      var terms = document.createElement("span");
+      terms.textContent = (c.terms || []).map(function (t) { return t[0] + " " + Math.round(t[1] * 100) + "%"; }).join(" · ") || "—";
+      terms.title = "Most distinctive words, with the share of this cluster's cards that contain each (the name uses the first three)";
+      line("terms", terms);
+      var where = document.createElement("span");
+      (c.lists || []).forEach(function (l, i) {
+        if (i) where.appendChild(document.createTextNode(" · "));
+        var bid = (data.points.find(function (p) { return p.list_id === l.id; }) || {}).board_id;
+        var a = document.createElement(bid ? "a" : "span");
+        if (bid) a.href = "/b/" + bid + "#list=" + l.id;
+        a.textContent = Math.round(l.share * 100) + "% " + l.name;
+        where.appendChild(a);
+      });
+      where.appendChild(document.createTextNode(" (" + c.distinct_lists + " lists; boards: " +
+        (c.boards || []).map(function (b) { return Math.round(b.share * 100) + "% " + b.name; }).join(", ") + ")"));
+      line("from", where);
+      if (c.exemplars) {
+        var ex = document.createElement("span");
+        c.exemplars.forEach(function (e, i) {
+          if (i) ex.appendChild(document.createTextNode(" · "));
+          var a = document.createElement("a"); a.href = "/b/" + e.board_id + "#card=" + e.id;
+          a.textContent = e.name; a.title = "cosine " + e.similarity + " to the cluster centre";
+          ex.appendChild(a);
+        });
+        line("typical", ex);
+      }
+      box.appendChild(sec);
+    });
+  }
+
   function renderMembers() {
+    renderExplain();
     membersEl.innerHTML = "";
     membersTitle.hidden = !selected.length;
     data.points.filter(function (p) { return selected.indexOf(p.cluster) >= 0; }).slice(0, 300).forEach(function (p) {

@@ -360,6 +360,39 @@ What the sweep showed:
   is lower too (0.50–0.59 against 0.66–0.77). The "board › list › title" header
   in the vectors carries real structure, and part of it is the lists
   themselves.
+- **Most of it was the boards.** Clusters built on U-mean were mostly single
+  boards, although the largest board holds only 35% of open cards:
+
+  | model | clusters ≥ 90% one board (U-mean) | (U-mean/md512c) | median top-board share | unclustered |
+  |---|---|---|---|---|
+  | qwen3 | 21 of 33 | 4 of 39 | 0.94 → 0.60 | 169 → 327 |
+  | gemma | 30 of 38 | 4 of 34 | 1.00 → 0.70 | 160 → 391 |
+  | bge-m3 | 39 of 42 | 5 of 34 | 1.00 → 0.65 | 242 → 580 |
+
+  In one example, a "travel / recipes / tools" cluster was the whole
+  "Odds & Ends" board: seven unrelated lists. Short cards are mostly
+  their "board › list ›" header, so the header decides where they land.
+  - `md512c` chunks carry the card's own context only: the head is the title
+    (+ labels), and body chunks are headed by the title.
+  - Its clusters read as topics across boards: cooking from three boards,
+    travel from two, media uploading, persistence/keyspace,
+    interviews, earnings moves, tweet-link collections.
+  - The cost is more unclustered cards and lower cohesion, partly because the
+    shared header had made same-board cards look artificially alike.
+- **Explaining clusters** (`explore.explain`; the explorer's "from" column and
+  its panel under the map). Each cluster reports:
+  - its top lists and boards with shares, and how many lists it spans (a
+    cluster that is ~100% one board may be grouping by location);
+  - its three most typical cards (nearest the centroid in the model's space)
+    and cohesion (their mean cosine to it);
+  - its terms with the share of members containing each.
+- **Names** (`topics.topic_terms`) are class-based TF-IDF over *documents*: a
+  term's weight is the share of members containing it × log(1 + N / df).
+  - With raw word counts, one long description (a log, an essay) named whole
+    clusters of short cards, e.g. "error / line / trace".
+  - Card mode names from title + description; sub-document mode from chunk
+    bodies.
+  - Clusters of bare links are named by the sites they link to.
 
 **Cluster explorer** (`plugins/explore.py`) runs `topics.cluster` exactly as
 topic boards do. Clusters come from the model space; the 2-D projection (PCA or

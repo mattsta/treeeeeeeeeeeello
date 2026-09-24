@@ -31,11 +31,12 @@
       <canvas id="explore-map" data-opens-panel aria-label="Card embedding map" role="img"></canvas>
       <div id="explore-tip" class="explore-tip" hidden></div>
       <div id="explore-legend" class="explore-legend small"></div>
+      <div id="explore-explain" class="small explore-explain"></div>
     </div>
     <aside class="explore-side">
       <h4>Clusters <span class="muted small" id="explore-count"></span></h4>
       <table class="grid small explore-clusters">
-        <thead><tr><th></th><th>cluster</th><th>cards</th></tr></thead>
+        <thead><tr><th></th><th>cluster</th><th>cards</th><th title="Share of the cluster's cards on its most common board. Near 100% means the cluster may be grouping by where cards live rather than what they say.">from</th></tr></thead>
         <tbody id="explore-clusters"></tbody>
       </table>
       <h4 id="explore-members-title" hidden>Cards in selection</h4>

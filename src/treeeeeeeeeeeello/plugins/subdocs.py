@@ -39,7 +39,11 @@ from . import chunking
 from .units import iter_units
 
 # chunker name -> maximum chunk tokens (None: as large as the model allows)
-CHUNKERS: dict[str, int | None] = {"md512": 512, "md": None}
+# chunker name -> (maximum chunk tokens or None for as large as the model allows, context)
+# context "location": head and chunk headers say where the card lives ("board › list › title");
+# context "card": only the card itself (title), so vectors reflect content, not location.
+CHUNKERS: dict[str, tuple[int | None, str]] = {"md512": (512, "location"), "md": (None, "location"),
+                                               "md512c": (512, "card")}
 DEFAULT_CHUNKER = "md512"
 POOLINGS = {
     "mean": "mean of all sub-document vectors",
@@ -49,6 +53,8 @@ POOLED: dict[str, str] = {
     "U-mean": f"sub-documents ({DEFAULT_CHUNKER}), {POOLINGS['mean']}",
     "U-head": f"sub-documents ({DEFAULT_CHUNKER}), {POOLINGS['head']}",
     "U-mean/md": "sub-documents (as large as the model allows), " + POOLINGS["mean"],
+    "U-mean/md512c": "sub-documents (md512) with the card's own context only (title, no board › list), "
+                     + POOLINGS["mean"],
 }
 MARGIN = 16  # tokens: joins between prompt, header and chunk can tokenize a little differently
 
@@ -90,8 +96,9 @@ def _hash(value: Any) -> str:
     return hashlib.sha256(json.dumps(value, ensure_ascii=False, sort_keys=True).encode()).hexdigest()
 
 
-def head_text(card: dict[str, Any]) -> str:
-    head = f"{card.get('board') or ''} › {card.get('list') or ''} › {(card.get('name') or '').strip()}"
+def head_text(card: dict[str, Any], context: str = "location") -> str:
+    title = (card.get("name") or "").strip()
+    head = title if context == "card" else f"{card.get('board') or ''} › {card.get('list') or ''} › {title}"
     if card.get("labels"):
         head += "\nLabels: " + ", ".join(card["labels"])
     return head
@@ -100,19 +107,21 @@ def head_text(card: dict[str, Any]) -> str:
 def budget(profile: EmbeddingProfile, chunker: str, count: Callable[[str], int]) -> int:
     """Largest sub-document (header + chunk) in tokens, for every purpose's prompt."""
     limit = profile.context - max(count(profile.prompt(p)) for p in PURPOSES) - MARGIN
-    size = CHUNKERS[chunker]
+    size = CHUNKERS[chunker][0]
     return min(limit, size) if size else limit
 
 
 def chunk_card(card: dict[str, Any], sources: list[tuple[str, str, str]], count: Callable[[str], int],
-               limit: int) -> list[SubDoc]:
-    """Sub-documents of one card. `sources`: (kind, source_id, text) of its body."""
+               limit: int, context: str = "location") -> list[SubDoc]:
+    """Sub-documents of one card. `sources`: (kind, source_id, text) of its body.
+    `context`: what the head and every body chunk's header say (see CHUNKERS)."""
     out: list[SubDoc] = []
-    head = head_text(card)
+    head = head_text(card, context)
     for i, span in enumerate(spans := chunking.split(head, count, limit)):
         out.append(SubDoc(f"head:{card['id']}:{i}", card["id"], "head", card["id"], i, len(spans), span.start,
                           span.end, "", head[span.start:span.end], span.tokens))
-    header = f"{card.get('board') or ''} › {card.get('list') or ''} › {(card.get('name') or '').strip()}\n\n"
+    title = (card.get("name") or "").strip()
+    header = (title if context == "card" else f"{card.get('board') or ''} › {card.get('list') or ''} › {title}") + "\n\n"
     room = limit - count(header)
     if room < 32:  # a pathological title: chunk the body without the context line
         header, room = "", limit
@@ -134,7 +143,10 @@ def build(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[
     for unit in iter_units(conn, list(sources), profile.data_dir):
         if unit.kind != "title":  # the head carries the title with its context
             sources[unit.card_id].append((unit.kind, unit.source_id, unit.text))
-    wanted = {c["id"]: _hash([head_text(c), sources[c["id"]], chunker, CHUNKERS[chunker], profile.context,
+    size, context = CHUNKERS[chunker]
+    # Location-context chunkers keep their original hash inputs, so existing caches stay valid.
+    extra = [] if context == "location" else [context]
+    wanted = {c["id"]: _hash([head_text(c, context), sources[c["id"]], chunker, size, *extra, profile.context,
                               [profile.prompt(p) for p in PURPOSES]]) for c in cards}
     stored: dict[str, list[SubDoc]] = {}
     for row in conn.execute(
@@ -158,7 +170,7 @@ def build(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[
         # then write in one short transaction, so no write lock is held while waiting.
         fresh: dict[str, list[SubDoc]] = {}
         for i, card in enumerate(todo, 1):
-            fresh[card["id"]] = chunk_card(card, sources[card["id"]], count, limit)
+            fresh[card["id"]] = chunk_card(card, sources[card["id"]], count, limit, context)
             if i % 100 == 0 or i == len(todo):
                 progress(f"chunking {profile.name} {chunker}: {i}/{len(todo)} cards", i, len(todo))
         now = utcnow()

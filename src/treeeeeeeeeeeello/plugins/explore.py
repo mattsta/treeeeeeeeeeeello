@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections import Counter
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
@@ -22,6 +23,7 @@ from sklearn.decomposition import PCA
 from sklearn.manifold import TSNE
 from sklearn.metrics import adjusted_rand_score
 
+from .. import markdown
 from ..embedding.profiles import EmbeddingProfile
 from . import cards as card_rows
 from . import subdocs, topics
@@ -131,7 +133,10 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
                 else subdocs.matched_view(units[key])["text"] for key in keys}
     else:
         keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, progress)
-        texts = {cid: by_id[cid]["name"] or "" for cid in keys}
+        # Name topics from what the vectors saw of each card: its title and description
+        # (not only the title), without URLs; the explanation below shows the terms.
+        texts = {cid: f"{by_id[cid]['name'] or ''}\n{markdown.unescape_trello(by_id[cid]['description'] or '')}"
+                 for cid in keys}
     if len(keys) < 3:
         return {"points": [], "clusters": [], "missing": missing, "cards": len(cards), "can_embed": can_embed,
                 "params": {"profile": profile.name, "template": template, "points": points}}
@@ -153,15 +158,50 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
             point.update({"unit": key, "kind": unit.kind, "chunk": f"{unit.index + 1}/{unit.of}",
                           "excerpt": view["text"][:240]})
         points_.append(point)
-    sizes: dict[str, int] = {}
-    for p in points_:
-        sizes[p["cluster"]] = sizes.get(p["cluster"], 0) + 1
-    clusters = sorted(({"name": n, "size": s, "outliers": n == topics.OUTLIERS} for n, s in sizes.items()),
+    explained = explain(keys, data, result.labels, points_, result.terms)
+    clusters = sorted(({"name": n, "outliers": n == topics.OUTLIERS, **e} for n, e in explained.items()),
                       key=lambda c: (c["outliers"], -c["size"], c["name"]))
     return {"points": points_, "clusters": clusters, "missing": missing, "cards": len(cards), "can_embed": can_embed,
             "subdocs": len(units) or None,
             "params": {"profile": profile.name, "template": template, "boards": boards or [],
                        "projection": projection, "points": points, **cluster}}
+
+
+def explain(keys: list[str], data: np.ndarray, labels: dict[str, str], points: list[dict[str, Any]],
+            terms: dict[str, list[tuple[str, float]]]) -> dict[str, dict[str, Any]]:
+    """Why each cluster is what it is, from evidence rather than its 3-word name:
+    - lists / boards: where its cards live, with shares (a cluster that is 90%
+      one Trello list is grouping by location, not topic);
+    - exemplars: the 3 members closest to the cluster's centroid in the model's
+      own space (its most typical cards), and cohesion: their mean cosine to it;
+    - terms: its top c-TF-IDF terms with weights (what the name is made from)."""
+    unit = data.astype(np.float64)
+    unit /= np.maximum(np.linalg.norm(unit, axis=1, keepdims=True), 1e-12)
+    members: dict[str, list[int]] = {}
+    for i, key in enumerate(keys):
+        members.setdefault(labels[key], []).append(i)
+    out: dict[str, dict[str, Any]] = {}
+    for name, idx in members.items():
+        size = len(idx)
+
+        def top(field: str, idx: list[int] = idx, size: int = size) -> list[dict[str, Any]]:
+            counts = Counter((points[i][f"{field}_id"], points[i][field]) for i in idx)
+            return [{"id": fid, "name": fname, "count": n, "share": round(n / size, 3)}
+                    for (fid, fname), n in counts.most_common(3)]
+
+        entry: dict[str, Any] = {"size": size, "lists": top("list"), "boards": top("board"),
+                                 "distinct_lists": len({points[i]["list_id"] for i in idx}),
+                                 "terms": terms.get(name, [])}
+        if name != topics.OUTLIERS:
+            centroid = unit[idx].mean(axis=0)
+            centroid /= max(float(np.linalg.norm(centroid)), 1e-12)
+            sims = unit[idx] @ centroid
+            entry["cohesion"] = round(float(sims.mean()), 3)
+            entry["exemplars"] = [{"id": points[idx[j]]["id"], "name": points[idx[j]]["name"],
+                                   "board_id": points[idx[j]]["board_id"], "similarity": round(float(sims[j]), 3)}
+                                  for j in np.argsort(-sims)[:3]]
+        out[name] = entry
+    return out
 
 
 def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template: str = "T3",
