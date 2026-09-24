@@ -1,0 +1,321 @@
+"""`treeeeeeeeeeeello` command line: ingestion, audit, and query surfaces."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Annotated, Any
+
+import typer
+from rich.console import Console
+from rich.table import Table
+
+from . import query, spec
+from .client import TrelloClient, TrelloError, authorize_url
+from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
+from .store import Store
+from .sync import WorkspaceSync
+
+app = typer.Typer(no_args_is_help=True, help="Read-only Trello mirror: sync, audit, and query locally.")
+spec_app = typer.Typer(no_args_is_help=True, help="Browse the saved Trello OpenAPI spec in ./priv/.")
+app.add_typer(spec_app, name="spec")
+
+console = Console()
+err = Console(stderr=True)
+
+
+class State:
+    config_path: Path | None = None
+    data_dir: Path | None = None
+    env_file: Path = Path(".env")
+
+    def config(self) -> AppConfig:
+        return load_config(self.config_path, self.data_dir)
+
+
+state = State()
+
+JsonOpt = Annotated[bool, typer.Option("--json", help="Emit JSON instead of a table.")]
+
+
+@app.callback()
+def main(
+    config: Annotated[Path | None, typer.Option(help="Workspaces TOML (default: ./workspaces.config.toml).")] = None,
+    data_dir: Annotated[Path | None, typer.Option(help="Where the SQLite store and attachments live.")] = None,
+    env_file: Annotated[Path, typer.Option(help="KEY=value credentials file.")] = Path(".env"),
+) -> None:
+    state.config_path = config
+    state.data_dir = data_dir
+    state.env_file = env_file
+
+
+def emit(data: Any, as_json: bool, title: str | None = None) -> None:
+    if as_json:
+        console.print_json(json.dumps(data, default=str))
+        return
+    if isinstance(data, dict):
+        data = [{"field": k, "value": v} for k, v in data.items()]
+    records = data
+    if not records:
+        console.print("[dim](no rows)[/dim]")
+        return
+    table = Table(title=title, show_lines=False)
+    for column in records[0]:
+        table.add_column(str(column), overflow="fold")
+    for record in records:
+        table.add_row(*("" if v is None else str(v) for v in record.values()))
+    console.print(table)
+
+
+def fail(message: str) -> None:
+    err.print(f"[red]error:[/red] {message}")
+    raise typer.Exit(1)
+
+
+def open_readonly() -> sqlite3.Connection:
+    try:
+        return query.connect_readonly(state.config().db_path)
+    except (FileNotFoundError, ConfigError) as exc:
+        fail(str(exc))
+        raise
+
+
+def client() -> TrelloClient:
+    try:
+        return TrelloClient(load_credentials(state.env_file))
+    except ConfigError as exc:
+        fail(str(exc))
+        raise
+
+
+# --- credentials & discovery ------------------------------------------------
+
+
+@app.command("auth-url")
+def auth_url_cmd(
+    expiration: Annotated[str, typer.Option(help="1hour, 1day, 30days, or never.")] = "never",
+) -> None:
+    """Print the URL that grants a read-only token for API_KEY."""
+    try:
+        console.print(authorize_url(load_api_key(state.env_file), expiration=expiration))
+    except ConfigError as exc:
+        fail(str(exc))
+
+
+@app.command()
+def whoami(as_json: JsonOpt = False) -> None:
+    """Verify credentials and show the member they belong to."""
+    creds = load_credentials(state.env_file)
+    with TrelloClient(creds) as trello:
+        try:
+            me = trello.me()
+        except TrelloError as exc:
+            fail(f"{exc}\nCredentials used: {creds.redacted()}")
+            return
+    emit({"id": me["id"], "username": me["username"], "full_name": me.get("fullName"),
+          "workspaces": len(me.get("idOrganizations") or []), "token_from": creds.token_source}, as_json)
+
+
+@app.command()
+def workspaces(as_json: JsonOpt = False) -> None:
+    """List Trello workspaces this token can read (use `name` in your config)."""
+    with client() as trello:
+        orgs = trello.my_organizations()
+    emit([{"id": o["id"], "name": o["name"], "display_name": o.get("displayName"),
+           "url": o.get("url")} for o in orgs], as_json, title="Workspaces")
+
+
+# --- ingestion ----------------------------------------------------------------
+
+
+@app.command("fetch-all")
+def fetch_all(
+    workspace: Annotated[list[str] | None, typer.Option(
+        help="Workspace name from the config file (repeatable; default: all configured).")] = None,
+    full: Annotated[bool, typer.Option(help="Refetch every board and all actions, ignoring cursors.")] = False,
+    board: Annotated[list[str] | None, typer.Option(help="Limit to board id/shortLink/name (repeatable).")] = None,
+    attachments: Annotated[bool | None, typer.Option(
+        "--attachments/--no-attachments", help="Download uploaded attachment files (default: from config).")] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Sync workspaces into the local store (incremental unless --full)."""
+    try:
+        config = state.config()
+        selected = [config.workspace(name) for name in (workspace or sorted(config.workspaces))]
+    except ConfigError as exc:
+        fail(str(exc))
+        return
+    if not selected:
+        fail("no workspaces configured; see workspaces.config.toml")
+    summaries = []
+    with client() as trello, Store(config.db_path) as store:
+        for ws in selected:
+            err.print(f"[bold]{ws.name}[/bold] ({ws.organization})")
+            sync = WorkspaceSync(trello, store, config, ws, progress=lambda m: err.print(f"  {m}"))
+            try:
+                report = sync.run(full=full, board_selectors=tuple(board or ()), download_attachments=attachments)
+            except TrelloError as exc:
+                fail(f"{ws.name}: {exc}")
+                return
+            summary = {"workspace": ws.name, **{k: v for k, v in vars(report).items() if k != "boards_skipped"}}
+            summary["boards_skipped"] = len(report.boards_skipped)
+            summaries.append(summary)
+    emit(summaries[0] if len(summaries) == 1 else summaries, as_json, title="Sync")
+
+
+app.command("sync", help="Alias for fetch-all.")(fetch_all)
+
+
+@app.command()
+def rebuild() -> None:
+    """Regenerate current-state tables from the append-only ledger."""
+    with Store(state.config().db_path) as store:
+        applied = store.rebuild()
+    console.print(f"rebuilt current state from {applied} object heads")
+
+
+# --- audit & observability ------------------------------------------------------
+
+
+@app.command()
+def status(as_json: JsonOpt = False) -> None:
+    """Object counts, recent sync runs, and per-board sync cursors."""
+    info = query.status(open_readonly())
+    if as_json:
+        emit(info, True)
+        return
+    emit([{"table": k, "rows": v} for k, v in info["counts"].items()], False, title="Local store")
+    emit(info["last_runs"], False, title="Recent sync runs")
+    emit(info["boards"], False, title="Board cursors")
+
+
+@app.command()
+def calls(
+    run: Annotated[int | None, typer.Option(help="Sync run id (default: latest).")] = None,
+    limit: int = 50,
+    as_json: JsonOpt = False,
+) -> None:
+    """API calls made by a sync run, with rate-limit headroom per call."""
+    emit(query.api_calls(open_readonly(), run, limit), as_json, title="API calls")
+
+
+@app.command()
+def history(
+    kind: Annotated[str, typer.Argument(help="board, list, card, label, checklist, custom_field, action, ...")],
+    object_id: str,
+    as_json: JsonOpt = False,
+) -> None:
+    """Every recorded version of one object and which fields changed."""
+    emit(query.history(open_readonly(), kind, object_id), as_json, title=f"{kind} {object_id}")
+
+
+# --- reading -----------------------------------------------------------------
+
+
+@app.command()
+def boards(all_: Annotated[bool, typer.Option("--all", help="Include closed boards.")] = False,
+           as_json: JsonOpt = False) -> None:
+    """Boards in the local store."""
+    emit(query.boards(open_readonly(), include_closed=all_), as_json, title="Boards")
+
+
+@app.command()
+def lists(board: str, all_: Annotated[bool, typer.Option("--all", help="Include archived lists.")] = False,
+          as_json: JsonOpt = False) -> None:
+    """Lists on a board, in board order."""
+    try:
+        emit(query.lists(open_readonly(), board, include_closed=all_), as_json, title=f"Lists on {board}")
+    except LookupError as exc:
+        fail(str(exc))
+
+
+@app.command()
+def cards(
+    board: Annotated[str | None, typer.Option(help="Board id/shortLink/name.")] = None,
+    list_: Annotated[str | None, typer.Option("--list", help="List name.")] = None,
+    label: Annotated[str | None, typer.Option(help="Label name or color.")] = None,
+    search: Annotated[str | None, typer.Option(help="Substring of name or description.")] = None,
+    status_: Annotated[str, typer.Option("--status", help="open | archived | all | overdue | due-complete")] = "open",
+    limit: int | None = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Cards with list, labels, checklist progress, comments, and attachments."""
+    try:
+        emit(query.cards(open_readonly(), board, list_, label, search, status_, limit), as_json, title="Cards")
+    except (LookupError, ValueError) as exc:
+        fail(str(exc))
+
+
+@app.command()
+def card(selector: Annotated[str, typer.Argument(help="Card id, shortLink, or trello.com/c/... URL.")],
+         as_json: JsonOpt = False) -> None:
+    """Everything known about one card."""
+    try:
+        detail = query.card_detail(open_readonly(), selector)
+    except LookupError as exc:
+        fail(str(exc))
+        return
+    if as_json:
+        emit(detail, True)
+        return
+    nested = {k: detail.pop(k) for k in ("members", "checklists", "custom_fields", "attachments", "comments",
+                                         "activity")}
+    emit(detail, False, title=detail["name"])
+    for checklist in nested.pop("checklists"):
+        emit(checklist["items"], False, title=f"Checklist: {checklist['name']}")
+    for name, records in nested.items():
+        if records:
+            emit(records, False, title=name.replace("_", " ").title())
+
+
+@app.command()
+def sql(statement: str, as_json: JsonOpt = False) -> None:
+    """Run a read-only SQL query against the local store."""
+    try:
+        emit(query.rows(open_readonly(), statement), as_json)
+    except sqlite3.Error as exc:
+        fail(str(exc))
+
+
+@app.command()
+def export(out: Annotated[Path, typer.Option(help="Output JSON file ('-' for stdout).")] = Path("-")) -> None:
+    """Export current state as nested boards → lists → cards JSON."""
+    text = json.dumps(query.export_state(open_readonly()), indent=2, default=str)
+    if str(out) == "-":
+        print(text)
+    else:
+        out.write_text(text)
+        err.print(f"wrote {out}")
+
+
+# --- spec introspection ----------------------------------------------------------
+
+SpecOpt = Annotated[Path | None, typer.Option("--spec", help="OpenAPI JSON (default: newest in ./priv/).")]
+
+
+@spec_app.command("paths")
+def spec_paths(contains: Annotated[str | None, typer.Argument()] = None, spec_file: SpecOpt = None,
+               as_json: JsonOpt = False) -> None:
+    """GET endpoints, optionally filtered by substring."""
+    emit(spec.paths(spec.load_spec(spec.find_spec(spec_file)), contains), as_json, title="Endpoints")
+
+
+@spec_app.command("params")
+def spec_params(path: str, spec_file: SpecOpt = None, as_json: JsonOpt = False) -> None:
+    """Query/path parameters of a GET endpoint."""
+    try:
+        emit(spec.parameters(spec.load_spec(spec.find_spec(spec_file)), path), as_json, title=path)
+    except KeyError as exc:
+        fail(str(exc))
+
+
+@spec_app.command("schema")
+def spec_schema(name: Annotated[str | None, typer.Argument()] = None, spec_file: SpecOpt = None,
+                as_json: JsonOpt = False) -> None:
+    """List object schemas, or the fields of one (e.g. Card, Board, Action)."""
+    doc = spec.load_spec(spec.find_spec(spec_file))
+    if name is None:
+        emit([{"schema": n} for n in spec.schema_names(doc)], as_json, title="Schemas")
+    else:
+        emit(spec.schema_fields(doc, name), as_json, title=name)

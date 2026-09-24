@@ -1,0 +1,135 @@
+"""Configuration: credentials from the environment / `.env`, workspaces from TOML."""
+
+from __future__ import annotations
+
+import os
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+DEFAULT_CONFIG_PATH = Path("workspaces.config.toml")
+DEFAULT_DATA_DIR = Path("data")
+DB_FILENAME = "treeeeeeeeeeeello.sqlite3"
+
+KEY_VAR = "API_KEY"
+TOKEN_VAR = "TRELLO_TOKEN"
+"""Checked in order; the first one set is used as the Trello user token.
+API_SECRET is last: a Power-Up secret is not a token, but some setups store one there."""
+TOKEN_VARS = (TOKEN_VAR, "API_TOKEN", "API_SECRET")
+
+
+class ConfigError(Exception):
+    pass
+
+
+def read_env_file(path: Path) -> dict[str, str]:
+    """Parse a `KEY=value` file. Blank lines and `#` comments are ignored."""
+    values: dict[str, str] = {}
+    if not path.exists():
+        return values
+    for raw in path.read_text().splitlines():
+        line = raw.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        key, value = line.split("=", 1)
+        key = key.strip().removeprefix("export ").strip()
+        values[key] = value.strip().strip('"').strip("'")
+    return values
+
+
+@dataclass(frozen=True)
+class Credentials:
+    key: str
+    token: str
+    token_source: str = TOKEN_VAR
+
+    def redacted(self) -> str:
+        return f"key=…{self.key[-4:]} token=…{self.token[-4:]} (token from {self.token_source})"
+
+
+def load_env(env_file: Path = Path(".env")) -> dict[str, str]:
+    """Real environment variables win over values in the `.env` file."""
+    merged = read_env_file(env_file)
+    merged.update({k: v for k, v in os.environ.items() if k in (KEY_VAR, *TOKEN_VARS)})
+    return merged
+
+
+def load_api_key(env_file: Path = Path(".env")) -> str:
+    key = load_env(env_file).get(KEY_VAR)
+    if not key:
+        raise ConfigError(f"{KEY_VAR} is not set (environment or {env_file})")
+    return key
+
+
+def load_credentials(env_file: Path = Path(".env")) -> Credentials:
+    env = load_env(env_file)
+    key = env.get(KEY_VAR)
+    if not key:
+        raise ConfigError(f"{KEY_VAR} is not set (environment or {env_file})")
+    for var in TOKEN_VARS:
+        if env.get(var):
+            return Credentials(key=key, token=env[var], token_source=var)
+    raise ConfigError(
+        f"no token found (checked {', '.join(TOKEN_VARS)}). Run `treeeeeeeeeeeello auth-url`, "
+        f"approve access, and add the token to {env_file} as {TOKEN_VAR}=..."
+    )
+
+
+@dataclass(frozen=True)
+class WorkspaceConfig:
+    name: str
+    """Trello organization id or short name (the `name` in trello.com/w/<name>)."""
+    organization: str
+    include_closed_boards: bool = False
+    """Empty means every board in the workspace; otherwise board ids or names."""
+    boards: tuple[str, ...] = ()
+    download_attachments: bool = False
+
+
+@dataclass(frozen=True)
+class AppConfig:
+    path: Path | None
+    data_dir: Path
+    workspaces: dict[str, WorkspaceConfig] = field(default_factory=dict)
+
+    @property
+    def db_path(self) -> Path:
+        return self.data_dir / DB_FILENAME
+
+    @property
+    def attachments_dir(self) -> Path:
+        return self.data_dir / "attachments"
+
+    def workspace(self, name: str) -> WorkspaceConfig:
+        try:
+            return self.workspaces[name]
+        except KeyError:
+            known = ", ".join(sorted(self.workspaces)) or "(none configured)"
+            raise ConfigError(f"unknown workspace {name!r}; configured: {known}") from None
+
+
+def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppConfig:
+    """Load the TOML config. A missing default config is fine (query-only use)."""
+    config_path = path or DEFAULT_CONFIG_PATH
+    if not config_path.exists():
+        if path is not None:
+            raise ConfigError(f"config file not found: {config_path}")
+        return AppConfig(path=None, data_dir=data_dir or DEFAULT_DATA_DIR)
+
+    doc = tomllib.loads(config_path.read_text())
+    settings = doc.get("settings", {})
+    base = config_path.parent
+    resolved_data_dir = data_dir or base / settings.get("data_dir", str(DEFAULT_DATA_DIR))
+
+    workspaces = {}
+    for name, ws in doc.get("workspaces", {}).items():
+        if "organization" not in ws:
+            raise ConfigError(f"workspace {name!r} needs an `organization` (id or short name)")
+        workspaces[name] = WorkspaceConfig(
+            name=name,
+            organization=ws["organization"],
+            include_closed_boards=ws.get("include_closed_boards", False),
+            boards=tuple(ws.get("boards", ())),
+            download_attachments=ws.get("download_attachments", False),
+        )
+    return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces)

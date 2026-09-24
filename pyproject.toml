@@ -1,0 +1,24 @@
+[project]
+name = "treeeeeeeeeeeello"
+version = "0.1.0"
+description = "Read-only Trello mirror: incremental, rate-limit-aware sync into a versioned local SQLite store you can query and audit."
+readme = "README.md"
+authors = [
+    { name = "Matt Stancliff", email = "matt@genges.com" }
+]
+requires-python = ">=3.14"
+dependencies = [
+    "httpx>=0.28",
+    "typer>=0.16",
+]
+
+[project.scripts]
+treeeeeeeeeeeello = "treeeeeeeeeeeello.cli:app"
+
+[build-system]
+requires = ["uv_build>=0.11.19,<0.12.0"]
+build-backend = "uv_build"
+
+[tool.pyright]
+venvPath = "."
+venv = ".venv"

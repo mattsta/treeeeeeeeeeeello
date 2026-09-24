@@ -1,0 +1,182 @@
+# Architecture
+
+treeeeeeeeeeeello mirrors Trello workspaces into one local SQLite file. It
+never writes to Trello. The local store is designed to be:
+
+- **complete**: every board, list, card, label, member, checklist, check item,
+  custom field and value, attachment, and action (comments and the full event
+  log), including archived ones;
+- **historical**: every observed state of every object is kept, append-only;
+- **incremental**: resyncs cost requests proportional to what changed;
+- **queryable**: normalized tables plus the raw JSON on every row;
+- **rebuildable**: current-state tables are derived and can be regenerated
+  after a mapping change without touching Trello.
+
+```
+            Trello REST API (GET only, OAuth header auth)
+                          │
+        ┌─────────────────┴─────────────────┐
+        │ client.py   TrelloClient          │  rate limiter reads x-rate-limit-*
+        │ ratelimit.py RateLimiter          │  headers; retries 429/5xx
+        └─────────────────┬─────────────────┘
+                          │ raw JSON objects
+        ┌─────────────────┴─────────────────┐
+        │ sync.py     WorkspaceSync         │  decides what to fetch
+        └─────────────────┬─────────────────┘
+                          │ Store.record(kind, raw)
+        ┌─────────────────┴─────────────────┐
+        │ store.py    ledger (append-only)  │  sync_runs, api_calls,
+        │                                   │  object_versions, object_heads,
+        │                                   │  attachment_files, sync_state
+        │ normalize.py projection           │──▶ current-state tables + views
+        └─────────────────┬─────────────────┘
+                          │ read-only connection
+        ┌─────────────────┴─────────────────┐
+        │ query.py    read API (dicts)      │  used by cli.py, notebooks,
+        │ cli.py      `treeeeeeeeeeeello …` │  and a future local UI
+        └───────────────────────────────────┘
+```
+
+## Trello's data model (what we absorb)
+
+| Trello object | Fetched via | Local table(s) | Notes |
+|---|---|---|---|
+| Workspace (Organization) | `GET /organizations/{name}` | `workspaces` | Referenced by short name in config |
+| Board | `GET /boards/{id}?lists=all&labels=all&members=all&memberships=all&customFields=true&checklists=all` | `boards`, `board_members` | One request returns the board plus its nested resources |
+| List | nested in board | `lists` | `pos` is a float sort key |
+| Card | `GET /boards/{id}/cards/all?attachments=true&customFieldItems=true&stickers=true&pluginData=true` | `cards`, `card_labels`, `card_members`, `custom_field_items`, `attachments` | `all` includes archived cards |
+| Label | nested in board | `labels` | Cards reference them via `idLabels` |
+| Member | nested in board, plus action creators | `members` | |
+| Checklist / check item | nested in board | `checklists`, `check_items` | Items are embedded in the checklist JSON |
+| Custom field definition | nested in board | `custom_fields` | List-type options live in `raw.options` |
+| Custom field value | on each card | `custom_field_items` | Flattened to `value_text` / `option_id` |
+| Attachment | on each card | `attachments` (+ `attachment_files` when downloaded) | Uploaded files need the auth header |
+| Action | `GET /boards/{id}/actions?since=…` (paged by `before`, 1000/page) | `actions`, view `comments` | Comments are `commentCard` actions |
+
+Every current-state row keeps the full Trello JSON in `raw`, so anything we
+haven't promoted to a column is still reachable:
+
+```sql
+SELECT name, json_extract(raw, '$.badges.votes') FROM cards;
+```
+
+To browse the API itself, use the saved OpenAPI snapshot:
+`treeeeeeeeeeeello spec paths boards`, `spec params /boards/{id}`,
+`spec schema Card`.
+
+## Storage layers
+
+### 1. Ledger (append-only)
+
+- **`object_versions`**: one row per *distinct observed state* of an object
+  (`kind`, `id`, `raw`, `content_hash`, `sync_run_id`, `observed_at`,
+  `deleted`). SQLite triggers reject UPDATE and DELETE. A new row is written
+  only when the content hash changes, or as a tombstone (`deleted = 1`) when an
+  object disappears from a board fetch.
+- **`object_heads`**: points to the latest version of each object, which makes
+  change detection O(1).
+- **`sync_runs`**: one row per sync with counters (requests, boards
+  fetched/skipped, versions added, tombstones, actions, rate-limit wait).
+- **`api_calls`**: every HTTP exchange: path, params (never credentials),
+  status, attempt, latency, bytes, and the token/key rate-limit remaining.
+- **`attachment_files`**: downloaded files with sha256. Kept in the ledger so a
+  rebuild never forgets what's on disk.
+
+**Change detection.** The hash covers the object's JSON with
+view-dependent fields removed (`dateLastView`) and string-only arrays sorted,
+because Trello returns id sets such as `idBoards` in unstable order. With
+these rules, a full refetch of unchanged data produces zero new versions
+(verified against live data). If you change the rules in
+`normalize.hashable`, run `treeeeeeeeeeeello rebuild` to recompute head
+hashes.
+
+### 2. Current state (derived)
+
+The normalized tables in the table above, plus two views:
+
+- `card_overview`: card with board/list names, labels, checklist progress,
+  and comment/attachment counts.
+- `comments`: `commentCard` actions joined to members.
+
+`normalize.py` is the only code that maps Trello JSON to columns.
+`treeeeeeeeeeeello rebuild` wipes and regenerates these tables from
+`object_heads`.
+
+### 3. Sync cursors
+
+`sync_state` (one row per board) stores `date_last_activity`,
+`last_action_id`, `last_fetched_at`, and `last_full_sync_at`.
+
+## Incremental sync
+
+Trello has no "cards changed since T" endpoint. Webhooks need a public HTTPS
+callback, which this tool deliberately doesn't require. So sync combines two
+cheap signals:
+
+1. **Board activity gate.** A single request lists every board in the
+   workspace along with `dateLastActivity`. If a board's timestamp matches its
+   cursor, the board is skipped with **no further requests**.
+2. **Changed board → snapshot + action delta.** Two requests re-snapshot the
+   board (board with nested resources, then all cards) regardless of card
+   count. A third request fetches only actions newer than `last_action_id`,
+   paginating backward with `before` when there are more than 1000. Content
+   hashing then records versions only for objects that actually changed, and
+   objects missing from the snapshot get tombstones.
+
+Measured on live data:
+
+| Scenario | Requests |
+|---|---|
+| First sync, 19 boards / 2,400 cards / 4,758 actions across 5 workspaces | ~70 |
+| Resync with nothing changed, 5 workspaces | 10 (2 per workspace) |
+| Full refetch (`--full`) of 10 unchanged boards | 33, 0 new versions |
+
+**Known gaps (use `--full` periodically to cover them):**
+
+- Editing an *old* comment changes the original `commentCard` action rather
+  than creating a new one, so an incremental action fetch won't see the edit.
+  `--full` refetches all actions, and the new text becomes a new version.
+- Boards that never had activity report `dateLastActivity: null`. They are
+  still re-fetched as soon as Trello sets the timestamp.
+- Boards deleted from or moved out of a workspace are not tombstoned yet.
+  Their last state stays in the store.
+
+## Rate limits
+
+Trello enforces rolling windows, currently **100 requests / 10 s per token**
+and **300 / 10 s per API key**, and reports them on every response through
+`x-rate-limit-api-token-{interval-ms,max,remaining}` and
+`x-rate-limit-api-key-*` headers. `RateLimiter`:
+
+- keeps a local sliding window at 80% of the token max, adjusting to the
+  limits the server reports;
+- pauses for a full interval when any bucket's `remaining` drops to the
+  reserve (default 5);
+- on 429/5xx, honors `Retry-After` or backs off exponentially (up to 6
+  attempts).
+
+`treeeeeeeeeeeello calls --run N` shows the remaining headroom after each call.
+
+## Credentials
+
+`.env` (gitignored) holds `API_KEY` and `TRELLO_TOKEN`. The token is checked in
+this order: `TRELLO_TOKEN`, `API_TOKEN`, then `API_SECRET`. Note that a
+Power-Up's "Secret" is **not** a token: Trello rejects it with 401
+`invalid key`. `treeeeeeeeeeeello auth-url` prints a link that grants a
+read-scoped token, and `whoami` verifies the credentials. Credentials go in the
+`Authorization: OAuth oauth_consumer_key=…, oauth_token=…` header, never in
+URLs or logs.
+
+## Extending
+
+- **New Trello field worth a column:** add the column in `schema.sql`, map it in
+  `normalize.py`, then `rebuild`. No refetch is needed, since the raw JSON is
+  already stored.
+- **New object kind:** add it to `normalize.KINDS` / `APPLY` and to the fetch
+  in `sync.py`. If it's board-scoped, add it to `store.BOARD_SCOPED_KINDS` so
+  deletions are tombstoned.
+- **Local UI / local edits (next):** `query.export_state()` already produces
+  the nested boards → lists → cards structure a board UI needs. Local
+  manipulations should go in a separate append-only `local_ops` table layered
+  on top of the mirror, never mutating mirrored rows. That way each resync
+  stays a clean diff against Trello, and local intent is auditable on its own.

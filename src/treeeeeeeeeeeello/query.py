@@ -1,0 +1,237 @@
+"""Read-side API over the local store. Everything returns plain dicts/lists so
+it is equally usable from the CLI, notebooks, or a future local UI server."""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+from pathlib import Path
+from typing import Any
+
+Record = dict[str, Any]
+
+
+def connect_readonly(db_path: Path) -> sqlite3.Connection:
+    if not db_path.exists():
+        raise FileNotFoundError(f"no local store at {db_path}; run `treeeeeeeeeeeello fetch-all` first")
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def rows(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> list[Record]:
+    return [dict(r) for r in conn.execute(sql, params).fetchall()]
+
+
+def resolve_board(conn: sqlite3.Connection, selector: str) -> Record:
+    found = rows(
+        conn,
+        "SELECT id, name FROM boards WHERE id = ? OR short_link = ? OR name = ? COLLATE NOCASE",
+        (selector, selector, selector),
+    )
+    if not found:
+        raise LookupError(f"no board matching {selector!r}")
+    if len(found) > 1:
+        raise LookupError(f"{selector!r} matches {len(found)} boards; use the id")
+    return found[0]
+
+
+def resolve_card(conn: sqlite3.Connection, selector: str) -> str:
+    """Card id, shortLink, or trello.com/c/<shortLink>/... URL."""
+    if "/c/" in selector:
+        selector = selector.split("/c/", 1)[1].split("/", 1)[0]
+    found = rows(conn, "SELECT id FROM cards WHERE id = ? OR short_link = ?", (selector, selector))
+    if not found:
+        raise LookupError(f"no card matching {selector!r}")
+    return found[0]["id"]
+
+
+def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Record]:
+    return rows(
+        conn,
+        "SELECT b.id, b.name, b.closed, b.date_last_activity,"
+        " (SELECT count(*) FROM lists l WHERE l.board_id = b.id AND l.deleted = 0 AND l.closed = 0) AS lists,"
+        " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 0) AS open_cards,"
+        " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 1) AS archived_cards,"
+        " s.last_fetched_at"
+        " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
+        " WHERE b.deleted = 0" + ("" if include_closed else " AND b.closed = 0") +
+        " ORDER BY b.name",
+    )
+
+
+def lists(conn: sqlite3.Connection, board: str, include_closed: bool = False) -> list[Record]:
+    board_id = resolve_board(conn, board)["id"]
+    return rows(
+        conn,
+        "SELECT l.id, l.name, l.closed, l.pos,"
+        " (SELECT count(*) FROM cards c WHERE c.list_id = l.id AND c.deleted = 0 AND c.closed = 0) AS open_cards"
+        " FROM lists l WHERE l.board_id = ? AND l.deleted = 0" + ("" if include_closed else " AND l.closed = 0") +
+        " ORDER BY l.pos",
+        (board_id,),
+    )
+
+
+def cards(
+    conn: sqlite3.Connection,
+    board: str | None = None,
+    list_name: str | None = None,
+    label: str | None = None,
+    search: str | None = None,
+    status: str = "open",
+    limit: int | None = None,
+) -> list[Record]:
+    """status: open | archived | all | overdue | due-complete."""
+    where = ["1 = 1"]
+    params: list[Any] = []
+    if board:
+        where.append("c.board_id = ?")
+        params.append(resolve_board(conn, board)["id"])
+    if list_name:
+        where.append("co.list = ? COLLATE NOCASE")
+        params.append(list_name)
+    if label:
+        where.append(
+            "EXISTS (SELECT 1 FROM card_labels cl JOIN labels lb ON lb.id = cl.label_id"
+            " WHERE cl.card_id = c.id AND (lb.name = ? COLLATE NOCASE OR lb.color = ?))"
+        )
+        params += [label, label]
+    if search:
+        where.append("(c.name LIKE ? OR c.description LIKE ?)")
+        params += [f"%{search}%", f"%{search}%"]
+    match status:
+        case "open":
+            where.append("c.closed = 0")
+        case "archived":
+            where.append("c.closed = 1")
+        case "overdue":
+            where.append("c.closed = 0 AND c.due IS NOT NULL AND c.due_complete = 0"
+                         " AND c.due < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        case "due-complete":
+            where.append("c.due_complete = 1")
+        case "all":
+            pass
+        case _:
+            raise ValueError(f"unknown status {status!r}")
+    sql = (
+        "SELECT co.id, co.id_short, co.board, co.list, co.name, co.labels, co.due, co.due_complete,"
+        " co.check_done || '/' || co.check_total AS checklist, co.comment_count AS comments,"
+        " co.attachment_count AS attachments, co.closed, co.date_last_activity, co.url"
+        " FROM card_overview co JOIN cards c ON c.id = co.id"
+        f" WHERE {' AND '.join(where)}"
+        " ORDER BY co.board, (SELECT pos FROM lists WHERE id = c.list_id), c.pos"
+    )
+    if limit:
+        sql += f" LIMIT {int(limit)}"
+    return rows(conn, sql, params)
+
+
+def card_detail(conn: sqlite3.Connection, selector: str) -> Record:
+    card_id = resolve_card(conn, selector)
+    card = rows(conn, "SELECT * FROM card_overview WHERE id = ?", (card_id,))[0]
+    base = rows(conn, "SELECT description, start, created_at, deleted FROM cards WHERE id = ?", (card_id,))[0]
+    card.update(base)
+    card["members"] = rows(
+        conn,
+        "SELECT m.username, m.full_name FROM card_members cm JOIN members m ON m.id = cm.member_id"
+        " WHERE cm.card_id = ?",
+        (card_id,),
+    )
+    card["checklists"] = [
+        {**cl, "items": rows(conn, "SELECT name, state, due FROM check_items WHERE checklist_id = ? ORDER BY pos",
+                             (cl["id"],))}
+        for cl in rows(conn, "SELECT id, name FROM checklists WHERE card_id = ? AND deleted = 0 ORDER BY pos",
+                       (card_id,))
+    ]
+    card["custom_fields"] = rows(
+        conn,
+        "SELECT f.name, f.type, i.value_text,"
+        " (SELECT json_extract(o.value, '$.value.text') FROM json_each(json_extract(f.raw, '$.options')) o"
+        "   WHERE json_extract(o.value, '$.id') = i.option_id) AS option"
+        " FROM custom_field_items i JOIN custom_fields f ON f.id = i.custom_field_id WHERE i.card_id = ?",
+        (card_id,),
+    )
+    card["attachments"] = rows(
+        conn,
+        "SELECT a.name, a.url, a.mime_type, a.bytes, f.local_path FROM attachments a"
+        " LEFT JOIN attachment_files f ON f.attachment_id = a.id WHERE a.card_id = ? ORDER BY a.date",
+        (card_id,),
+    )
+    card["comments"] = rows(
+        conn, "SELECT date, username, text FROM comments WHERE card_id = ? ORDER BY date", (card_id,)
+    )
+    card["activity"] = rows(
+        conn,
+        "SELECT a.date, a.type, m.username FROM actions a LEFT JOIN members m ON m.id = a.member_id"
+        " WHERE a.card_id = ? AND a.type != 'commentCard' ORDER BY a.date",
+        (card_id,),
+    )
+    return card
+
+
+def history(conn: sqlite3.Connection, kind: str, object_id: str) -> list[Record]:
+    """Every stored version of one object, with the top-level keys that changed."""
+    versions = rows(
+        conn,
+        "SELECT v.seq, v.observed_at, v.deleted, v.sync_run_id, v.raw FROM object_versions v"
+        " WHERE v.kind = ? AND v.id = ? ORDER BY v.seq",
+        (kind, object_id),
+    )
+    previous: dict[str, Any] = {}
+    out = []
+    for version in versions:
+        raw = json.loads(version.pop("raw"))
+        version["changed"] = sorted(k for k in raw.keys() | previous.keys() if raw.get(k) != previous.get(k))
+        out.append(version)
+        previous = raw
+    return out
+
+
+def status(conn: sqlite3.Connection) -> Record:
+    counts = {
+        table: conn.execute(f"SELECT count(*) FROM {table}" +
+                            (" WHERE deleted = 0" if table in ("boards", "lists", "cards") else "")).fetchone()[0]
+        for table in ("boards", "lists", "cards", "checklists", "check_items", "attachments", "actions",
+                      "members", "object_versions", "api_calls")
+    }
+    counts["comments"] = conn.execute("SELECT count(*) FROM comments").fetchone()[0]
+    return {
+        "counts": counts,
+        "last_runs": rows(conn, "SELECT * FROM sync_runs ORDER BY id DESC LIMIT 5"),
+        "boards": rows(
+            conn,
+            "SELECT b.name, s.date_last_activity, s.last_fetched_at, s.last_full_sync_at, s.last_action_id"
+            " FROM sync_state s LEFT JOIN boards b ON b.id = s.board_id ORDER BY b.name",
+        ),
+    }
+
+
+def api_calls(conn: sqlite3.Connection, run_id: int | None = None, limit: int = 50) -> list[Record]:
+    if run_id is None:
+        latest = conn.execute("SELECT max(id) FROM sync_runs").fetchone()[0]
+        run_id = latest
+    return rows(
+        conn,
+        "SELECT id, at, path, status, attempt, duration_ms, response_bytes, token_remaining, key_remaining"
+        " FROM api_calls WHERE sync_run_id IS ? ORDER BY id LIMIT ?",
+        (run_id, limit),
+    )
+
+
+def export_state(conn: sqlite3.Connection) -> Record:
+    """Nested board → lists → cards document of current state (interop / UI seed)."""
+    out: Record = {"boards": []}
+    for board in rows(conn, "SELECT id, name, closed, url FROM boards WHERE deleted = 0 ORDER BY name"):
+        board["labels"] = rows(conn, "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0",
+                               (board["id"],))
+        board["lists"] = []
+        for lst in rows(conn, "SELECT id, name, closed, pos FROM lists WHERE board_id = ? AND deleted = 0"
+                              " ORDER BY pos", (board["id"],)):
+            lst["cards"] = [
+                card_detail(conn, c["id"])
+                for c in rows(conn, "SELECT id FROM cards WHERE list_id = ? AND deleted = 0 ORDER BY pos",
+                              (lst["id"],))
+            ]
+            board["lists"].append(lst)
+        out["boards"].append(board)
+    return out

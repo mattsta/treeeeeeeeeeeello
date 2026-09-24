@@ -1,0 +1,221 @@
+"""SQLite store: the append-only ledger plus derived current-state tables."""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from collections.abc import Iterable, Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass
+from datetime import UTC, datetime
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+from . import normalize
+from .client import CallRecord
+
+SCHEMA_VERSION = "1"
+
+# Object kinds that belong to a board and are fully re-listed on every board
+# fetch, so their absence in a fetch means Trello deleted them.
+BOARD_SCOPED_KINDS = ("list", "card", "label", "checklist", "custom_field")
+
+
+def utcnow() -> str:
+    return datetime.now(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
+
+
+def content_hash(raw: dict[str, Any]) -> str:
+    canonical = json.dumps(normalize.hashable(raw), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
+
+
+@dataclass
+class RecordResult:
+    changed: bool
+    seq: int | None = None
+
+
+class Store:
+    def __init__(self, path: Path):
+        self.path = path
+        path.parent.mkdir(parents=True, exist_ok=True)
+        self.conn = sqlite3.connect(path)
+        self.conn.row_factory = sqlite3.Row
+        self.conn.execute("PRAGMA journal_mode = WAL")
+        self.conn.executescript(resources.files(__package__).joinpath("schema.sql").read_text())
+        self.conn.execute(
+            "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,)
+        )
+        self.conn.commit()
+
+    def close(self) -> None:
+        self.conn.close()
+
+    def __enter__(self) -> Store:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()
+
+    @contextmanager
+    def transaction(self) -> Iterator[sqlite3.Connection]:
+        try:
+            yield self.conn
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+
+    # --- sync runs ---------------------------------------------------------------
+
+    def start_run(self, workspace: str, mode: str) -> int:
+        with self.transaction() as conn:
+            cur = conn.execute(
+                "INSERT INTO sync_runs (workspace, mode, started_at) VALUES (?, ?, ?)",
+                (workspace, mode, utcnow()),
+            )
+        return int(cur.lastrowid or 0)
+
+    def finish_run(self, run_id: int, status: str, error: str | None = None, **counters: float) -> None:
+        sets = ", ".join(f"{k} = ?" for k in counters)
+        with self.transaction() as conn:
+            conn.execute(
+                f"UPDATE sync_runs SET finished_at = ?, status = ?, error = ?"
+                f"{', ' + sets if sets else ''} WHERE id = ?",
+                (utcnow(), status, error, *counters.values(), run_id),
+            )
+
+    def log_call(self, run_id: int | None, call: CallRecord) -> None:
+        self.conn.execute(
+            "INSERT INTO api_calls (sync_run_id, at, method, path, params, status, attempt,"
+            " duration_ms, response_bytes, token_remaining, key_remaining)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                run_id,
+                utcnow(),
+                call.method,
+                call.path,
+                json.dumps(call.params, sort_keys=True),
+                call.status,
+                call.attempt,
+                round(call.duration_ms, 1),
+                call.response_bytes,
+                call.rate_limit.get("token_remaining"),
+                call.rate_limit.get("key_remaining"),
+            ),
+        )
+        self.conn.commit()
+
+    # --- versioned objects -----------------------------------------------------
+
+    def record(
+        self,
+        kind: str,
+        raw: dict[str, Any],
+        run_id: int,
+        board_id: str | None,
+        deleted: bool = False,
+    ) -> RecordResult:
+        """Append a version if the object changed, and project it into current state."""
+        digest = content_hash(raw)
+        head = self.conn.execute(
+            "SELECT content_hash, deleted FROM object_heads WHERE kind = ? AND id = ?",
+            (kind, raw["id"]),
+        ).fetchone()
+        if head and head["content_hash"] == digest and bool(head["deleted"]) == deleted:
+            return RecordResult(changed=False)
+
+        cur = self.conn.execute(
+            "INSERT INTO object_versions"
+            " (kind, id, board_id, sync_run_id, observed_at, deleted, content_hash, raw)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            (kind, raw["id"], board_id, run_id, utcnow(), int(deleted), digest,
+             json.dumps(raw, sort_keys=True)),
+        )
+        seq = cur.lastrowid
+        self.conn.execute(
+            "INSERT INTO object_heads (kind, id, board_id, seq, content_hash, deleted)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT(kind, id) DO UPDATE SET board_id = excluded.board_id,"
+            " seq = excluded.seq, content_hash = excluded.content_hash, deleted = excluded.deleted",
+            (kind, raw["id"], board_id, seq, digest, int(deleted)),
+        )
+        normalize.APPLY[kind](self.conn, raw, deleted)
+        return RecordResult(changed=True, seq=seq)
+
+    def tombstone_missing(self, board_id: str, kind: str, seen: Iterable[str], run_id: int) -> int:
+        """Mark objects of `kind` on this board that a full fetch didn't return as deleted."""
+        seen_ids = set(seen)
+        rows = self.conn.execute(
+            "SELECT h.id, v.raw FROM object_heads h JOIN object_versions v ON v.seq = h.seq"
+            " WHERE h.kind = ? AND h.board_id = ? AND h.deleted = 0",
+            (kind, board_id),
+        ).fetchall()
+        count = 0
+        for row in rows:
+            if row["id"] not in seen_ids:
+                self.record(kind, json.loads(row["raw"]), run_id, board_id, deleted=True)
+                count += 1
+        return count
+
+    def rebuild(self) -> int:
+        """Regenerate every current-state table from the ledger's latest versions,
+        and recompute head hashes so changes to hashing rules take effect."""
+        with self.transaction() as conn:
+            for table in normalize.CURRENT_STATE_TABLES:
+                conn.execute(f"DELETE FROM {table}")
+            applied = 0
+            for kind in normalize.KINDS:
+                rows = conn.execute(
+                    "SELECT h.id, v.raw, h.deleted FROM object_heads h"
+                    " JOIN object_versions v ON v.seq = h.seq WHERE h.kind = ? ORDER BY h.seq",
+                    (kind,),
+                ).fetchall()
+                for row in rows:
+                    raw = json.loads(row["raw"])
+                    conn.execute(
+                        "UPDATE object_heads SET content_hash = ? WHERE kind = ? AND id = ?",
+                        (content_hash(raw), kind, row["id"]),
+                    )
+                    # A tombstone still gets a row (marked deleted) so history joins work.
+                    normalize.APPLY[kind](conn, raw, False)
+                    if row["deleted"]:
+                        normalize.APPLY[kind](conn, raw, True)
+                    applied += 1
+        return applied
+
+    # --- sync cursors ------------------------------------------------------------
+
+    def sync_state(self, board_id: str) -> sqlite3.Row | None:
+        return self.conn.execute("SELECT * FROM sync_state WHERE board_id = ?", (board_id,)).fetchone()
+
+    def save_sync_state(self, board_id: str, workspace: str, **fields: str | None) -> None:
+        cols = ["board_id", "workspace", *fields]
+        values = [board_id, workspace, *fields.values()]
+        updates = ", ".join(f"{c} = excluded.{c}" for c in cols[1:])
+        self.conn.execute(
+            f"INSERT INTO sync_state ({', '.join(cols)}) VALUES ({', '.join('?' for _ in cols)})"
+            f" ON CONFLICT(board_id) DO UPDATE SET {updates}",
+            values,
+        )
+
+    # --- attachments ------------------------------------------------------------
+
+    def attachment_file(self, attachment_id: str) -> sqlite3.Row | None:
+        return self.conn.execute(
+            "SELECT * FROM attachment_files WHERE attachment_id = ?", (attachment_id,)
+        ).fetchone()
+
+    def record_attachment_file(
+        self, attachment_id: str, card_id: str, local_path: str, size: int, sha256: str, run_id: int
+    ) -> None:
+        self.conn.execute(
+            "INSERT OR REPLACE INTO attachment_files"
+            " (attachment_id, card_id, local_path, bytes, sha256, downloaded_at, sync_run_id)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (attachment_id, card_id, local_path, size, sha256, utcnow(), run_id),
+        )
+        self.conn.commit()
