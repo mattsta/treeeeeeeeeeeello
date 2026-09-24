@@ -27,7 +27,12 @@
       <input name="text" placeholder="Add a query you'd actually search for…" style="flex:1" required>
       <button type="submit">Add query</button>
     </form>
-    <p class="muted small">New queries are ranked on the next <code>treeeeeeeeeeeello eval run</code>.</p>
+    <p class="muted small">New queries are ranked on the next eval run.</p>
+    <p class="small"><button hx-post="/eval/run" hx-target="#eval-run-job" hx-swap="innerHTML"
+        title="Background job: every model × {{ strategies | join(', ') }}, plus BM25; your existing grades carry over">
+        Start a new eval run</button>
+      <span class="muted">every model × {{ strategies | join(" · ") }} + BM25 (same as <code>treeeeeeeeeeeello eval run</code>); grades you already gave carry over, so only newly pooled cards need judging.</span></p>
+    <div id="eval-run-job"></div>
     {% endif %}
   </section>
 

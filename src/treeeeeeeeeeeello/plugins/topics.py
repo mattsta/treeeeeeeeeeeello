@@ -22,10 +22,12 @@ from dataclasses import dataclass
 import numpy as np
 from sklearn.cluster import HDBSCAN, KMeans
 from sklearn.decomposition import PCA
-from sklearn.feature_extraction.text import CountVectorizer
+from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+|\S+\.(com|org|net|io|co|ai|dev)(/\S*)?", re.IGNORECASE)
 OUTLIERS = "(unclustered)"
+# English stop words plus labels this project adds to texts (sub-document checklists start "Checklist: ").
+STOP_WORDS = sorted(ENGLISH_STOP_WORDS | {"checklist", "labels"})
 
 
 @dataclass(frozen=True)
@@ -135,7 +137,7 @@ def topic_names(texts: list[str], assignment: np.ndarray, top: int = 3) -> dict[
     if not topics:
         return {}
     docs = [" ".join(URL_RE.sub(" ", t) for t, a in zip(texts, assignment) if a == topic) for topic in topics]
-    vectorizer = CountVectorizer(stop_words="english", token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9+#-]{2,}\b")
+    vectorizer = CountVectorizer(stop_words=STOP_WORDS, token_pattern=r"(?u)\b[a-zA-Z][a-zA-Z0-9+#-]{2,}\b")
     try:
         counts = vectorizer.fit_transform(docs).toarray().astype(np.float64)
     except ValueError:  # no usable words at all

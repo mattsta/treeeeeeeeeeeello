@@ -465,3 +465,6 @@ tr.job-failed td { background: var(--warn-soft); }
 .toast .toast-more a { color: inherit; text-decoration: underline; }
 .explore-map-wrap.busy canvas { opacity: .35; transition: opacity .2s; }
 .nowrap { white-space: nowrap; }
+.matched { margin: 4px 0 2px; padding: 4px 6px; border-left: 3px solid var(--accent); background: var(--surface-2, rgba(127,127,127,.08)); border-radius: 0 4px 4px 0; }
+.matched .matched-text { white-space: pre-wrap; }
+.tip-excerpt { margin-top: 4px; white-space: pre-wrap; max-height: 8em; overflow: hidden; }

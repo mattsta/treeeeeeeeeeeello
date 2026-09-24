@@ -9,7 +9,7 @@
     <h2>Semantic matches <span class="muted small">by meaning, every model side by side</span></h2>
     <form class="row small" hx-get="/search/semantic" hx-target="#semantic" hx-trigger="change" hx-indicator="#semantic-loading">
       <input type="hidden" name="q" value="{{ s.q }}">
-      <label>card text template
+      <label title="How cards are represented: composed text (T0–T5), pooled sub-documents (U-mean, U-head), or best-matching sub-document (U-max)">strategy
         <select name="template">
           {% for key, desc in templates_.items() %}<option value="{{ key }}" {{ 'selected' if key == 'T3' }}>{{ key }} · {{ desc }}</option>{% endfor %}
         </select></label>

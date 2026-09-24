@@ -70,7 +70,7 @@
       busy(false);
       data = d; selected = []; hover = null;
       var clustered = d.points.filter(function (pt) { return pt.cluster !== "(unclustered)"; }).length;
-      statusEl.textContent = d.points.length + " cards mapped · " + (d.clusters.filter(function (c) { return !c.outliers; }).length) +
+      statusEl.textContent = (d.subdocs ? d.points.length + " sub-documents from " + (d.cards - d.missing) + " cards mapped · " : d.points.length + " cards mapped · ") + (d.clusters.filter(function (c) { return !c.outliers; }).length) +
         " clusters · " + (d.points.length - clustered) + " unclustered" + (d.missing ? " · " + d.missing + (d.can_embed ? " cards not embeddable (longer than the model context; never truncated)" : " cards not embedded yet (read-only server: run `treeeeeeeeeeeello embed cards --purpose clustering --template " + d.params.template + " --profile " + d.params.profile + "` first)") : "");
       renderTable(); draw();
     }).catch(function (e) {
@@ -128,7 +128,7 @@
     data.points.filter(function (p) { return selected.indexOf(p.cluster) >= 0; }).slice(0, 300).forEach(function (p) {
       var li = document.createElement("li");
       var a = document.createElement("a");
-      a.href = "/b/" + p.board_id + "#card=" + p.id; a.textContent = p.name;
+      a.href = "/b/" + p.board_id + "#card=" + p.id; a.textContent = p.name + (p.unit ? " — " + p.kind + (p.chunk !== "1/1" ? " " + p.chunk : "") : "");
       li.appendChild(a);
       li.appendChild(document.createTextNode(" · " + p.board + " › " + p.list));
       membersEl.appendChild(li);
@@ -193,10 +193,11 @@
     if (p !== hover) { hover = p; draw(); }
     if (!p) { tip.hidden = true; canvas.style.cursor = "default"; return; }
     canvas.style.cursor = "pointer";
-    tip.innerHTML = "<b></b><div class='muted'></div><div></div>";
+    tip.innerHTML = "<b></b><div class='muted'></div><div></div><div class='tip-excerpt'></div>";
     tip.children[0].textContent = p.name;
     tip.children[1].textContent = p.board + " › " + p.list;
-    tip.children[2].textContent = "cluster: " + p.cluster;
+    tip.children[2].textContent = "cluster: " + p.cluster + (p.unit ? " · " + p.kind + " chunk " + p.chunk : "");
+    tip.children[3].textContent = p.excerpt || "";
     var rect = canvas.getBoundingClientRect();
     tip.style.left = Math.min(evt.clientX - rect.left + 14, rect.width - 280) + "px";
     tip.style.top = (evt.clientY - rect.top + 14) + "px";

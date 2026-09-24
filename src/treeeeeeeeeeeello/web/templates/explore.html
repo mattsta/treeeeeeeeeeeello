@@ -20,6 +20,7 @@
     <label title="Components before HDBSCAN">reduce to <select name="dims"><option value="5">5 dims</option><option value="10">10 dims</option><option value="16" selected>16 dims</option><option value="32">32 dims</option><option value="0">full space</option></select></label>
     <label title="HDBSCAN cluster_selection_epsilon: merge clusters closer than this">epsilon <input type="number" name="epsilon" value="0" min="0" max="2" step="0.05"></label>
     <label>k <input type="number" name="k" value="8" min="2" max="60" step="1"></label>
+    <label title="One dot per card, or one per sub-document (head, description/checklist/comment/attachment chunks) linked to its card">points <select name="points"><option value="cards">cards</option><option value="subdocs">sub-documents</option></select></label>
     <label>map <select name="projection"><option value="pca">PCA (fast, linear)</option><option value="tsne">t-SNE (slower, local)</option></select></label>
   </form>
   <p id="explore-status" class="small" aria-live="polite">loading…</p>

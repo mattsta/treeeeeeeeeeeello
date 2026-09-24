@@ -421,7 +421,19 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         run = evaluation.latest_run(ctx.conn)
         return render(request, "eval.html", run=run, queries=evaluation.queries(ctx.conn),
                       metrics=evaluation.metrics(ctx.conn, run["id"]) if run else [],
-                      coverage=json.loads(run["coverage"] or "{}") if run else {})
+                      coverage=json.loads(run["coverage"] or "{}") if run else {},
+                      strategies=evaluation.DEFAULT_TEMPLATES)
+
+    @app.post("/eval/run", response_class=HTMLResponse)
+    def eval_start(request: Request):
+        """A new eval run as a background job; the page reloads when it finishes."""
+        profiles = all_profiles()
+        templates = list(evaluation.DEFAULT_TEMPLATES)
+        job = jobs.submit("eval", f"eval|{time.time()}",
+                          f"eval run: {len(profiles)} models × {', '.join(templates)} + BM25",
+                          lambda jc: {"run_id": evaluation.run(jc.conn, profiles, templates, progress=jc.progress)},
+                          {"templates": templates, "profiles": [p.name for p in profiles]})
+        return render(request, "_job_poll.html", job=job.view(), ahead=jobs.ahead_of(job), reload=True)
 
     @app.get("/eval/{query_id}", response_class=HTMLResponse)
     def eval_query(request: Request, ctx: DB, query_id: int):
@@ -570,7 +582,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         found = query.search(ctx.conn, q)
         if found["exact"] and not any(found[k] for k in ("attachments", "comments")) and len(found["cards"]) <= 1:
             return RedirectResponse(location(ctx, found["exact"]["kind"], found["exact"]["id"]), status_code=303)
-        return render(request, "search.html", s=found, templates_=ALL_TEMPLATES)
+        return render(request, "search.html", s=found, templates_=semantic.STRATEGIES)
 
     def all_profiles() -> list:
         return list(embedding_profiles_from(config)[1].values())
@@ -581,7 +593,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         if read_only:
             return render(request, "_semantic_results.html", r=None, q=q, reason=(
                 "Semantic search is off in read-only mode: every model call is recorded, which needs writes."))
-        if template not in ALL_TEMPLATES:
+        if template not in semantic.STRATEGIES:
             raise HTTPException(400, f"unknown template {template!r}")
         profiles = all_profiles()
         job = jobs.submit("search", f"search|{q}|{template}|{snapshot(ctx.conn)}",
@@ -610,7 +622,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             raise HTTPException(400, f"bad clustering parameter: {exc}") from exc
 
     @app.get("/explore/data.json")
-    def explore_data(request: Request, ctx: DB, profile: str, projection: str = "pca"):
+    def explore_data(request: Request, ctx: DB, profile: str, projection: str = "pca", points: str = "cards"):
         chosen = embedding_profiles_from(config)[1].get(profile)
         if chosen is None:
             raise HTTPException(404, f"no embedding profile {profile!r}")
@@ -619,11 +631,11 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         scope = f" · {len(params['boards'])} board(s)" if params["boards"] else ""
         described = f"{params['template']} · {explore.describe(explore.settings(**cluster))}{scope}"
         job = jobs.submit(
-            "explore", f"explore|{profile}|{projection}|{sorted(params.items())}|{snapshot(ctx.conn)}",
-            f"cluster map: {profile} · {described} · map {projection.upper()}",
-            lambda jc: explore.explore(jc.conn, chosen, projection=projection, can_embed=not read_only,
+            "explore", f"explore|{profile}|{projection}|{points}|{sorted(params.items())}|{snapshot(ctx.conn)}",
+            f"cluster map ({'sub-documents' if points == 'subdocs' else 'cards'}): {profile} · {described} · map {projection.upper()}",
+            lambda jc: explore.explore(jc.conn, chosen, projection=projection, points=points, can_embed=not read_only,
                                        progress=jc.progress, **params),
-            {"profile": profile, "projection": projection, **params})
+            {"profile": profile, "projection": projection, "points": points, **params})
         return job_json(job)
 
     @app.get("/explore/compare.json")

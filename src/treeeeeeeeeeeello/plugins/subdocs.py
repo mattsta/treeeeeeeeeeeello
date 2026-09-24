@@ -196,12 +196,10 @@ def _members_hash(template: str, subs: list[SubDoc]) -> str:
     return _hash([template, sorted((s.key, s.text) for s in subs)])
 
 
-def embed_pooled(embedder: Any, cards: list[dict[str, Any]], template: str, purpose: str) -> dict[str, int]:
-    """{card_id: embeddings.id} of pooled card vectors, embedding only new or
-    changed sub-documents. `embedder` is a vectors.Embedder."""
-    from .vectors import matrix  # vectors imports this module
-
-    pooling, chunker = parse(template)
+def embed_units(embedder: Any, cards: list[dict[str, Any]], chunker: str = DEFAULT_CHUNKER,
+                purpose: str = "document") -> tuple[dict[str, int], dict[str, list[SubDoc]]]:
+    """({unit_key: embeddings.id}, {card_id: sub-documents}), embedding only new
+    or changed sub-documents. `embedder` is a vectors.Embedder."""
     conn, profile = embedder.conn, embedder.profile
     if not server.healthy(profile):
         _ = embedder.client  # starts the server (tokenizing needs it)
@@ -209,6 +207,48 @@ def embed_pooled(embedder: Any, cards: list[dict[str, Any]], template: str, purp
     subs = [s for card_subs in subs_by_card.values() for s in card_subs]
     ids = embedder.embed_items({s.key: s.text for s in subs}, {s.key: s.card_id for s in subs},
                                unit_template(chunker), purpose)
+    return ids, subs_by_card
+
+
+# Retrieval over sub-documents (not a card vector, so not usable for clustering).
+MAXP: dict[str, str] = {
+    "U-max": f"sub-documents ({DEFAULT_CHUNKER}): each card scored by its best-matching sub-document (MaxP)",
+}
+
+
+def best_units(conn: sqlite3.Connection, vector: list[float], unit_ids: dict[str, int],
+               subs_by_card: dict[str, list[SubDoc]], k: int,
+               exclude: str | None = None) -> list[tuple[str, float, SubDoc]]:
+    """MaxP: the top-k cards by their best-matching sub-document, with that sub-document."""
+    from .vectors import nearest  # vectors imports this module
+
+    by_key = {s.key: s for subs in subs_by_card.values() for s in subs}
+    best: dict[str, tuple[float, SubDoc]] = {}
+    for key, sim in nearest(conn, vector, unit_ids, len(unit_ids)):
+        sub = by_key.get(key)
+        if sub is None or sub.card_id == exclude or sub.card_id in best:
+            continue
+        best[sub.card_id] = (sim, sub)
+        if len(best) >= k:
+            break
+    return [(card_id, sim, sub) for card_id, (sim, sub) in best.items()]
+
+
+def matched_view(sub: SubDoc) -> dict[str, Any]:
+    """What a hit shows about the sub-document that matched."""
+    body = sub.text[len(sub.header):].strip() if sub.header and sub.text.startswith(sub.header) else sub.text
+    return {"key": sub.key, "kind": sub.kind, "index": sub.index, "of": sub.of, "start": sub.start,
+            "end": sub.end, "tokens": sub.tokens, "text": body}
+
+
+def embed_pooled(embedder: Any, cards: list[dict[str, Any]], template: str, purpose: str) -> dict[str, int]:
+    """{card_id: embeddings.id} of pooled card vectors, embedding only new or
+    changed sub-documents. `embedder` is a vectors.Embedder."""
+    from .vectors import matrix  # vectors imports this module
+
+    pooling, chunker = parse(template)
+    conn, profile = embedder.conn, embedder.profile
+    ids, subs_by_card = embed_units(embedder, cards, chunker, purpose)
     keys, data = matrix(conn, ids)
     vectors = dict(zip(keys, data))
     have = {r["item_key"]: (r["id"], r["source_hash"]) for r in conn.execute(

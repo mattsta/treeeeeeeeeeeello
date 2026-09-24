@@ -1015,7 +1015,7 @@ def eval_seed() -> None:
 @eval_app.command("run")
 def eval_run(
     profile: Annotated[list[str] | None, typer.Option(help="Embedding profiles (default: all).")] = None,
-    template: Annotated[list[str] | None, typer.Option(help="Card templates (default: T0 T2 T3 T5).")] = None,
+    template: Annotated[list[str] | None, typer.Option(help="Strategies (default: T0 T2 T3 T5 U-mean U-head U-max).")] = None,
     depth: int = 10,
 ) -> None:
     """Rank all cards per query under every strategy (profile × template + BM25) and store the top-k."""
@@ -1023,7 +1023,7 @@ def eval_run(
 
     with Store(state.config().db_path) as store:
         try:
-            run_id = evaluation.run(store.conn, embedding_profiles(profile), template or ["T0", "T2", "T3", "T5"],
+            run_id = evaluation.run(store.conn, embedding_profiles(profile), template or list(evaluation.DEFAULT_TEMPLATES),
                                     depth, progress=lambda m, *_: err.print(f"  {m}"))
         except (ModelError, ValueError) as exc:
             fail(str(exc))

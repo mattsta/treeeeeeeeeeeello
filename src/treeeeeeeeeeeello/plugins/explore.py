@@ -24,11 +24,12 @@ from sklearn.metrics import adjusted_rand_score
 
 from ..embedding.profiles import EmbeddingProfile
 from . import cards as card_rows
-from . import topics
+from . import subdocs, topics
 from .vectors import Embedder
 from .vectors import matrix as vectors_matrix
 
 PROJECTIONS = ("pca", "tsne")
+POINTS = ("cards", "subdocs")  # one point per card, or per sub-document (linked to its card)
 # topics.cluster keywords; min_samples None = the library default (= min_cluster_size)
 CLUSTER_DEFAULTS: dict[str, Any] = {"method": "hdbscan", "min_cluster_size": 15, "min_samples": 1,
                                     "selection": "eom", "epsilon": 0.0, "dims": 16, "reducer": "umap", "k": 8}
@@ -36,6 +37,33 @@ CLUSTER_DEFAULTS: dict[str, Any] = {"method": "hdbscan", "min_cluster_size": 15,
 
 def scope_cards(conn: sqlite3.Connection, boards: list[str] | None) -> list[dict[str, Any]]:
     return card_rows.load(conn, boards=boards or None, status="open")
+
+
+def scope_units(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]], can_embed: bool,
+                progress: Callable[..., None] = lambda *_: None
+                ) -> tuple[list[str], np.ndarray, dict[str, subdocs.SubDoc]]:
+    """Clustering-purpose sub-document vectors (default chunker) for the cards,
+    with each sub-document. Read-only: only what is already stored."""
+    progress(f"{profile.name}: loading sub-document vectors for {len(cards)} cards (embedding any that are new)")
+    if can_embed:
+        ids, subs_by_card = subdocs.embed_units(Embedder(profile, conn, label="explore", progress=progress), cards,
+                                                subdocs.DEFAULT_CHUNKER, "clustering")
+    else:
+        wanted = {c["id"] for c in cards}
+        subs_by_card = {}
+        for r in conn.execute("SELECT * FROM units WHERE profile = ? AND chunker = ? ORDER BY card_id, kind,"
+                              " source_id, idx", (profile.name, subdocs.DEFAULT_CHUNKER)):
+            if r["card_id"] in wanted:
+                subs_by_card.setdefault(r["card_id"], []).append(subdocs.SubDoc(
+                    r["unit_key"], r["card_id"], r["kind"], r["source_id"], r["idx"], r["of_n"], r["char_start"],
+                    r["char_end"], r["header"], r["text"], r["tokens"]))
+        known = {s.key for subs in subs_by_card.values() for s in subs}
+        ids = {r["item_key"]: r["id"] for r in conn.execute(
+            "SELECT id, item_key FROM embeddings WHERE profile = ? AND template = ? AND purpose = 'clustering'",
+            (profile.name, subdocs.unit_template(subdocs.DEFAULT_CHUNKER))) if r["item_key"] in known}
+    keys, data = vectors_matrix(conn, ids)
+    by_key = {s.key: s for subs in subs_by_card.values() for s in subs}
+    return keys, data, {key: by_key[key] for key in keys}
 
 
 def scope_vectors(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]], template: str,
@@ -85,34 +113,54 @@ def describe(cluster: dict[str, Any]) -> str:
 
 
 def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "T3",
-            boards: list[str] | None = None, projection: str = "pca", can_embed: bool = True,
+            boards: list[str] | None = None, projection: str = "pca", can_embed: bool = True, points: str = "cards",
             progress: Callable[..., None] = lambda *_: None, **cluster: Any) -> dict[str, Any]:
     cluster = settings(**cluster)
     if projection not in PROJECTIONS:
         raise ValueError(f"projection must be one of {PROJECTIONS}")
+    if points not in POINTS:
+        raise ValueError(f"points must be one of {POINTS}")
     cards = scope_cards(conn, boards)
-    keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, progress)
+    by_id = {c["id"]: c for c in cards}
+    units: dict[str, subdocs.SubDoc] = {}
+    if points == "subdocs":
+        keys, data, units = scope_units(conn, profile, cards, can_embed, progress)
+        missing = len(cards) - len({u.card_id for u in units.values()})
+        # Name topics from each chunk's own text, not the "board › list › title" context line it carries.
+        texts = {key: (by_id[units[key].card_id]["name"] or "") if units[key].kind == "head"
+                else subdocs.matched_view(units[key])["text"] for key in keys}
+    else:
+        keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, progress)
+        texts = {cid: by_id[cid]["name"] or "" for cid in keys}
     if len(keys) < 3:
         return {"points": [], "clusters": [], "missing": missing, "cards": len(cards), "can_embed": can_embed,
-                "params": {"profile": profile.name, "template": template}}
-    by_id = {c["id"]: c for c in cards}
-    texts = {cid: by_id[cid]["name"] or "" for cid in keys}
-    progress(f"clustering {len(keys)} cards: {describe(cluster)}")
+                "params": {"profile": profile.name, "template": template, "points": points}}
+    what = "sub-documents" if points == "subdocs" else "cards"
+    progress(f"clustering {len(keys)} {what}: {describe(cluster)}")
     result = topics.cluster(keys, data, texts, **cluster)
     progress(f"{result.topics} clusters, {result.outliers} unclustered; drawing the map ({projection})")
     digest = hashlib.sha256(data.tobytes()).hexdigest()
     xy = _project(digest, data.astype(np.float32).tobytes(), data.shape, projection)
-    points = [{"id": cid, "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[cid],
-               "name": by_id[cid]["name"], "board": by_id[cid]["board"], "list": by_id[cid]["list"],
-               "board_id": by_id[cid]["board_id"]} for cid, (x, y) in zip(keys, xy)]
+    points_: list[dict[str, Any]] = []
+    for key, (x, y) in zip(keys, xy):
+        unit = units.get(key)
+        card = by_id[unit.card_id if unit else key]
+        point = {"id": card["id"], "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[key],
+                 "name": card["name"], "board": card["board"], "list": card["list"], "board_id": card["board_id"]}
+        if unit:
+            view = subdocs.matched_view(unit)
+            point.update({"unit": key, "kind": unit.kind, "chunk": f"{unit.index + 1}/{unit.of}",
+                          "excerpt": view["text"][:240]})
+        points_.append(point)
     sizes: dict[str, int] = {}
-    for p in points:
+    for p in points_:
         sizes[p["cluster"]] = sizes.get(p["cluster"], 0) + 1
     clusters = sorted(({"name": n, "size": s, "outliers": n == topics.OUTLIERS} for n, s in sizes.items()),
                       key=lambda c: (c["outliers"], -c["size"], c["name"]))
-    return {"points": points, "clusters": clusters, "missing": missing, "cards": len(cards), "can_embed": can_embed,
+    return {"points": points_, "clusters": clusters, "missing": missing, "cards": len(cards), "can_embed": can_embed,
+            "subdocs": len(units) or None,
             "params": {"profile": profile.name, "template": template, "boards": boards or [],
-                       "projection": projection, **cluster}}
+                       "projection": projection, "points": points, **cluster}}
 
 
 def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template: str = "T3",

@@ -20,10 +20,12 @@ from collections.abc import Callable
 from typing import Any
 
 from ..embedding.profiles import EmbeddingProfile
+from ..jobs import nested
 from ..models import ModelError
 from ..store import utcnow
 from . import cards as card_rows
-from .vectors import Embedder, card_context, compose, nearest
+from .semantic import Ranker
+from .vectors import Embedder, card_context, compose
 
 STARTER_QUERIES = [
     "database replication and backups",
@@ -105,8 +107,12 @@ def _bm25(docs: dict[str, str], query: str, k1: float = 1.5, b: float = 0.75) ->
     return sorted(scores, key=lambda s: -s[1])
 
 
+# Card texts and sub-document strategies an eval run compares by default (× every profile, + BM25).
+DEFAULT_TEMPLATES = ("T0", "T2", "T3", "T5", "U-mean", "U-head", "U-max")
+
+
 def run(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], templates: list[str], depth: int = 10,
-        bm25_template: str = "T3", progress: Callable[[str], None] = lambda _m: None) -> int:
+        bm25_template: str = "T3", progress: Callable[..., None] = lambda *_: None) -> int:
     """Rank all open cards for every active query under every strategy; store the top `depth`."""
     cards = card_rows.load(conn, status="open")
     qs = queries(conn)
@@ -124,19 +130,21 @@ def run(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], templates: l
         conn.executemany("INSERT INTO eval_results (run_id, strategy, query_id, rank, card_id, score) VALUES (?, ?, ?, ?, ?, ?)",
                          [(run_id, strategy, query_id, i + 1, cid, round(s, 5)) for i, (cid, s) in enumerate(ranked[:depth])])
 
-    for profile in profiles:
-        embedder = Embedder(profile, conn, progress=progress, label=f"eval run {run_id}")
-        for template in templates:
+    total = len(profiles) * len(templates)
+    for pi, profile in enumerate(profiles):
+        for ti, template in enumerate(templates):
             strategy = f"{profile.name}/{template}"
-            progress(f"{strategy}: embedding {len(cards)} cards")
+            step = nested(progress, pi * len(templates) + ti, total, f"strategy {strategy}")
+            embedder = Embedder(profile, conn, progress=step, label=f"eval run {run_id}")
+            step(f"vectors for {len(cards)} cards (embedding any that are new), then {len(qs)} queries")
             try:
-                ids = embedder.embed_cards(cards, template, "document", skip_over_length=True)
+                ranker = Ranker(embedder, cards, template)  # same ranking as search (incl. U-max / MaxP)
             except ModelError as exc:
                 coverage[strategy] = {"cards": 0, "skipped": len(cards), "error": str(exc)[:200]}
                 continue
-            coverage[strategy] = {"cards": len(ids), "skipped": len(embedder.skipped)}
+            coverage[strategy] = {"cards": len(cards) - ranker.skipped, "skipped": ranker.skipped}
             for q in qs:
-                store(strategy, q["id"], nearest(conn, embedder.embed_query(q["text"]), ids, k=depth))
+                store(strategy, q["id"], [(cid, sim) for cid, sim, _ in ranker.text(q["text"], depth)])
             conn.commit()
 
     ctx = card_context(conn, [c["id"] for c in cards]) if bm25_template in ("T4", "T5") else {}

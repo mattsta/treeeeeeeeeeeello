@@ -271,6 +271,22 @@ schema v8):
     attachment).
   - No chunk exceeds 512 tokens.
   - 0 verification mismatches across 43,056 embedded and 22,680 pooled vectors.
+- **U-max (MaxP retrieval,** `semantic.Ranker`**):** not a card vector, so
+  search, similar cards and eval accept it but clustering doesn't.
+  - Every sub-document is ranked against the query (sqlite-vec cosine over the
+    `U:md512` document vectors), and a card scores its best chunk.
+  - Hits carry `subdocs.matched_view`: kind, chunk index, span, tokens and body
+    text.
+  - For similar cards, the anchor's U-mean vector is the query.
+  - Search, similar cards and eval all rank through `Ranker`, prepared once
+    per profile × strategy.
+  - Example: "why did the nightly backup fail" put the card holding that
+    order-error log first for all three models, each matching a log chunk
+    inside its description.
+- **Explorer "points = sub-documents":** one point per chunk (clustering
+  vectors), linked to the parent card. Topics are named from chunk bodies
+  (head chunks by the card title), never from the "board › list › title"
+  context line, which would otherwise name every cluster after its board.
 
 `models.py` (`ModelClient`) is the only code that talks to a model endpoint. It
 writes every request and response verbatim to `model_calls` (Authorization

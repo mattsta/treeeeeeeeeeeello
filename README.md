@@ -123,7 +123,7 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
   place and as a toast that stays until dismissed) with an id to find the
   traceback in the server log: the terminal running `serve`, and
   `data/logs/server.log`.
-- **Eval:** blind relevance judging of every strategy's results (models × card templates vs a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy (`treeeeeeeeeeeello eval seed | run | metrics`).
+- **Eval:** blind relevance judging of every strategy's results (every model × T0, T2, T3, T5, U-mean, U-head, U-max, plus a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy. Start a run from the page (a background job) or with `treeeeeeeeeeeello eval run`; grades carry over between runs (`eval seed | run | metrics`).
 - **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
 - **Search** (top bar, or press `/`): by meaning with every embedding model side by side (similarity and "found by N/3 models" per hit, template selector, links to the recorded query calls), plus keyword search over any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
 
@@ -179,6 +179,12 @@ chunks and can be used anywhere a template is:
 - U-mean: the mean of all of the card's sub-documents (512-token chunks).
 - U-head: half head, half mean of the body chunks.
 - U-mean/md: U-mean with chunks as large as the model allows.
+
+Search, similar cards and eval also offer **U-max** (MaxP). Every sub-document
+is ranked, and a card scores its best-matching one. Each hit shows the chunk
+that matched (kind, position, text), so a long description or attachment is
+found by the passage that answers the query. The explorer can also map
+sub-documents instead of cards, one point per chunk, linked to its card.
 
 ```sh
 uv run treeeeeeeeeeeello embed cards --template U-mean --purpose clustering

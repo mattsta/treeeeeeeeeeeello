@@ -3,7 +3,7 @@
 {% elif r %}
 {% set n = r.profiles | length %}
 {% if not compact %}
-<p class="muted small">Every embedding model ranked all {{ r.cards_searched }} open cards (text template <code>{{ r.template }}</code>).
+<p class="muted small">Every embedding model ranked all {{ r.cards_searched }} open cards (<code>{{ r.template }}</code>: {{ r.strategy }}).
   Each model embeds the query with its own published query prompt and compares it with its document vectors.
   The <span class="badge agree">3/3</span> badge shows how many models put a card in their top {{ r.k }}.</p>
 {% endif %}
@@ -22,6 +22,12 @@
           <a href="/b/{{ c.board_id }}#card={{ c.id }}">{{ c.name }}</a>
         </div>
         <div class="muted small">{{ c.board }} › {{ c.list }} · <a href="/c/{{ c.id }}" title="card page: includes exactly what was embedded for this card">embedded text</a></div>
+        {% if h.matched %}{% set m = h.matched %}
+        <div class="matched small" title="{{ m.key }} · chars {{ m.start }}–{{ m.end }} of its source · {{ m.tokens }} tokens">
+          <span class="badge">matched {{ m.kind }}{% if m.of > 1 %} chunk {{ m.index + 1 }}/{{ m.of }}{% endif %}</span>
+          <span class="matched-text">{{ m.text[:280] }}{% if m.text | length > 280 %}… <span class="muted">({{ m.text | length }} chars; the card's "Models &amp; embeddings" section has the full sub-document)</span>{% endif %}</span>
+        </div>
+        {% endif %}
       </li>
       {% else %}
       <li class="muted small">no results</li>
