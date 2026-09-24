@@ -615,7 +615,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         try:
             return {"template": q.get("template", "U-mean"), "boards": q.getlist("board") or None,
                     "method": q.get("method", "hdbscan"), "min_cluster_size": int(q.get("min_cluster_size", 15)),
-                    "min_samples": int(q["min_samples"]) if q.get("min_samples") else None,
+                    # absent: the adopted default (1); present but empty: the library default (= min size)
+                    "min_samples": (int(q["min_samples"]) if q["min_samples"] else None) if "min_samples" in q else 1,
                     "selection": q.get("selection", "eom"), "epsilon": float(q.get("epsilon") or 0),
                     "dims": int(q.get("dims", 16)), "reducer": q.get("reducer", "umap"), "k": int(q.get("k", 8))}
         except ValueError as exc:
