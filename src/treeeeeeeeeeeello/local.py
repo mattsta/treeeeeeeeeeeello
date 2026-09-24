@@ -34,11 +34,16 @@ class LocalError(ValueError):
     pass
 
 
+class LocalNotFound(LocalError, LookupError):
+    pass
+
+
 class LocalLayer:
-    def __init__(self, conn: sqlite3.Connection, actor: str = "local"):
+    def __init__(self, conn: sqlite3.Connection, actor: str = "local", init_schema: bool = True):
         self.conn = conn
         self.actor = actor
-        conn.executescript(resources.files(__package__).joinpath("local_schema.sql").read_text())
+        if init_schema:
+            conn.executescript(resources.files(__package__).joinpath("local_schema.sql").read_text())
 
     @contextmanager
     def _tx(self) -> Iterator[None]:
@@ -54,7 +59,7 @@ class LocalLayer:
     def card(self, card_id: str) -> Record:
         row = self.conn.execute("SELECT * FROM eff_cards WHERE id = ?", (card_id,)).fetchone()
         if row is None:
-            raise LocalError(f"no card {card_id!r}")
+            raise LocalNotFound(f"no card {card_id!r}")
         return dict(row)
 
     def _mirror(self, kind: str, object_id: str, fields: list[str]) -> Record:
@@ -96,16 +101,29 @@ class LocalLayer:
             base = self._base_for(p["kind"], p["id"])
             mirror = {} if p["is_new"] else self._mirror(p["kind"], p["id"], [f for f in patch if f != "new"])
             label = self._label(p["kind"], p["id"])
+            row = {"kind": p["kind"], "id": p["id"], "board_id": p["board_id"], "label": label,
+                   "is_new": bool(p["is_new"])}
+            if p["is_new"]:  # one row for a local-only object, not one per field
+                out.append({**row, "field": "created", "local": f"in {self._list_name(patch.get('list_id'))}",
+                            "trello": None, "base": None, "trello_moved": False})
+                continue
             for field, local_value in patch.items():
-                if field == "new":
-                    continue
+                trello, base_value = mirror.get(field), base.get(field)
+                if field == "list_id":
+                    local_value, trello, base_value = (
+                        self._list_name(local_value), self._list_name(trello), self._list_name(base_value))
                 out.append({
-                    "kind": p["kind"], "id": p["id"], "board_id": p["board_id"], "label": label,
-                    "is_new": bool(p["is_new"]), "field": field, "local": local_value,
-                    "trello": mirror.get(field), "base": base.get(field),
-                    "trello_moved": not p["is_new"] and field in base and base[field] != mirror.get(field),
+                    **row, "field": "list" if field == "list_id" else field, "local": local_value,
+                    "trello": trello, "base": base_value,
+                    "trello_moved": field in base and base[field] != mirror.get(field),
                 })
         return out
+
+    def _list_name(self, list_id: str | None) -> str | None:
+        if list_id is None:
+            return None
+        row = self.conn.execute("SELECT name FROM lists WHERE id = ?", (list_id,)).fetchone()
+        return row[0] if row else list_id
 
     def _label(self, kind: str, object_id: str) -> str:
         if kind == "card":
@@ -157,14 +175,14 @@ class LocalLayer:
                 "SELECT c.board_id FROM check_items i JOIN cards c ON c.id = i.card_id WHERE i.id = ?", (object_id,)
             ).fetchone()
             if row is None:
-                raise LocalError(f"no check item {object_id!r}")
+                raise LocalNotFound(f"no check item {object_id!r}")
             board_id = row[0]
         return self._append("update", kind, object_id, board_id, fields, self._mirror(kind, object_id, list(fields)))
 
     def create_card(self, list_id: str, name: str) -> str:
         row = self.conn.execute("SELECT board_id FROM lists WHERE id = ?", (list_id,)).fetchone()
         if row is None:
-            raise LocalError(f"no list {list_id!r}")
+            raise LocalNotFound(f"no list {list_id!r}")
         top = self.conn.execute(
             "SELECT max(pos) FROM eff_cards WHERE list_id = ? AND closed = 0", (list_id,)
         ).fetchone()[0]
@@ -195,7 +213,7 @@ class LocalLayer:
     def toggle_check_item(self, item_id: str) -> int:
         row = self.conn.execute("SELECT state FROM eff_check_items WHERE id = ?", (item_id,)).fetchone()
         if row is None:
-            raise LocalError(f"no check item {item_id!r}")
+            raise LocalNotFound(f"no check item {item_id!r}")
         return self.update("check_item", item_id, state="incomplete" if row[0] == "complete" else "complete")
 
     def add_note(self, card_id: str, text: str) -> int:
@@ -205,7 +223,7 @@ class LocalLayer:
     def revert(self, op_id: int) -> int:
         row = self.conn.execute("SELECT op, board_id FROM local_ops WHERE id = ?", (op_id,)).fetchone()
         if row is None:
-            raise LocalError(f"no local op {op_id}")
+            raise LocalNotFound(f"no local op {op_id}")
         if row["op"] == "revert":
             raise LocalError("a revert cannot itself be reverted; redo the edit instead")
         if op_id in self._reverted():

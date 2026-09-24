@@ -38,18 +38,26 @@ class RecordResult:
     seq: int | None = None
 
 
+def connect(path: Path, check_same_thread: bool = True) -> sqlite3.Connection:
+    """A connection tuned for one writer (sync) alongside readers/local edits."""
+    conn = sqlite3.connect(path, timeout=30, check_same_thread=check_same_thread)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA busy_timeout = 30000")
+    return conn
+
+
 class Store:
-    def __init__(self, path: Path):
+    def __init__(self, path: Path, init_schema: bool = True):
         self.path = path
         path.parent.mkdir(parents=True, exist_ok=True)
-        self.conn = sqlite3.connect(path)
-        self.conn.row_factory = sqlite3.Row
-        self.conn.execute("PRAGMA journal_mode = WAL")
-        self.conn.executescript(resources.files(__package__).joinpath("schema.sql").read_text())
-        self.conn.execute(
-            "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,)
-        )
-        self.conn.commit()
+        self.conn = connect(path)
+        if init_schema:
+            self.conn.execute("PRAGMA journal_mode = WAL")
+            self.conn.executescript(resources.files(__package__).joinpath("schema.sql").read_text())
+            self.conn.execute(
+                "INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)", (SCHEMA_VERSION,)
+            )
+            self.conn.commit()
 
     def close(self) -> None:
         self.conn.close()
