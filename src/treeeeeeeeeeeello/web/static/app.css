@@ -354,8 +354,10 @@ body.loading #progress { opacity: 1; transition-delay: .15s; animation: progress
   cursor: pointer; transition: opacity .5s; }
 .toast.fade { opacity: 0; }
 
-/* drag and drop: make every list (even empty ones) an obvious drop target */
-body.dragging .cards { min-height: 48px; outline: 2px dashed var(--border); outline-offset: -2px; border-radius: 8px; }
+/* Empty lists always keep a drop-sized area, so nothing resizes when a drag starts;
+   dragging only adds an outline (no layout effect). */
+.cards:not(:has(.tile)) { min-height: 44px; }
+body.dragging .cards { outline: 2px dashed var(--border); outline-offset: -2px; border-radius: 8px; }
 body.dragging .add-card { visibility: hidden; }
 
 @media (max-width: 640px) {

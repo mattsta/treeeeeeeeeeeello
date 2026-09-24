@@ -6,6 +6,17 @@
   "use strict";
 
   var READ_ONLY = document.body.hasAttribute("data-read-only");
+  var DRAG_TOLERANCE_PX = 6;
+  var DRAG_TOUCH_HOLD_MS = 180;
+  var suppressClickUntil = 0;
+
+  // Capture phase: swallow the click that follows a completed drag before htmx sees it.
+  document.addEventListener("click", function (evt) {
+    if (Date.now() < suppressClickUntil && evt.target.closest && evt.target.closest(".tile")) {
+      evt.stopPropagation();
+      evt.preventDefault();
+    }
+  }, true);
 
   function initSortables(root) {
     if (READ_ONLY) return; // no dragging in read-only mode
@@ -22,11 +33,17 @@
         forceFallback: true,
         fallbackClass: "tile-drag",
         fallbackOnBody: true,
-        delay: 80,
+        // Drag intent: a drag starts only after the pointer travels DRAG_TOLERANCE_PX
+        // with the button held (mouse), or after a DRAG_TOUCH_HOLD_MS hold (touch).
+        // Taps, clicks and small jitters never start a drag; they open the card.
+        fallbackTolerance: DRAG_TOLERANCE_PX,
+        touchStartThreshold: DRAG_TOLERANCE_PX,
+        delay: DRAG_TOUCH_HOLD_MS,
         delayOnTouchOnly: true,
         onStart: function () { document.body.classList.add("dragging"); },
         onEnd: function (evt) {
           document.body.classList.remove("dragging");
+          suppressClickUntil = Date.now() + 250; // the drop's trailing click must not open the card
           if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
           var tile = evt.item;
           var prev = tile.previousElementSibling;
