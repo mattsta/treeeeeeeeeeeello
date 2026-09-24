@@ -24,7 +24,7 @@ from ..store import utcnow
 from . import cards as card_rows
 from . import runner, topics
 from .base import PluginError
-from .vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE, Embedder
+from .vectors import ALL_TEMPLATES, Embedder
 from .vectors import matrix as vectors_matrix
 
 GROUPS = ("list", "board", "label", "score_band", "category", "cluster", "none")
@@ -52,9 +52,19 @@ plugin = "priority.v1"
 weights = { due = 3, activity = 1, progress = 1, discussion = 0.5 }
 
 [layout]
-group_by = "score_band"           # list | board | label | score_band | none
+group_by = "score_band"           # list | board | label | score_band | cluster | none
 order_by = "score"                # score | original
 limit = 40                        # optional cap after ordering
+
+# group_by = "cluster" groups cards by topic. Defaults chosen by `cluster sweep`
+# measurements (docs/ARCHITECTURE.md, "Choosing clustering settings"):
+# template = "U-mean"             # card vectors: U-mean | U-head | T0–T5
+# cluster_method = "hdbscan"      # hdbscan (outliers kept apart) | kmeans (clusters = k)
+# cluster_reducer = "umap"        # umap | pca, before hdbscan
+# cluster_dims = 16               # components after reduction (0: full space)
+# min_cluster_size = 15           # smallest group you would call a topic
+# min_samples = 1                 # lower = fewer cards left unclustered; 0 = library default
+# cluster_selection = "eom"       # eom | leaf (many small, homogeneous)
 """
 
 
@@ -71,10 +81,13 @@ class Definition:
     limit: int | None = None
     clusters: int = 8                 # k, for cluster_method = "kmeans"
     cluster_method: str = "hdbscan"   # hdbscan (outliers kept apart) | kmeans (every card assigned)
-    min_cluster_size: int = 8         # hdbscan: smallest group you would call a topic
-    cluster_selection: str = "leaf"   # hdbscan: leaf (many small, homogeneous) | eom (few large)
+    min_cluster_size: int = 15        # hdbscan: smallest group you would call a topic
+    cluster_selection: str = "eom"    # hdbscan: eom (most persistent) | leaf (many small, homogeneous)
+    min_samples: int | None = 1       # hdbscan; 0 in TOML = library default (= min_cluster_size); lower = less noise
+    cluster_reducer: str = "umap"     # before hdbscan: umap | pca
+    cluster_dims: int = 16            # components after reduction (0: full space)
     reassign_outliers: float | None = None  # opt-in: min cosine to move an outlier into its nearest topic
-    template: str = DEFAULT_TEMPLATE  # card text composition used for cluster embeddings
+    template: str = "U-mean"          # card vectors for clustering (sub-documents: nothing skipped)
 
 
 def parse(name: str, text: str) -> Definition:
@@ -91,9 +104,11 @@ def parse(name: str, text: str) -> Definition:
         select=doc.get("select", []), score=doc.get("score"), classify=doc.get("classify"),
         group_by=layout.get("group_by", "list"), order_by=layout.get("order_by", "score"),
         limit=layout.get("limit"), clusters=layout.get("clusters", 8),
-        cluster_method=layout.get("cluster_method", "hdbscan"), min_cluster_size=layout.get("min_cluster_size", 8),
-        cluster_selection=layout.get("cluster_selection", "leaf"), reassign_outliers=layout.get("reassign_outliers"),
-        template=layout.get("template", DEFAULT_TEMPLATE),
+        cluster_method=layout.get("cluster_method", "hdbscan"), min_cluster_size=layout.get("min_cluster_size", 15),
+        cluster_selection=layout.get("cluster_selection", "eom"), reassign_outliers=layout.get("reassign_outliers"),
+        min_samples=layout.get("min_samples", 1) or None, cluster_reducer=layout.get("cluster_reducer", "umap"),
+        cluster_dims=layout.get("cluster_dims", 16),
+        template=layout.get("template", "U-mean"),
     )
     if definition.group_by not in GROUPS:
         raise PluginError(f"{name}: group_by must be one of {GROUPS}")
@@ -107,6 +122,10 @@ def parse(name: str, text: str) -> Definition:
         raise PluginError(f"{name}: layout.template must be one of {sorted(ALL_TEMPLATES)}")
     if definition.cluster_method not in ("hdbscan", "kmeans"):
         raise PluginError(f"{name}: layout.cluster_method must be hdbscan or kmeans")
+    if definition.cluster_reducer not in topics.REDUCERS:
+        raise PluginError(f"{name}: layout.cluster_reducer must be one of {topics.REDUCERS}")
+    if definition.cluster_selection not in ("eom", "leaf"):
+        raise PluginError(f"{name}: layout.cluster_selection must be eom or leaf")
     if not 2 <= definition.clusters <= 30:
         raise PluginError(f"{name}: layout.clusters must be between 2 and 30")
     sections = [(s, "selector") for s in definition.select]
@@ -379,7 +398,9 @@ def cluster_names(conn: sqlite3.Connection, embedder: Embedder, cards: list[dict
     texts = {c["id"]: c["name"] or "" for c in cards}
     result = topics.cluster(keys, data, texts, method=definition.cluster_method,
                             min_cluster_size=definition.min_cluster_size, k=definition.clusters,
-                            selection=definition.cluster_selection, reassign_outliers=definition.reassign_outliers)
+                            selection=definition.cluster_selection, reassign_outliers=definition.reassign_outliers,
+                            min_samples=definition.min_samples, reducer=definition.cluster_reducer,
+                            dims=definition.cluster_dims)
     return result.labels, result.reassigned
 
 

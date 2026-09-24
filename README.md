@@ -213,17 +213,28 @@ uv run treeeeeeeeeeeello synth show "Infra triage"
 ```
 
 Grouping (`[layout] group_by`) can be `list`, `board`, `label`, `score_band`, or
-`cluster`. `cluster` groups cards by topic from their embeddings, using PCA then
-HDBSCAN, with names from c-TF-IDF. Its options:
-- `min_cluster_size`: the smallest group worth calling a topic.
-- `cluster_selection`: `leaf` (the default) gives many small, coherent topics;
-  `eom` gives a few large ones.
+`cluster`. `cluster` groups cards by topic from their embeddings (U-mean
+sub-document vectors by default), using UMAP then HDBSCAN, with names from
+c-TF-IDF. The defaults were chosen by measurement (`cluster sweep`, below). Its
+options:
+- `min_cluster_size` (15): the smallest group worth calling a topic.
+- `min_samples` (1): lower leaves fewer cards unclustered; 0 means the library
+  default (= `min_cluster_size`), which leaves most cards unclustered on this
+  data.
+- `cluster_selection`: `eom` (the default) or `leaf` (many small topics, more
+  cards unclustered).
+- `cluster_reducer` (`umap` or `pca`) and `cluster_dims` (16; 0 = full space).
 - `cluster_method = "kmeans"` with `clusters = k` forces every card into a topic.
 - `reassign_outliers = 0.6` (opt-in) moves an unclustered card into its nearest
   topic when their cosine similarity reaches the threshold. The card's reason
   records its similarity.
 
-`template = "T0"`…`"T5"` chooses the card text that gets clustered.
+`template` (`U-mean`, `U-head`, or `T0`…`T5`) chooses the card vectors that get clustered.
+
+```sh
+uv run treeeeeeeeeeeello cluster sweep --template U-mean   # every setting × every model, recorded
+uv run treeeeeeeeeeeello cluster sweeps                    # most stable settings within noise limits
+```
 
 `/explore` in the web UI shows the same clustering interactively. Every card is
 a dot on a 2-D map (PCA, or t-SNE for local neighbourhoods). You pick the model,

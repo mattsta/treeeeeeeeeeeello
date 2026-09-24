@@ -28,14 +28,17 @@ from .vectors import Embedder
 from .vectors import matrix as vectors_matrix
 
 PROJECTIONS = ("pca", "tsne")
+# topics.cluster keywords; min_samples None = the library default (= min_cluster_size)
+CLUSTER_DEFAULTS: dict[str, Any] = {"method": "hdbscan", "min_cluster_size": 15, "min_samples": 1,
+                                    "selection": "eom", "epsilon": 0.0, "dims": 16, "reducer": "umap", "k": 8}
 
 
-def _scope_cards(conn: sqlite3.Connection, boards: list[str] | None) -> list[dict[str, Any]]:
+def scope_cards(conn: sqlite3.Connection, boards: list[str] | None) -> list[dict[str, Any]]:
     return card_rows.load(conn, boards=boards or None, status="open")
 
 
-def _vectors(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]], template: str,
-             can_embed: bool) -> tuple[list[str], np.ndarray, int]:
+def scope_vectors(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list[dict[str, Any]], template: str,
+                  can_embed: bool) -> tuple[list[str], np.ndarray, int]:
     """Clustering-purpose vectors for the cards (embedding missing ones only if allowed)."""
     if can_embed:
         ids = Embedder(profile, conn, label="explore").embed_cards(cards, template, "clustering", skip_over_length=True)
@@ -59,20 +62,28 @@ def _project(digest: str, data_bytes: bytes, shape: tuple[int, int], method: str
     return PCA(n_components=2, random_state=42).fit_transform(unit)
 
 
+def settings(**given: Any) -> dict[str, Any]:
+    """Clustering settings (topics.cluster keywords), defaults filled in; unknown keys rejected."""
+    unknown = set(given) - set(CLUSTER_DEFAULTS)
+    if unknown:
+        raise ValueError(f"unknown clustering settings {sorted(unknown)}; use {sorted(CLUSTER_DEFAULTS)}")
+    return {**CLUSTER_DEFAULTS, **{k: v for k, v in given.items() if v is not None or k == "min_samples"}}
+
+
 def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "T3",
-            boards: list[str] | None = None, method: str = "hdbscan", min_cluster_size: int = 8,
-            selection: str = "leaf", k: int = 8, projection: str = "pca", can_embed: bool = True) -> dict[str, Any]:
+            boards: list[str] | None = None, projection: str = "pca", can_embed: bool = True,
+            **cluster: Any) -> dict[str, Any]:
+    cluster = settings(**cluster)
     if projection not in PROJECTIONS:
         raise ValueError(f"projection must be one of {PROJECTIONS}")
-    cards = _scope_cards(conn, boards)
-    keys, data, missing = _vectors(conn, profile, cards, template, can_embed)
+    cards = scope_cards(conn, boards)
+    keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed)
     if len(keys) < 3:
         return {"points": [], "clusters": [], "missing": missing, "cards": len(cards), "can_embed": can_embed,
                 "params": {"profile": profile.name, "template": template}}
     by_id = {c["id"]: c for c in cards}
     texts = {cid: by_id[cid]["name"] or "" for cid in keys}
-    result = topics.cluster(keys, data, texts, method=method, min_cluster_size=min_cluster_size, k=k,
-                            selection=selection)
+    result = topics.cluster(keys, data, texts, **cluster)
     digest = hashlib.sha256(data.tobytes()).hexdigest()
     xy = _project(digest, data.astype(np.float32).tobytes(), data.shape, projection)
     points = [{"id": cid, "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[cid],
@@ -84,26 +95,24 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
     clusters = sorted(({"name": n, "size": s, "outliers": n == topics.OUTLIERS} for n, s in sizes.items()),
                       key=lambda c: (c["outliers"], -c["size"], c["name"]))
     return {"points": points, "clusters": clusters, "missing": missing, "cards": len(cards), "can_embed": can_embed,
-            "params": {"profile": profile.name, "template": template, "boards": boards or [], "method": method,
-                       "min_cluster_size": min_cluster_size, "selection": selection, "k": k,
-                       "projection": projection}}
+            "params": {"profile": profile.name, "template": template, "boards": boards or [],
+                       "projection": projection, **cluster}}
 
 
 def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template: str = "T3",
-            boards: list[str] | None = None, method: str = "hdbscan", min_cluster_size: int = 8,
-            selection: str = "leaf", k: int = 8, can_embed: bool = True) -> dict[str, Any]:
+            boards: list[str] | None = None, can_embed: bool = True, **cluster: Any) -> dict[str, Any]:
     """Cluster the same cards with every profile; pairwise adjusted Rand index
     (1 = identical partitions, ~0 = no more agreement than chance)."""
-    cards = _scope_cards(conn, boards)
+    cluster = settings(**cluster)
+    cards = scope_cards(conn, boards)
     labelings: dict[str, dict[str, str]] = {}
     summary = []
     for profile in profiles:
-        keys, data, missing = _vectors(conn, profile, cards, template, can_embed)
+        keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed)
         if len(keys) < 3:
             continue
         texts = {c["id"]: c["name"] or "" for c in cards}
-        result = topics.cluster(keys, data, texts, method=method, min_cluster_size=min_cluster_size, k=k,
-                                selection=selection)
+        result = topics.cluster(keys, data, texts, **cluster)
         labelings[profile.name] = result.labels
         summary.append({"profile": profile.name, "clusters": result.topics, "outliers": result.outliers,
                         "cards": len(keys), "missing": missing})

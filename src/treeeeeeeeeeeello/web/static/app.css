@@ -429,3 +429,13 @@ time.ts { font-variant-numeric: tabular-nums; }
 .explore-row.on td { font-weight: 600; }
 .explore-row.outliers td { color: var(--muted); font-style: italic; }
 .explore-members { padding-left: 1.3em; display: flex; flex-direction: column; gap: 3px; }
+.sweep-layout { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 1000px) { .sweep-layout { grid-template-columns: 1fr; } }
+.sweep-chart-wrap { position: relative; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px; }
+#sweep-chart { width: 100%; height: 320px; display: block; }
+.sweep-caption { margin: 6px 4px 0; }
+.sweep-table-wrap { max-height: 460px; overflow: auto; background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
+.sweep-table th.sortable { cursor: pointer; white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
+.sweep-row { cursor: pointer; }
+.sweep-row.on td { font-weight: 600; }
+.sweep-table td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }

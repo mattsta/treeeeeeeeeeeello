@@ -19,6 +19,7 @@ dependencies = [
     "scikit-learn>=1.9.1",
     "sqlite-vec>=0.1.9",
     "typer>=0.16",
+    "umap-learn>=0.5.12",
     "uvicorn>=0.53.0",
 ]
 

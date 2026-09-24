@@ -278,19 +278,72 @@ redacted), linked to the plugin run and the cards included.
 
 **Topic clustering** (`plugins/topics.py`) follows BERTopic's documented
 pipeline (https://maartengr.github.io/BERTopic/algorithm/algorithm.html):
-1. Reduce dimensionality. This uses PCA, because UMAP needs numba, which isn't
-   available on free-threaded Python. scikit-learn recommends PCA before
-   clustering high-dimensional data.
-2. Cluster with HDBSCAN, using `cluster_selection_method="leaf"` for "many small
-   homogeneous clusters"
-   (https://hdbscan.readthedocs.io/en/latest/parameter_selection.html).
-   Outliers are kept apart unless `reassign_outliers` is set.
+1. Reduce dimensionality with UMAP (BERTopic's documented settings:
+   n_neighbors=15, min_dist=0.0, cosine metric; seeded) to 16 components.
+   UMAP keeps local neighbourhoods dense, which density clustering needs.
+   numba ships free-threaded wheels since 0.67, so UMAP now installs here; PCA
+   remains an option.
+2. Cluster with HDBSCAN: `min_cluster_size=15`, `min_samples=1`,
+   `cluster_selection_method="eom"`. Outliers are kept apart unless
+   `reassign_outliers` is set.
 3. Name topics with c-TF-IDF over each topic's titles, with URLs and stop words
    removed.
 
-On the 655 cards of one board, `leaf` produced coherent topics (trading
-strategies, VLM/agents, datakit, earnings tickers) and left heterogeneous notes
-unclustered. `eom` merged 549 cards into one group.
+**Choosing clustering settings.** `cluster sweep` runs every setting in a grid
+on the same card vectors and records them (`cluster_sweeps`, append-only). The
+grid covers:
+- PCA 5/10/16/32, the full space, and UMAP 5/10/16;
+- `min_cluster_size` 5/8/15;
+- `min_samples` 1/3/5/default;
+- `leaf`/`eom`;
+- k-means with k = 8/15/25.
+
+Each setting records clusters, noise %, largest cluster %, cosine silhouette,
+NMI with Trello lists, and stability (mean ARI against 3 runs on 80%
+subsamples). scikit-learn has no DBCV. `cluster sweeps` lists the most stable
+settings within noise and largest-cluster limits; `/explore` shows the table
+and a noise-versus-stability chart and loads any setting on the map. Sources:
+- HDBSCAN parameter selection
+  (https://hdbscan.readthedocs.io/en/latest/parameter_selection.html):
+  `min_samples` defaults to `min_cluster_size`, and "the larger the value … the
+  more conservative the clustering – more points will be declared as noise".
+- BERTopic outlier reduction
+  (https://maartengr.github.io/BERTopic/getting_started/outlier_reduction/outlier_reduction.html).
+
+Measured on 1,890 open cards with U-mean vectors (sweeps #4, #6, #8):
+
+| setting | model | clusters | noise | largest | stability |
+|---|---|---|---|---|---|
+| old default: PCA 16, min 8, samples = min, leaf | qwen3 / gemma / bge-m3 | 21 / 24 / 24 | 75.5 / 58.4 / 60.2% | 2.5 / 9.2 / 9.2% | 0.61 / 0.75 / 0.75 |
+| **new default: UMAP 16, min 15, samples 1, eom** | qwen3 / gemma / bge-m3 | 37 / 29 / 42 | 15.6 / 3.3 / 12.8% | 9.7 / 18.6 / 9.6% | 0.55 / 0.80 / 0.50 |
+
+What the sweep showed:
+- **PCA cannot fit this data.** No PCA setting got noise under about 30%
+  unless `eom` collapsed most cards into one cluster (57–90%). The old default
+  was stable only because it clustered the dense 25–40% of cards and left the
+  rest as noise.
+- **`min_samples` matters.** Lowering it from the default (= min size) to 1
+  cut noise sharply in every reduction, as the HDBSCAN docs predict.
+- **Some instability is inherent.** Stability 0.5–0.8 means the core topics
+  reproduce, but the edges move between subsamples. 97% of cards are
+  title-only, and no setting reached both low noise and stability above 0.8.
+- **Reading the clusters** (bge-m3, UMAP 10, min 15, samples 1, eom) found
+  most coherent:
+  - server infrastructure
+  - release planning
+  - the interview process
+  - bug reports
+  - articles to write
+  - recipes
+  - travel plans
+
+  A few were mixed.
+- **Context shapes clusters.** Title-only vectors (T0; sweeps #5, #7, #9)
+  cluster far less stably with the same setting: 0.10–0.28 stability and
+  silhouette about 0.05 (qwen3 0.21 at 16 dims). Their NMI with Trello lists
+  is lower too (0.50–0.59 against 0.66–0.77). The "board › list › title" header
+  in the vectors carries real structure, and part of it is the lists
+  themselves.
 
 **Cluster explorer** (`plugins/explore.py`) runs `topics.cluster` exactly as
 topic boards do. Clusters come from the model space; the 2-D projection (PCA or

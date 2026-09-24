@@ -10,12 +10,16 @@
 
   <form id="explore-controls" class="explore-controls">
     <label>model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p == default }}>{{ p }}</option>{% endfor %}</select></label>
-    <label>card text <select name="template">{% for k, v in templates_.items() %}<option value="{{ k }}" {{ 'selected' if k == 'T3' }}>{{ k }} · {{ v }}</option>{% endfor %}</select></label>
+    <label>card text <select name="template">{% for k, v in templates_.items() %}<option value="{{ k }}" {{ 'selected' if k == 'U-mean' }}>{{ k }} · {{ v }}</option>{% endfor %}</select></label>
     <label>board <select name="board"><option value="">all boards</option>{% for b in boards %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
     <label>method <select name="method"><option value="hdbscan">HDBSCAN (outliers kept apart)</option><option value="kmeans">k-means (every card assigned)</option></select></label>
-    <label>selection <select name="selection"><option value="leaf">leaf (many small)</option><option value="eom">eom (few large)</option></select></label>
-    <label>min size <input type="number" name="min_cluster_size" value="8" min="2" max="200" step="1"></label>
-    <label>k <input type="number" name="k" value="8" min="2" max="30" step="1"></label>
+    <label>selection <select name="selection"><option value="eom">eom (most persistent)</option><option value="leaf">leaf (many small)</option></select></label>
+    <label>min size <input type="number" name="min_cluster_size" value="15" min="2" max="200" step="1"></label>
+    <label title="HDBSCAN min_samples: larger = more conservative, more cards declared noise">min samples <select name="min_samples"><option value="">= min size (library default)</option><option selected>1</option><option>3</option><option>5</option><option>10</option></select></label>
+    <label title="How card vectors are reduced before HDBSCAN (UMAP: BERTopic's documented default)">reducer <select name="reducer"><option value="umap">UMAP</option><option value="pca">PCA</option></select></label>
+    <label title="Components before HDBSCAN">reduce to <select name="dims"><option value="5">5 dims</option><option value="10">10 dims</option><option value="16" selected>16 dims</option><option value="32">32 dims</option><option value="0">full space</option></select></label>
+    <label title="HDBSCAN cluster_selection_epsilon: merge clusters closer than this">epsilon <input type="number" name="epsilon" value="0" min="0" max="2" step="0.05"></label>
+    <label>k <input type="number" name="k" value="8" min="2" max="60" step="1"></label>
     <label>map <select name="projection"><option value="pca">PCA (fast, linear)</option><option value="tsne">t-SNE (slower, local)</option></select></label>
   </form>
   <p id="explore-status" class="muted small" aria-live="polite">loading…</p>
@@ -38,6 +42,28 @@
   </div>
 
   <section class="section">
+    <h2>Which settings? <span class="muted small">recorded sweeps (<code>treeeeeeeeeeeello cluster sweep</code>) for this model and card text</span></h2>
+    <p class="muted small">Every setting was run on the same vectors. <b>noise</b>: cards HDBSCAN leaves unclustered.
+      <b>largest</b>: share of cards in the biggest cluster (high = one blob). <b>silhouette</b>: how compact and separated the
+      clusters are (cosine, clustered cards only). <b>list NMI</b>: how closely clusters follow Trello lists (a weak signal: lists
+      are one human grouping). <b>stability</b>: agreement (ARI) with re-runs on random 80% subsamples. Click a row to load it
+      on the map; ● marks the setting shown.</p>
+    <div class="sweep-layout">
+      <div class="sweep-chart-wrap">
+        <canvas id="sweep-chart" data-opens-panel aria-label="Settings: noise versus stability" role="img"></canvas>
+        <div id="sweep-tip" class="explore-tip" hidden></div>
+        <p class="muted small sweep-caption">Each dot is one setting: noise (x) against stability (y). Up and left is better.
+          Colour marks the method: <span class="legend-item"><span class="swatch" style="background:var(--viz-1)"></span>HDBSCAN leaf</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--viz-2)"></span>HDBSCAN eom</span>
+          <span class="legend-item"><span class="swatch" style="background:var(--viz-3)"></span>k-means</span>; hollow rings: one cluster holds more than 30% of cards.</p>
+      </div>
+      <div class="sweep-table-wrap"><table class="grid small sweep-table" id="sweep-table"></table></div>
+    </div>
+    <p class="small"><label><input type="checkbox" id="sweep-hide-blobs" checked> hide settings where one cluster holds more than 30% of cards (they look stable because almost everything is in one group)</label></p>
+    <p id="sweep-status" class="muted small"></p>
+  </section>
+
+  <section class="section">
     <h2>Do the models agree? <span class="muted small">same cards, same settings, each model's clustering</span></h2>
     <button type="button" id="explore-compare-run">Compare all models</button>
     <div id="explore-compare" class="small"></div>
@@ -45,4 +71,5 @@
   </section>
 </div>
 <script src="/static/explore.js" defer></script>
+<script src="/static/sweep.js" defer></script>
 {% endblock %}

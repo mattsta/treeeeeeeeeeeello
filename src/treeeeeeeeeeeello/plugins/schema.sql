@@ -225,3 +225,25 @@ CREATE TABLE IF NOT EXISTS units (
     PRIMARY KEY (profile, chunker, unit_key)
 );
 CREATE INDEX IF NOT EXISTS units_card ON units(profile, chunker, card_id);
+
+-- ---------------------------------------------------------- clustering sweeps ---
+-- One recorded parameter sweep (plugins/sweep.py): every setting tried on the
+-- same card vectors, with its measured shape, silhouette, list NMI and
+-- stability. Append-only; the explorer shows the newest per profile/template/scope.
+CREATE TABLE IF NOT EXISTS cluster_sweeps (
+    id          INTEGER PRIMARY KEY,
+    profile     TEXT NOT NULL,
+    template    TEXT NOT NULL,
+    scope       TEXT NOT NULL,              -- JSON list of board refs ([] = all open cards)
+    cards       INTEGER NOT NULL,
+    missing     INTEGER NOT NULL,
+    lists       INTEGER NOT NULL,
+    subsamples  INTEGER NOT NULL,
+    rows        TEXT NOT NULL,              -- JSON list: setting + measurements
+    seconds     REAL NOT NULL,
+    created_at  TEXT NOT NULL
+);
+CREATE TRIGGER IF NOT EXISTS cluster_sweeps_no_update BEFORE UPDATE ON cluster_sweeps
+BEGIN SELECT RAISE(ABORT, 'cluster_sweeps is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS cluster_sweeps_no_delete BEFORE DELETE ON cluster_sweeps
+BEGIN SELECT RAISE(ABORT, 'cluster_sweeps is append-only'); END;

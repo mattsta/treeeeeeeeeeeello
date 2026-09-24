@@ -28,7 +28,7 @@ from ..embedding.profiles import from_config as embedding_profiles_from
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
-from ..plugins import evaluation, explore
+from ..plugins import evaluation, explore, sweep
 from ..plugins import runner as plugin_runner
 from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
@@ -469,9 +469,14 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     def explore_params(request: Request) -> dict[str, Any]:
         q = request.query_params
-        return {"template": q.get("template", "T3"), "boards": q.getlist("board") or None,
-                "method": q.get("method", "hdbscan"), "min_cluster_size": int(q.get("min_cluster_size", 8)),
-                "selection": q.get("selection", "leaf"), "k": int(q.get("k", 8))}
+        try:
+            return {"template": q.get("template", "U-mean"), "boards": q.getlist("board") or None,
+                    "method": q.get("method", "hdbscan"), "min_cluster_size": int(q.get("min_cluster_size", 15)),
+                    "min_samples": int(q["min_samples"]) if q.get("min_samples") else None,
+                    "selection": q.get("selection", "eom"), "epsilon": float(q.get("epsilon") or 0),
+                    "dims": int(q.get("dims", 16)), "reducer": q.get("reducer", "umap"), "k": int(q.get("k", 8))}
+        except ValueError as exc:
+            raise HTTPException(400, f"bad clustering parameter: {exc}") from exc
 
     @app.get("/explore/data.json")
     def explore_data(request: Request, ctx: DB, profile: str, projection: str = "pca"):
@@ -492,6 +497,11 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         except (ModelError, ValueError, LookupError) as exc:
             raise HTTPException(400, str(exc)) from exc
         return JSONResponse(data)
+
+    @app.get("/explore/sweeps.json")
+    def explore_sweeps(ctx: DB, template: str | None = None):
+        """Recorded parameter sweeps (`cluster sweep`), newest per profile × template × scope."""
+        return JSONResponse(sweep.latest(ctx.conn, template))
 
     @app.get("/c/{card_id}/similar", response_class=HTMLResponse)
     def card_similar(request: Request, ctx: DB, card_id: str, template: str = DEFAULT_TEMPLATE):
