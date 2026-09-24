@@ -88,6 +88,7 @@ uv run treeeeeeeeeeeello export --out snapshot.json        # nested boards → l
 ```sh
 uv run treeeeeeeeeeeello serve                  # http://127.0.0.1:8421
 uv run treeeeeeeeeeeello serve --reload         # development: reload on code changes
+uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses every change
 ```
 
 - **Boards:** Trello-style columns with drag-and-drop cards, plus a live filter

@@ -48,7 +48,7 @@ def ensure_schema(db_path: Path, allow_upgrade: bool = True) -> str | None:
     if not allow_upgrade:
         raise SchemaOutdated(
             f"store schema is v{current}, this version needs v{SCHEMA_VERSION}; "
-            "run any writable command once (e.g. `treeeeeeeeeeeello status`) to upgrade it"
+            "run `treeeeeeeeeeeello status` once (it upgrades the schema) before serving read-only"
         )
     Store(db_path).close()
     return current or "none"
@@ -77,9 +77,11 @@ class RecordResult:
     seq: int | None = None
 
 
-def connect(path: Path, check_same_thread: bool = True) -> sqlite3.Connection:
-    """A connection tuned for one writer (sync) alongside readers/local edits."""
-    conn = sqlite3.connect(path, timeout=30, check_same_thread=check_same_thread)
+def connect(path: Path, check_same_thread: bool = True, read_only: bool = False) -> sqlite3.Connection:
+    """A connection tuned for one writer (sync) alongside readers/local edits.
+    read_only=True opens with SQLite's mode=ro: every write raises."""
+    target = f"file:{path}?mode=ro" if read_only else str(path)
+    conn = sqlite3.connect(target, timeout=30, check_same_thread=check_same_thread, uri=read_only)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
     return conn

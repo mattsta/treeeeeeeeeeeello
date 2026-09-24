@@ -4,6 +4,25 @@
     <button class="icon close" onclick="closePanel()" title="Close (Esc)">✕</button>
   </header>
 
+  {% if read_only %}
+  <div class="card-edit">
+    <h2 class="card-title static">{{ card.name }}</h2>
+    {% if card.labels %}
+    <div class="labels">
+      {% for l in card.labels %}<span class="lbl {{ label_class(l.color) }}">{{ l.name or l.color }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    <label class="field-label">Description</label>
+    <div class="md description-view static">
+      {% if card.description %}{{ card.description | trello_md }}{% else %}<p class="muted">No description.</p>{% endif %}
+    </div>
+  </div>
+  <div class="row actions">
+    <span class="badge">{{ card.list_name }}</span>
+    {% if card.closed %}<span class="badge">archived</span>{% endif %}
+    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">Trello ↗</a>{% endif %}
+  </div>
+  {% else %}
   <form class="card-edit" hx-post="/c/{{ card.id }}/edit" hx-target="#panel" hx-swap="innerHTML">
     <input class="card-title" name="name" value="{{ card.name }}" required>
     {% if card.labels %}
@@ -42,6 +61,7 @@
     {% endif %}
     {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">Trello ↗</a>{% endif %}
   </div>
+  {% endif %}
 
   {% if card.pending %}
   <section class="section local-block">
@@ -68,7 +88,7 @@
       <li class="{{ 'complete' if item.state == 'complete' }}{{ ' local' if item.local_modified }}">
         <label>
           <input type="checkbox" {{ 'checked' if item.state == 'complete' }}
-                 hx-post="/check/{{ item.id }}/toggle" hx-target="#panel" hx-swap="innerHTML">
+                 {% if read_only %}disabled{% else %}hx-post="/check/{{ item.id }}/toggle" hx-target="#panel" hx-swap="innerHTML"{% endif %}>
           {{ item.name }}
         </label>
       </li>
@@ -119,15 +139,17 @@
       {% endfor %}
       {% for n in card.notes %}
       <li class="local"><div class="who">local note <span class="muted">{{ n.at[:16] | replace("T", " ") }}</span>
-        <button class="link" hx-post="/ops/{{ n.id }}/revert" hx-swap="none"
-                hx-on::after-request="htmx.ajax('GET', '/c/{{ card.id }}', '#panel')">remove</button></div>
+        {% if not read_only %}<button class="link" hx-post="/ops/{{ n.id }}/revert" hx-swap="none"
+                hx-on::after-request="htmx.ajax('GET', '/c/{{ card.id }}', '#panel')">remove</button>{% endif %}</div>
         <div class="text md">{{ n.text | md }}</div></li>
       {% endfor %}
     </ul>
+    {% if not read_only %}
     <form hx-post="/c/{{ card.id }}/note" hx-target="#panel" hx-swap="innerHTML" class="note-form">
       <textarea name="text" rows="2" placeholder="Add a local note…" required></textarea>
       <button type="submit">Add note</button>
     </form>
+    {% endif %}
   </section>
 
   {% if card.activity %}

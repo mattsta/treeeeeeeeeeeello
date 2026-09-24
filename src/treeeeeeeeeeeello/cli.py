@@ -15,7 +15,7 @@ from . import attachments, query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
 from .local import LocalError, LocalLayer
-from .store import Store, SyncBusy
+from .store import SchemaOutdated, Store, SyncBusy
 from .sync import WorkspaceSync
 
 app = typer.Typer(no_args_is_help=True, help="Read-only Trello mirror: sync, audit, and query locally.")
@@ -352,6 +352,7 @@ def serve(
     host: str = "127.0.0.1",
     port: int = 8421,
     reload: Annotated[bool, typer.Option(help="Auto-reload on code changes (development).")] = False,
+    read_only: Annotated[bool, typer.Option("--read-only", help="Audit mode: the server refuses every change.")] = False,
 ) -> None:
     """Run the local web UI (boards, card panel, local edits, audit)."""
     import uvicorn
@@ -359,11 +360,11 @@ def serve(
     from .web import create_app
 
     try:
-        web_app = create_app(state.config(), state.env_file)
-    except (FileNotFoundError, ConfigError) as exc:
+        web_app = create_app(state.config(), state.env_file, read_only=read_only)
+    except (FileNotFoundError, ConfigError, SchemaOutdated) as exc:
         fail(str(exc))
         return
-    err.print(f"treeeeeeeeeeeello UI on http://{host}:{port}")
+    err.print(f"treeeeeeeeeeeello UI on http://{host}:{port}" + (" (read-only)" if read_only else ""))
     if reload:
         # Reload needs an import string; hand the resolved paths to devserver via the environment.
         import os
@@ -372,6 +373,7 @@ def serve(
             os.environ["TREEEEEEEEEEEELLO_CONFIG"] = str(state.config_path)
         if state.data_dir:
             os.environ["TREEEEEEEEEEEELLO_DATA_DIR"] = str(state.data_dir)
+        os.environ["TREEEEEEEEEEEELLO_READ_ONLY"] = "1" if read_only else ""
         uvicorn.run("treeeeeeeeeeeello.web.devserver:app", host=host, port=port, reload=True,
                     reload_dirs=[str(Path(__file__).parent)])
     else:

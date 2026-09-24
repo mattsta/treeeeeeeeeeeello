@@ -11,6 +11,6 @@
     {{ s.error or ("synced " ~ s.finished_at[11:16] ~ " UTC") }}
   </span>
   {% endif %}
-  <button type="submit" title="Pull the latest state from Trello (read-only)">Sync now</button>
+  {% if read_only %}<span class="muted">sync disabled</span>{% else %}<button type="submit" title="Pull the latest state from Trello (read-only)">Sync now</button>{% endif %}
 </form>
 {% endif %}

@@ -172,7 +172,8 @@ from the last board that committed.
 `meta.schema_version` records which `schema.sql` a store was built with.
 Opening a store for writing re-applies the idempotent schema and records the
 current version. Read-only commands check the version and upgrade an outdated
-store first, printing a notice.
+store first, printing a notice. `serve --read-only` never upgrades: it refuses
+to start on an outdated store and says how to fix it.
 
 ## Rate limits
 
@@ -273,6 +274,20 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   markdown, image, pdf, text, or binary. Types that could run script in the
   app's origin (HTML, SVG, XML, JS) are served as `text/plain` with a
   `sandbox` CSP and `nosniff`.
+
+**Read-only mode** (`serve --read-only`) guards against changes in three
+independent places:
+
+1. HTTP middleware answers every non-GET/HEAD/OPTIONS request with 403
+   before it reaches a route. That covers edits, reverts, and "Sync now".
+2. Request connections use SQLite `mode=ro`, so a write fails in the
+   database even if a code path slips through.
+3. Startup performs no DDL; an outdated store is refused, not upgraded.
+
+The client shows a 🔒 badge and renders no edit controls (forms, add-card,
+checkbox toggles, revert, and sync are omitted), and drag-and-drop is off.
+Browsing, filtering, the attachment viewer, audit, and deep links all work
+as usual.
 
 | Route | Purpose |
 |---|---|

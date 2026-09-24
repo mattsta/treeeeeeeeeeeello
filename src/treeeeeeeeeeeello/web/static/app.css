@@ -86,6 +86,13 @@ body:not(.on-board) .topbar { background: var(--surface); color: var(--text); bo
 body:not(.on-board) .jump input { background: var(--surface-2); }
 .on-board .topbar button { background: rgba(255, 255, 255, .18); border-color: transparent; color: #fff; }
 .on-board .topbar button:hover { background: rgba(255, 255, 255, .28); }
+.read-only-badge {
+  font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 999px;
+  background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn); white-space: nowrap;
+}
+.card-title.static { margin: 0; padding: 4px 0; }
+.description-view.static { cursor: auto; }
+.description-view.static:hover { background: none; }
 .sync { margin-left: auto; display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .sync-idle, .sync-running { display: flex; align-items: center; gap: 8px; }
 .sync-line { max-width: 360px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

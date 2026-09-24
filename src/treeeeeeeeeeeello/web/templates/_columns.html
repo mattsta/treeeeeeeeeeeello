@@ -10,10 +10,12 @@
     <div class="cards" data-list-id="{{ lst.id }}">
       {% for card in lst.cards %}{% include "_card_tile.html" %}{% endfor %}
     </div>
+    {% if not read_only %}
     <form class="add-card" hx-post="/l/{{ lst.id }}/cards" hx-target="previous .cards" hx-swap="beforeend"
           hx-on::after-request="if (event.detail.successful) this.reset()">
       <input name="name" placeholder="+ Add a local card" autocomplete="off">
     </form>
+    {% endif %}
   </section>
   {% endfor %}
 </div>

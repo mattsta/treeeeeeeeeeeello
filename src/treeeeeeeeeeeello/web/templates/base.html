@@ -13,7 +13,7 @@
   <script src="/static/vendor/Sortable.min.js" defer></script>
   <script src="/static/app.js" defer></script>
 </head>
-<body hx-headers='{"X-Requested-With": "htmx"}' {% block body_attrs %}{% endblock %}>
+<body hx-headers='{"X-Requested-With": "htmx"}' {% if read_only %}data-read-only{% endif %} {% block body_attrs %}{% endblock %}>
   <header class="topbar">
     <a class="brand" href="/">treeeeeeeeeeeello</a>
     <nav>
@@ -22,6 +22,9 @@
         <span hx-get="/local/badge" hx-trigger="load, localChanged from:body" hx-swap="innerHTML"></span>
       </a>
     </nav>
+    {% if read_only %}
+    <span class="read-only-badge" title="This server refuses all changes: no edits, reverts, or syncs. Restart without --read-only to edit.">🔒 Read-only</span>
+    {% endif %}
     <form class="jump" action="/r/" onsubmit="this.action='/r/'+encodeURIComponent(this.ref.value); return true;">
       <input name="ref" placeholder="Jump: shortLink, URL, name…" autocomplete="off">
     </form>

@@ -15,7 +15,7 @@ from typing import Annotated, Any
 from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -23,7 +23,7 @@ from markupsafe import Markup
 from .. import attachments, highlight, markdown, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
-from ..store import Store, connect
+from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import views
 from .sync_runner import SyncRunner
 
@@ -52,8 +52,10 @@ class Ctx:
 
 
 def get_ctx(request: Request) -> Iterator[Ctx]:
-    """Per-request connection (no DDL) plus the local edit layer."""
-    conn = connect(request.app.state.config.db_path, check_same_thread=False)
+    """Per-request connection (no DDL) plus the local edit layer. In read-only
+    mode the connection itself is opened read-only, so SQLite refuses writes."""
+    state = request.app.state
+    conn = connect(state.config.db_path, check_same_thread=False, read_only=state.read_only)
     try:
         yield Ctx(conn, LocalLayer(conn, actor="web", init_schema=False))
     finally:
@@ -62,19 +64,42 @@ def get_ctx(request: Request) -> Iterator[Ctx]:
 
 DB = Annotated[Ctx, Depends(get_ctx)]
 
+SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
+READ_ONLY_DETAIL = "read-only mode: this server does not change anything (restart without --read-only to edit)"
 
-def create_app(config: AppConfig, env_file: Path = Path(".env")) -> FastAPI:
+
+def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool = False) -> FastAPI:
     if not config.db_path.exists():
         raise FileNotFoundError(f"no local store at {config.db_path}; run `treeeeeeeeeeeello fetch-all` first")
-    # Schema setup happens once here; request connections skip DDL.
-    with Store(config.db_path) as store:
-        LocalLayer(store.conn)
+    if read_only:
+        # Never write, not even schema DDL: an outdated or never-opened store is refused.
+        ensure_schema(config.db_path, allow_upgrade=False)
+        probe = connect(config.db_path, read_only=True)
+        try:
+            if not probe.execute("SELECT 1 FROM sqlite_master WHERE name = 'eff_cards'").fetchone():
+                raise SchemaOutdated("local edit layer not initialized; start once without --read-only")
+        finally:
+            probe.close()
+    else:
+        # Schema setup happens once here; request connections skip DDL.
+        with Store(config.db_path) as store:
+            LocalLayer(store.conn)
 
     app = FastAPI(title="treeeeeeeeeeeello", docs_url="/api/docs", redoc_url=None)
     app.state.config = config
+    app.state.read_only = read_only
+
+    @app.middleware("http")
+    async def read_only_lock(request: Request, call_next):
+        """Server-side lock: in read-only mode no mutating request reaches a route."""
+        if read_only and request.method not in SAFE_METHODS:
+            return JSONResponse({"detail": READ_ONLY_DETAIL}, status_code=403)
+        return await call_next(request)
+
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon)
+    templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon,
+                                 read_only=read_only)
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     runner = SyncRunner(config, env_file)

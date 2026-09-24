@@ -5,7 +5,10 @@
 (function () {
   "use strict";
 
+  var READ_ONLY = document.body.hasAttribute("data-read-only");
+
   function initSortables(root) {
+    if (READ_ONLY) return; // no dragging in read-only mode
     root.querySelectorAll(".cards").forEach(function (el) {
       if (el._sortable) return;
       el._sortable = Sortable.create(el, {

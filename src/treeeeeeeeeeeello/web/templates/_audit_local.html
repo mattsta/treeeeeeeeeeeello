@@ -33,7 +33,7 @@
           <td>{{ o.id }}</td><td>{{ o.at[:16] | replace("T", " ") }}</td><td>{{ o.actor }}</td><td>{{ o.op }}</td>
           <td>{% if o.kind == "card" %}<a href="/c/{{ o.target_id }}">{{ o.target_id[-8:] }}</a>{% else %}{{ o.kind }} {{ o.target_id[-8:] }}{% endif %}</td>
           <td class="clip">{{ pretty(o.payload) }}</td>
-          <td>{% if o.op != "revert" and not o.reverted %}
+          <td>{% if o.op != "revert" and not o.reverted and not read_only %}
             <button class="link" hx-post="/ops/{{ o.id }}/revert" hx-target="#audit-local" hx-swap="outerHTML">revert</button>
             {% elif o.reverted %}<span class="muted">reverted</span>{% endif %}</td>
         </tr>
