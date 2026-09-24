@@ -11,7 +11,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from . import query, spec
+from . import query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
 from .store import Store
@@ -50,13 +50,15 @@ def main(
     state.env_file = env_file
 
 
-def emit(data: Any, as_json: bool, title: str | None = None) -> None:
+def emit(data: Any, as_json: bool, title: str | None = None, columns: tuple[str, ...] | None = None) -> None:
+    """JSON gets every field; tables show `columns` (default: all) for readability."""
     if as_json:
-        console.print_json(json.dumps(data, default=str))
+        # Plain stdout: rich would soft-wrap long strings and break piping to jq.
+        print(json.dumps(data, default=str, indent=2, ensure_ascii=False))
         return
     if isinstance(data, dict):
         data = [{"field": k, "value": v} for k, v in data.items()]
-    records = data
+    records = [{c: r.get(c) for c in columns} for r in data] if columns else data
     if not records:
         console.print("[dim](no rows)[/dim]")
         return
@@ -203,52 +205,67 @@ def calls(
 @app.command()
 def history(
     kind: Annotated[str, typer.Argument(help="board, list, card, label, checklist, custom_field, action, ...")],
-    object_id: str,
+    ref: Annotated[str, typer.Argument(help="Id; for board/list/card/label/member any ref form works.")],
     as_json: JsonOpt = False,
 ) -> None:
     """Every recorded version of one object and which fields changed."""
-    emit(query.history(open_readonly(), kind, object_id), as_json, title=f"{kind} {object_id}")
+    conn = open_readonly()
+    try:
+        object_id = refs.resolve_one(conn, kind, ref) if kind in refs.ENTITIES else ref
+    except LookupError as exc:
+        fail(str(exc))
+        return
+    emit(query.history(conn, kind, object_id), as_json, title=f"{kind} {object_id}")
 
 
 # --- reading -----------------------------------------------------------------
+
+REF_HELP = "id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex)"
+BoardOpt = Annotated[str | None, typer.Option(help=f"Board: {REF_HELP}.")]
 
 
 @app.command()
 def boards(all_: Annotated[bool, typer.Option("--all", help="Include closed boards.")] = False,
            as_json: JsonOpt = False) -> None:
     """Boards in the local store."""
-    emit(query.boards(open_readonly(), include_closed=all_), as_json, title="Boards")
+    emit(query.boards(open_readonly(), include_closed=all_), as_json, title="Boards",
+         columns=("ref", "name", "lists", "open_cards", "archived_cards", "date_last_activity"))
 
 
 @app.command()
-def lists(board: str, all_: Annotated[bool, typer.Option("--all", help="Include archived lists.")] = False,
+def lists(board: BoardOpt = None,
+          all_: Annotated[bool, typer.Option("--all", help="Include archived lists.")] = False,
           as_json: JsonOpt = False) -> None:
-    """Lists on a board, in board order."""
+    """Lists in board order (all boards unless --board)."""
     try:
-        emit(query.lists(open_readonly(), board, include_closed=all_), as_json, title=f"Lists on {board}")
+        emit(query.lists(open_readonly(), board, include_closed=all_), as_json, title="Lists")
     except LookupError as exc:
         fail(str(exc))
 
 
 @app.command()
 def cards(
-    board: Annotated[str | None, typer.Option(help="Board id/shortLink/name.")] = None,
-    list_: Annotated[str | None, typer.Option("--list", help="List name.")] = None,
-    label: Annotated[str | None, typer.Option(help="Label name or color.")] = None,
+    board: BoardOpt = None,
+    list_: Annotated[str | None, typer.Option("--list", help=f"List: {REF_HELP}. Scoped by --board.")] = None,
+    label: Annotated[str | None, typer.Option(help="Label name, color, or id. Scoped by --board.")] = None,
+    member: Annotated[str | None, typer.Option(help="Member username, full name, or id.")] = None,
     search: Annotated[str | None, typer.Option(help="Substring of name or description.")] = None,
     status_: Annotated[str, typer.Option("--status", help="open | archived | all | overdue | due-complete")] = "open",
     limit: int | None = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """Cards with list, labels, checklist progress, comments, and attachments."""
+    """Cards matching every given filter. The `ref` column feeds `card <ref>`."""
     try:
-        emit(query.cards(open_readonly(), board, list_, label, search, status_, limit), as_json, title="Cards")
+        result = query.cards(open_readonly(), board, list_, label, member, search, status_, limit)
     except (LookupError, ValueError) as exc:
         fail(str(exc))
+        return
+    emit(result, as_json, title=f"Cards ({len(result)})",
+         columns=("ref", "board", "list", "name", "labels", "due", "checklist", "comments"))
 
 
 @app.command()
-def card(selector: Annotated[str, typer.Argument(help="Card id, shortLink, or trello.com/c/... URL.")],
+def card(selector: Annotated[str, typer.Argument(help=f"Card: {REF_HELP}.")],
          as_json: JsonOpt = False) -> None:
     """Everything known about one card."""
     try:

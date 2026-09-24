@@ -8,6 +8,8 @@ import sqlite3
 from pathlib import Path
 from typing import Any
 
+from . import refs
+
 Record = dict[str, Any]
 
 
@@ -23,33 +25,14 @@ def rows(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] | list[Any]
     return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 
-def resolve_board(conn: sqlite3.Connection, selector: str) -> Record:
-    found = rows(
-        conn,
-        "SELECT id, name FROM boards WHERE id = ? OR short_link = ? OR name = ? COLLATE NOCASE",
-        (selector, selector, selector),
-    )
-    if not found:
-        raise LookupError(f"no board matching {selector!r}")
-    if len(found) > 1:
-        raise LookupError(f"{selector!r} matches {len(found)} boards; use the id")
-    return found[0]
-
-
-def resolve_card(conn: sqlite3.Connection, selector: str) -> str:
-    """Card id, shortLink, or trello.com/c/<shortLink>/... URL."""
-    if "/c/" in selector:
-        selector = selector.split("/c/", 1)[1].split("/", 1)[0]
-    found = rows(conn, "SELECT id FROM cards WHERE id = ? OR short_link = ?", (selector, selector))
-    if not found:
-        raise LookupError(f"no card matching {selector!r}")
-    return found[0]["id"]
+def _in(column: str, values: list[str]) -> str:
+    return f"{column} IN ({', '.join('?' for _ in values)})"
 
 
 def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Record]:
     return rows(
         conn,
-        "SELECT b.id, b.name, b.closed, b.date_last_activity,"
+        "SELECT b.short_link AS ref, b.id, b.name, b.closed, b.date_last_activity,"
         " (SELECT count(*) FROM lists l WHERE l.board_id = b.id AND l.deleted = 0 AND l.closed = 0) AS lists,"
         " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 0) AS open_cards,"
         " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 1) AS archived_cards,"
@@ -60,42 +43,68 @@ def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Recor
     )
 
 
-def lists(conn: sqlite3.Connection, board: str, include_closed: bool = False) -> list[Record]:
-    board_id = resolve_board(conn, board)["id"]
+def board_scope(conn: sqlite3.Connection, board: str | None) -> list[str] | None:
+    """Resolve a --board filter. A name shared by several boards selects all of them."""
+    if board is None:
+        return None
+    found = refs.resolve_many(conn, "board", board)
+    if not found:
+        raise refs.RefError(f"no board matching {board!r}")
+    return found
+
+
+def lists(conn: sqlite3.Connection, board: str | None = None, include_closed: bool = False) -> list[Record]:
+    where = ["l.deleted = 0"]
+    params: list[Any] = []
+    if (board_ids := board_scope(conn, board)) is not None:
+        where.append(_in("l.board_id", board_ids))
+        params += board_ids
+    if not include_closed:
+        where.append("l.closed = 0")
     return rows(
         conn,
-        "SELECT l.id, l.name, l.closed, l.pos,"
+        "SELECT l.id AS ref, b.name AS board, l.name, l.closed,"
         " (SELECT count(*) FROM cards c WHERE c.list_id = l.id AND c.deleted = 0 AND c.closed = 0) AS open_cards"
-        " FROM lists l WHERE l.board_id = ? AND l.deleted = 0" + ("" if include_closed else " AND l.closed = 0") +
-        " ORDER BY l.pos",
-        (board_id,),
+        f" FROM lists l JOIN boards b ON b.id = l.board_id WHERE {' AND '.join(where)}"
+        " ORDER BY b.name, l.pos",
+        params,
     )
 
 
 def cards(
     conn: sqlite3.Connection,
     board: str | None = None,
-    list_name: str | None = None,
+    list_ref: str | None = None,
     label: str | None = None,
+    member: str | None = None,
     search: str | None = None,
     status: str = "open",
     limit: int | None = None,
 ) -> list[Record]:
-    """status: open | archived | all | overdue | due-complete."""
+    """Filter cards. Every ref accepts id, shortLink/URL, name, or unique id suffix
+    (see refs.py); filters combine with AND, and --board scopes --list/--label.
+
+    status: open | archived | all | overdue | due-complete.
+    """
     where = ["1 = 1"]
     params: list[Any] = []
-    if board:
-        where.append("c.board_id = ?")
-        params.append(resolve_board(conn, board)["id"])
-    if list_name:
-        where.append("co.list = ? COLLATE NOCASE")
-        params.append(list_name)
-    if label:
-        where.append(
-            "EXISTS (SELECT 1 FROM card_labels cl JOIN labels lb ON lb.id = cl.label_id"
-            " WHERE cl.card_id = c.id AND (lb.name = ? COLLATE NOCASE OR lb.color = ?))"
-        )
-        params += [label, label]
+    board_ids = board_scope(conn, board)
+    if board_ids is not None:
+        where.append(_in("c.board_id", board_ids))
+        params += board_ids
+    for kind, ref, clause in (
+        ("list", list_ref, "c.list_id IN ({})"),
+        ("label", label, "EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id IN ({}))"),
+        ("member", member, "EXISTS (SELECT 1 FROM card_members cm WHERE cm.card_id = c.id AND cm.member_id IN ({}))"),
+    ):
+        if ref is None:
+            continue
+        ids = refs.resolve_many(conn, kind, ref, board_ids)
+        if not ids:
+            scope = f" on board {board!r}" if board else ""
+            raise refs.RefError(f"no {kind} matching {ref!r}{scope}")
+        where.append(clause.format(", ".join("?" for _ in ids)))
+        params += ids
     if search:
         where.append("(c.name LIKE ? OR c.description LIKE ?)")
         params += [f"%{search}%", f"%{search}%"]
@@ -114,7 +123,8 @@ def cards(
         case _:
             raise ValueError(f"unknown status {status!r}")
     sql = (
-        "SELECT co.id, co.id_short, co.board, co.list, co.name, co.labels, co.due, co.due_complete,"
+        "SELECT c.short_link AS ref, co.id, co.id_short, co.board, co.list, co.name, co.labels, co.due,"
+        " co.due_complete,"
         " co.check_done || '/' || co.check_total AS checklist, co.comment_count AS comments,"
         " co.attachment_count AS attachments, co.closed, co.date_last_activity, co.url"
         " FROM card_overview co JOIN cards c ON c.id = co.id"
@@ -127,9 +137,10 @@ def cards(
 
 
 def card_detail(conn: sqlite3.Connection, selector: str) -> Record:
-    card_id = resolve_card(conn, selector)
+    card_id = refs.resolve_one(conn, "card", selector)
     card = rows(conn, "SELECT * FROM card_overview WHERE id = ?", (card_id,))[0]
-    base = rows(conn, "SELECT description, start, created_at, deleted FROM cards WHERE id = ?", (card_id,))[0]
+    base = rows(conn, "SELECT short_link AS ref, description, start, created_at, deleted FROM cards WHERE id = ?",
+                (card_id,))[0]
     card.update(base)
     card["members"] = rows(
         conn,

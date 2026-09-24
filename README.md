@@ -53,15 +53,32 @@ uv run treeeeeeeeeeeello fetch-all --attachments           # also download uploa
 
 ## Query
 
-Every read command accepts `--json`.
+Every read command accepts `--json` (full records, pipe-safe for `jq`).
+
+Anywhere a board, list, card, label, or member is expected, you can pass any
+of these:
+
+| Form | Example |
+|---|---|
+| Trello id | `64f0c2a19b3d5e7f81a2c4d6` |
+| shortLink or URL (boards, cards) | `aB3dE5gH`, `https://trello.com/c/aB3dE5gH/…` |
+| name (case-insensitive; username for members) | `"product roadmap"` |
+| unique id suffix (≥ 6 hex) | `a2c4d6` |
+
+Table output starts with a `ref` column: the shortest reference that
+works as input to the next command. Filters combine with AND, and `--board`
+narrows `--list` and `--label` to that board. Without it, `--list Doing`
+matches every list named "Doing".
 
 ```sh
 uv run treeeeeeeeeeeello boards
-uv run treeeeeeeeeeeello lists "Product Roadmap"
+uv run treeeeeeeeeeeello lists                                   # all boards
+uv run treeeeeeeeeeeello lists --board "Product Roadmap"
 uv run treeeeeeeeeeeello cards --board "Product Roadmap" --list Doing
-uv run treeeeeeeeeeeello cards --label bug --status overdue
-uv run treeeeeeeeeeeello cards --search postgres --status all
-uv run treeeeeeeeeeeello card aB3dE5gH                     # id, shortLink, or card URL
+uv run treeeeeeeeeeeello cards --list 7c31e9b2                   # list by id suffix
+uv run treeeeeeeeeeeello cards --label docs --member ada42 --status all
+uv run treeeeeeeeeeeello cards --search postgres --status overdue
+uv run treeeeeeeeeeeello card aB3dE5gH
 uv run treeeeeeeeeeeello sql "SELECT list, count(*) FROM card_overview GROUP BY list"
 uv run treeeeeeeeeeeello export --out snapshot.json        # nested boards → lists → cards
 ```
