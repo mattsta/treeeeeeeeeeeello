@@ -1,0 +1,249 @@
+"""Local edits layered over the read-only Trello mirror.
+
+Every edit is appended to `local_ops`; `local_patches` is refolded from the
+log after each write, and the `eff_*` views apply patches over the mirror.
+Nothing here writes to mirror tables, and sync never writes here, so a resync
+simply moves the "Trello" side of every comparison forward.
+"""
+
+from __future__ import annotations
+
+import json
+import sqlite3
+import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
+from importlib import resources
+from typing import Any
+
+from .store import utcnow
+
+POS_STEP = 65536.0
+
+# Editable fields per kind → mirror column that holds Trello's value.
+EDITABLE = {
+    "card": {"name": "name", "description": "description", "closed": "closed", "list_id": "list_id", "pos": "pos"},
+    "check_item": {"state": "state"},
+}
+MIRROR_TABLE = {"card": "cards", "check_item": "check_items"}
+
+Record = dict[str, Any]
+
+
+class LocalError(ValueError):
+    pass
+
+
+class LocalLayer:
+    def __init__(self, conn: sqlite3.Connection, actor: str = "local"):
+        self.conn = conn
+        self.actor = actor
+        conn.executescript(resources.files(__package__).joinpath("local_schema.sql").read_text())
+
+    @contextmanager
+    def _tx(self) -> Iterator[None]:
+        try:
+            yield
+            self.conn.commit()
+        except BaseException:
+            self.conn.rollback()
+            raise
+
+    # --- reads -------------------------------------------------------------------
+
+    def card(self, card_id: str) -> Record:
+        row = self.conn.execute("SELECT * FROM eff_cards WHERE id = ?", (card_id,)).fetchone()
+        if row is None:
+            raise LocalError(f"no card {card_id!r}")
+        return dict(row)
+
+    def _mirror(self, kind: str, object_id: str, fields: list[str]) -> Record:
+        cols = [EDITABLE[kind][f] for f in fields]
+        row = self.conn.execute(
+            f"SELECT {', '.join(cols)} FROM {MIRROR_TABLE[kind]} WHERE id = ?", (object_id,)
+        ).fetchone()
+        return dict(zip(fields, row)) if row else {}
+
+    def notes(self, card_id: str) -> list[Record]:
+        reverted = self._reverted()
+        return [
+            {"id": r["id"], "at": r["at"], "actor": r["actor"], "text": json.loads(r["payload"])["text"]}
+            for r in self.conn.execute(
+                "SELECT * FROM local_ops WHERE op = 'note' AND target_id = ? ORDER BY id", (card_id,)
+            )
+            if r["id"] not in reverted
+        ]
+
+    def ops(self, limit: int = 200, target_id: str | None = None) -> list[Record]:
+        reverted = self._reverted()
+        where, params = ("WHERE target_id = ?", [target_id]) if target_id else ("", [])
+        out = []
+        for r in self.conn.execute(f"SELECT * FROM local_ops {where} ORDER BY id DESC LIMIT ?", [*params, limit]):
+            rec = dict(r)
+            rec["payload"] = json.loads(rec["payload"])
+            rec["base"] = json.loads(rec["base"])
+            rec["reverted"] = rec["id"] in reverted
+            out.append(rec)
+        return out
+
+    def pending(self, board_id: str | None = None) -> list[Record]:
+        """Every locally overridden field, with Trello's current value and whether
+        Trello changed it after the local edit was made."""
+        where, params = ("WHERE p.board_id = ?", [board_id]) if board_id else ("", [])
+        out = []
+        for p in self.conn.execute(f"SELECT * FROM local_patches p {where} ORDER BY last_op_id DESC", params):
+            patch = json.loads(p["patch"])
+            base = self._base_for(p["kind"], p["id"])
+            mirror = {} if p["is_new"] else self._mirror(p["kind"], p["id"], [f for f in patch if f != "new"])
+            label = self._label(p["kind"], p["id"])
+            for field, local_value in patch.items():
+                if field == "new":
+                    continue
+                out.append({
+                    "kind": p["kind"], "id": p["id"], "board_id": p["board_id"], "label": label,
+                    "is_new": bool(p["is_new"]), "field": field, "local": local_value,
+                    "trello": mirror.get(field), "base": base.get(field),
+                    "trello_moved": not p["is_new"] and field in base and base[field] != mirror.get(field),
+                })
+        return out
+
+    def _label(self, kind: str, object_id: str) -> str:
+        if kind == "card":
+            row = self.conn.execute("SELECT name FROM eff_cards WHERE id = ?", (object_id,)).fetchone()
+        else:
+            row = self.conn.execute("SELECT name FROM check_items WHERE id = ?", (object_id,)).fetchone()
+        return row[0] if row else object_id
+
+    def _base_for(self, kind: str, object_id: str) -> Record:
+        """Mirror values captured by the earliest active op per field."""
+        reverted = self._reverted()
+        base: Record = {}
+        for r in self.conn.execute(
+            "SELECT id, base FROM local_ops WHERE kind = ? AND target_id = ? AND op = 'update' ORDER BY id",
+            (kind, object_id),
+        ):
+            if r["id"] not in reverted:
+                for field, value in json.loads(r["base"]).items():
+                    base.setdefault(field, value)
+        return base
+
+    def _reverted(self) -> set[int]:
+        return {
+            json.loads(r[0])["op_id"]
+            for r in self.conn.execute("SELECT payload FROM local_ops WHERE op = 'revert'")
+        }
+
+    # --- writes ------------------------------------------------------------------
+
+    def _append(self, op: str, kind: str, target_id: str, board_id: str | None,
+                payload: Record, base: Record) -> int:
+        with self._tx():
+            cur = self.conn.execute(
+                "INSERT INTO local_ops (at, actor, op, kind, target_id, board_id, payload, base)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                (utcnow(), self.actor, op, kind, target_id, board_id, json.dumps(payload), json.dumps(base)),
+            )
+            self._refold()
+        return int(cur.lastrowid or 0)
+
+    def update(self, kind: str, object_id: str, **fields: Any) -> int:
+        unknown = set(fields) - set(EDITABLE[kind])
+        if unknown:
+            raise LocalError(f"not editable on {kind}: {', '.join(sorted(unknown))}")
+        if kind == "card":
+            board_id = self.card(object_id)["board_id"]
+        else:
+            row = self.conn.execute(
+                "SELECT c.board_id FROM check_items i JOIN cards c ON c.id = i.card_id WHERE i.id = ?", (object_id,)
+            ).fetchone()
+            if row is None:
+                raise LocalError(f"no check item {object_id!r}")
+            board_id = row[0]
+        return self._append("update", kind, object_id, board_id, fields, self._mirror(kind, object_id, list(fields)))
+
+    def create_card(self, list_id: str, name: str) -> str:
+        row = self.conn.execute("SELECT board_id FROM lists WHERE id = ?", (list_id,)).fetchone()
+        if row is None:
+            raise LocalError(f"no list {list_id!r}")
+        top = self.conn.execute(
+            "SELECT max(pos) FROM eff_cards WHERE list_id = ? AND closed = 0", (list_id,)
+        ).fetchone()[0]
+        card_id = f"local-{uuid.uuid4().hex[:12]}"
+        self._append("create_card", "card", card_id, row[0],
+                     {"list_id": list_id, "name": name.strip(), "pos": (top or 0) + POS_STEP, "description": ""}, {})
+        return card_id
+
+    def move_card(self, card_id: str, list_id: str, prev_id: str | None, next_id: str | None) -> int:
+        """Place a card between two neighbours (either may be None) in `list_id`."""
+        def pos_of(other: str | None) -> float | None:
+            if not other:
+                return None
+            row = self.conn.execute("SELECT pos FROM eff_cards WHERE id = ?", (other,)).fetchone()
+            return row[0] if row else None
+
+        before, after = pos_of(prev_id), pos_of(next_id)
+        if before is not None and after is not None:
+            pos = (before + after) / 2
+        elif after is not None:
+            pos = after / 2
+        elif before is not None:
+            pos = before + POS_STEP
+        else:
+            pos = POS_STEP
+        return self.update("card", card_id, list_id=list_id, pos=pos)
+
+    def toggle_check_item(self, item_id: str) -> int:
+        row = self.conn.execute("SELECT state FROM eff_check_items WHERE id = ?", (item_id,)).fetchone()
+        if row is None:
+            raise LocalError(f"no check item {item_id!r}")
+        return self.update("check_item", item_id, state="incomplete" if row[0] == "complete" else "complete")
+
+    def add_note(self, card_id: str, text: str) -> int:
+        board_id = self.card(card_id)["board_id"]
+        return self._append("note", "card", card_id, board_id, {"text": text.strip()}, {})
+
+    def revert(self, op_id: int) -> int:
+        row = self.conn.execute("SELECT op, board_id FROM local_ops WHERE id = ?", (op_id,)).fetchone()
+        if row is None:
+            raise LocalError(f"no local op {op_id}")
+        if row["op"] == "revert":
+            raise LocalError("a revert cannot itself be reverted; redo the edit instead")
+        if op_id in self._reverted():
+            raise LocalError(f"op {op_id} is already reverted")
+        return self._append("revert", "op", str(op_id), row["board_id"], {"op_id": op_id}, {})
+
+    def reset(self, kind: str, object_id: str) -> int:
+        """Revert every active op on one object, returning it to Trello's state."""
+        reverted = self._reverted()
+        ids = [r[0] for r in self.conn.execute(
+            "SELECT id FROM local_ops WHERE kind = ? AND target_id = ? AND op != 'note' ORDER BY id DESC",
+            (kind, object_id),
+        ) if r[0] not in reverted]
+        for op_id in ids:
+            self.revert(op_id)
+        return len(ids)
+
+    # --- fold --------------------------------------------------------------------
+
+    def _refold(self) -> None:
+        """Rebuild local_patches from the op log (cheap: the log is small)."""
+        reverted = self._reverted()
+        patches: dict[tuple[str, str], Record] = {}
+        for r in self.conn.execute(
+            "SELECT id, op, kind, target_id, board_id, payload FROM local_ops"
+            " WHERE op IN ('create_card', 'update') ORDER BY id"
+        ):
+            if r["id"] in reverted:
+                continue
+            key = (r["kind"], r["target_id"])
+            entry = patches.setdefault(key, {"board_id": r["board_id"], "is_new": 0, "patch": {}, "last": 0})
+            if r["op"] == "create_card":
+                entry["is_new"] = 1
+            entry["patch"].update(json.loads(r["payload"]))
+            entry["last"] = r["id"]
+        # A patched existing object whose op set reverted to nothing drops out naturally.
+        self.conn.execute("DELETE FROM local_patches")
+        self.conn.executemany(
+            "INSERT INTO local_patches (kind, id, board_id, patch, is_new, last_op_id) VALUES (?, ?, ?, ?, ?, ?)",
+            [(k, i, e["board_id"], json.dumps(e["patch"]), e["is_new"], e["last"]) for (k, i), e in patches.items()],
+        )

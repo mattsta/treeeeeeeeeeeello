@@ -175,8 +175,31 @@ URLs or logs.
 - **New object kind:** add it to `normalize.KINDS` / `APPLY` and to the fetch
   in `sync.py`. If it's board-scoped, add it to `store.BOARD_SCOPED_KINDS` so
   deletions are tombstoned.
-- **Local UI / local edits (next):** `query.export_state()` already produces
-  the nested boards → lists → cards structure a board UI needs. Local
-  manipulations should go in a separate append-only `local_ops` table layered
-  on top of the mirror, never mutating mirrored rows. That way each resync
-  stays a clean diff against Trello, and local intent is auditable on its own.
+
+## Local edit layer
+
+Local edits (`local.py`, `local_schema.sql`) live in the same database, but
+the two sides never write to each other: sync and `rebuild` don't touch
+`local_*` tables, and local edits don't touch mirror tables.
+
+- **`local_ops`** is append-only (enforced by triggers) and is the source of
+  truth. Op types: `create_card`, `update` (card name, description, closed,
+  list, pos; check item state), `note`, and `revert`. Each `update` records
+  `base`, the mirror's values for those fields when the edit was made.
+- **`local_patches`** is derived. After every write it's refolded from the
+  non-reverted ops into one JSON patch per object.
+- **`eff_cards` / `eff_check_items`** are views that put patches on top of the
+  mirror, plus local-only cards (`local-…` ids).
+- **Pending changes** compare each patched field with the current mirror. When
+  the mirror no longer equals `base`, the change is flagged `trello_moved`,
+  meaning Trello changed that field after the local edit, which is a
+  potential conflict.
+- **Undo** appends a `revert` op; nothing is ever deleted. `reset` reverts
+  every active op on one object.
+
+Card moves use Trello's float `pos`: a dropped card gets the midpoint of its
+new neighbours, half the first card's pos at the top, or last + 65536 at the
+bottom.
+
+CLI: `local pending|ops|edit|add|note|revert|reset`. The web UI uses the same
+`LocalLayer` API.
