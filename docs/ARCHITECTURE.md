@@ -210,6 +210,41 @@ URLs or logs.
   in `sync.py`. If it's board-scoped, add it to `store.BOARD_SCOPED_KINDS` so
   deletions are tombstoned.
 
+## Local embeddings
+
+`embedding/` has three parts:
+- **Profiles** (`profiles.py`): each profile names an official GGUF, its reference
+  Hugging Face repo, a port, its context in tokens, pooling (when the model card
+  requires it), and prompts per purpose (query, document, clustering). The
+  prompts are copied from the model's `config_sentence_transformers.json`.
+- **Runtime** (`server.py`): one `llama-server --embeddings` per profile. Batch
+  and ubatch are set to the context, because llama.cpp embeds each input in a
+  single ubatch and rejects over-length input rather than truncating it. Pid and
+  log files live under `<data_dir>/run` and `/logs`. `/tokenize` gives exact
+  token counts from the model's own tokenizer.
+- **Reference** (`reference.py`, `reference_worker.py`): sentence-transformers
+  in a separate `uv run --isolated` environment, pinned to Python 3.13 and exact
+  package versions. It's used to read each model's published config and to
+  check runtime vectors (`embed audit`), never for serving. The app's
+  free-threaded Python can't install the reference stack's Rust tokenizer.
+
+`plugins/vectors.py`:
+- **`compose()`** builds the card text for a template.
+- **`Embedder`** embeds cards through a profile (starting its server if needed). It
+  only sends text that isn't already stored, and it token-counts inputs first so
+  over-length ones fail loudly.
+- **Storage:** vectors live in the `embeddings` cache table as float32 blobs,
+  keyed by item, profile, template, purpose, and the exact source text. Search
+  uses sqlite-vec's `vec_distance_cosine`, an exact scan that's fast at this
+  scale. Clustering reads the blobs into NumPy.
+
+`models.py` (`ModelClient`) is the only code that talks to a model endpoint. It
+writes every request and response verbatim to `model_calls` (Authorization
+redacted), linked to the plugin run and the cards included.
+
+Schema v6 replaced earlier embeddings-cache layouts through `store.MIGRATIONS`,
+which may only drop caches, never ledger or ground-truth tables.
+
 ## Plugins and synthetic workspaces
 
 `plugins/` is a third layer on top of ground truth (the mirror plus local

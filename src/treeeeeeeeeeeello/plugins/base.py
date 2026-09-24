@@ -1,14 +1,18 @@
 """Plugin interface.
 
-A plugin is a small object with a name, a version, a kind, and a pure-ish
+A plugin is a small object with a name, a version, a kind, and a
 `run(ctx, params)` that turns card rows into per-card results. Plugins never
-write: the runner (plugins/runner.py) records runs and results with
-provenance. Third-party plugins register under the entry-point group
-`treeeeeeeeeeeello.plugins` (value: a Plugin instance or zero-arg factory).
+write ground truth; the runner (plugins/runner.py) records runs and results
+with provenance. Embedding plugins reach models only through `ctx.embedder`
+(an audited profile), which records every request verbatim, and fill the
+embeddings cache. Third-party plugins register under the
+entry-point group `treeeeeeeeeeeello.plugins` (value: a Plugin instance or
+zero-arg factory).
 
 Kinds:
-  selector  value 1.0 for each selected card (unselected cards are omitted)
-  scorer    value = score for every scored card; higher = more important
+  selector    value 1.0 for each selected card (unselected cards are omitted)
+  scorer      value = score for every scored card; higher = more important
+  classifier  detail["label"] = category; value = confidence (1.0 if n/a)
 """
 
 from __future__ import annotations
@@ -18,7 +22,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Literal, Protocol, runtime_checkable
 
-Kind = Literal["selector", "scorer"]
+Kind = Literal["selector", "scorer", "classifier"]
 Card = dict[str, Any]
 
 
@@ -38,6 +42,13 @@ class PluginContext:
     conn: sqlite3.Connection
     cards: list[Card]
     as_of: datetime = field(default_factory=lambda: datetime.now(UTC))
+    embedder: Any = None  # plugins.vectors.Embedder bound to this run (embedding plugins)
+    progress: Any = field(default=lambda _msg: None)
+
+    def require_embedder(self, plugin: str) -> Any:
+        if self.embedder is None:
+            raise PluginError(f"{plugin} needs an embedding profile ([embedding] in workspaces.config.toml)")
+        return self.embedder
 
 
 @runtime_checkable

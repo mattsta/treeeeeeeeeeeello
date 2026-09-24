@@ -5,21 +5,25 @@ from __future__ import annotations
 import hashlib
 import json
 import sqlite3
+from collections.abc import Callable
 from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from typing import Any
 
+from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from .base import Plugin, PluginContext, PluginError, Result, check_params
 from .builtin import BUILTINS
 from .cards import input_snapshot
+from .model_plugins import MODEL_PLUGINS
+from .vectors import Embedder
 
 ENTRY_POINT_GROUP = "treeeeeeeeeeeello.plugins"
 
 
 def registry() -> dict[str, Plugin]:
     """Built-ins plus any installed entry-point plugins (which may override)."""
-    plugins: dict[str, Plugin] = {p.name: p for p in BUILTINS}
+    plugins: dict[str, Plugin] = {p.name: p for p in [*BUILTINS, *MODEL_PLUGINS]}
     for ep in entry_points(group=ENTRY_POINT_GROUP):
         obj = ep.load()
         plugin = obj() if callable(obj) and not isinstance(obj, Plugin) else obj
@@ -48,11 +52,24 @@ def run(
     scope: dict[str, Any],
     as_of: datetime | None = None,
     build_id: int | None = None,
+    embedding: EmbeddingProfile | None = None,
+    progress: Callable[[str], None] = lambda _msg: None,
 ) -> tuple[int, list[Result]]:
-    """Run one plugin over `cards`; record the run and its results. Returns (run_id, results)."""
+    """Run one plugin over `cards`; record the run and its results. Returns (run_id, results).
+
+    Embedding plugins (`uses_embeddings = True`) get an Embedder for `embedding`
+    bound to this run; the profile (model file, prompts) becomes part of the
+    recorded params, so results can be traced to the exact model and prompts."""
     params = check_params(plugin, params)
     as_of = as_of or datetime.now(UTC)
-    params_json = canonical({**params, "as_of": as_of.isoformat()})
+    uses_embeddings = getattr(plugin, "uses_embeddings", False)
+    provenance = {**params, "as_of": as_of.isoformat()}
+    if uses_embeddings:
+        if embedding is None:
+            raise PluginError(f"{plugin.name} needs an embedding profile ([embedding] in workspaces.config.toml)")
+        provenance["_embedding"] = {"profile": embedding.name, "model_file": embedding.gguf.name,
+                                    "pooling": embedding.pooling, "prompts": embedding.prompts}
+    params_json = canonical(provenance)
     seq, op = input_snapshot(conn)
     cur = conn.execute(
         "INSERT INTO plugin_runs (plugin, version, kind, params, params_hash, input_seq, input_op, scope,"
@@ -62,8 +79,10 @@ def run(
     )
     run_id = int(cur.lastrowid or 0)
     conn.commit()
+    embedder = Embedder(embedding, conn, run_id, progress) if uses_embeddings and embedding else None
     try:
-        results = plugin.run(PluginContext(conn=conn, cards=cards, as_of=as_of), params)
+        results = plugin.run(PluginContext(conn=conn, cards=cards, as_of=as_of, embedder=embedder, progress=progress),
+                             params)
     except Exception as exc:
         conn.execute("UPDATE plugin_runs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
                      (f"{type(exc).__name__}: {exc}", utcnow(), run_id))

@@ -24,10 +24,14 @@ def load(
     boards: list[str] | None = None,
     workspaces: list[str] | None = None,
     status: str = "open",
+    ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
-    """Cards in scope. `boards`: board refs (any ref form); `workspaces`: config
-    names or Trello org names/ids; `status`: open | archived | all."""
+    """Cards in scope. `boards`: board refs (any ref form); `workspaces`: Trello
+    workspace short names or ids; `status`: open | archived | all; `ids`: exact card ids."""
     where, params = ["1 = 1"], []
+    if ids is not None:
+        where.append(f"c.id IN ({', '.join('?' for _ in ids) or 'NULL'})")
+        params += ids
     if boards:
         ids = [i for ref in boards for i in refs.resolve_many(conn, "board", ref)]
         if not ids:
@@ -76,3 +80,8 @@ def input_snapshot(conn: sqlite3.Connection) -> tuple[int | None, int | None]:
     seq = conn.execute("SELECT max(seq) FROM object_versions").fetchone()[0]
     op = conn.execute("SELECT max(id) FROM local_ops").fetchone()[0]
     return seq, op
+
+
+def load_by_ids(conn: sqlite3.Connection, ids: list[str]) -> list[dict[str, Any]]:
+    """Specific cards regardless of scope or status (e.g. the anchor of a similarity query)."""
+    return load(conn, status="all", ids=ids)

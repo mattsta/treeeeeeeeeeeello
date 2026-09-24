@@ -22,7 +22,9 @@ from markupsafe import Markup
 
 from .. import attachments, highlight, markdown, query, refs
 from ..config import AppConfig
+from ..embedding.profiles import default_profile
 from ..local import LocalError, LocalLayer
+from ..models import ModelError
 from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
@@ -179,8 +181,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             raise HTTPException(404, f"no synthetic workspace {name!r}")
         try:
             verdict = (plugin_synthetic.freshness(ctx.conn, name) if read_only
-                       else plugin_synthetic.ensure_built(ctx.conn, name))
-        except (PluginError, ValueError) as exc:
+                       else plugin_synthetic.ensure_built(ctx.conn, name, embedding=default_profile(config)))
+        except (PluginError, ModelError, ValueError) as exc:
             verdict = {"stale": True, "why": f"build failed: {exc}"}
         build, columns = views.synthetic_columns(ctx.conn, name)
         return render(request, "synthetic.html", definition=known[name], build=build, columns=columns,
@@ -189,8 +191,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.post("/s/{name}/build")
     def synthetic_rebuild(ctx: DB, name: str):
         try:
-            plugin_synthetic.build(ctx.conn, name)
-        except (PluginError, LookupError, ValueError) as exc:
+            plugin_synthetic.build(ctx.conn, name, embedding=default_profile(config))
+        except (PluginError, ModelError, LookupError, ValueError) as exc:
             raise HTTPException(400, str(exc)) from exc
         return Response(status_code=204, headers={"HX-Refresh": "true"})
 

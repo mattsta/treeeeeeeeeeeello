@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import sqlite3
 from pathlib import Path
@@ -14,7 +15,11 @@ from rich.table import Table
 from . import attachments, query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
+from .embedding.profiles import default_profile
 from .local import LocalError, LocalLayer
+from .models import ModelError
+from .models import call_detail as model_call_detail
+from .models import calls as model_calls
 from .plugins import cards as plugin_cards
 from .plugins import runner as plugin_runner
 from .plugins import synthetic as plugin_synthetic
@@ -31,6 +36,10 @@ plugins_app = typer.Typer(no_args_is_help=True, help="Analysis plugins: run them
 app.add_typer(plugins_app, name="plugins")
 synth_app = typer.Typer(no_args_is_help=True, help="Synthetic workspaces: rule-defined boards over the mirror.")
 app.add_typer(synth_app, name="synth")
+models_app = typer.Typer(no_args_is_help=True, help="Model endpoint: check it, and inspect every recorded request and response.")
+app.add_typer(models_app, name="models")
+embed_app = typer.Typer(no_args_is_help=True, help="Local embedding models: run them (llama.cpp) and audit that they work.")
+app.add_typer(embed_app, name="embed")
 
 console = Console()
 err = Console(stderr=True)
@@ -558,8 +567,10 @@ def plugins_run(
             plugin = plugin_runner.get(name)
             params = dict(parse_param(p) for p in param or [])
             cards = plugin_cards.load(store.conn, boards=board, status=status_)
-            run_id, _ = plugin_runner.run(store.conn, plugin, params, cards, {"boards": board, "status": status_})
-        except (PluginError, LookupError, ValueError) as exc:
+            run_id, _ = plugin_runner.run(store.conn, plugin, params, cards, {"boards": board, "status": status_},
+                                          embedding=default_profile(state.config()),
+                                          progress=lambda m: err.print(f"  {m}"))
+        except (PluginError, ModelError, LookupError, ValueError) as exc:
             fail(str(exc))
             return
         rows = plugin_runner.results(store.conn, run_id, limit)
@@ -622,8 +633,9 @@ def synth_build(name: str) -> None:
     """Run the definition's plugins and append a fresh set of placements."""
     with Store(state.config().db_path) as store:
         try:
-            build_id = plugin_synthetic.build(store.conn, name)
-        except (PluginError, LookupError, ValueError) as exc:
+            build_id = plugin_synthetic.build(store.conn, name, embedding=default_profile(state.config()),
+                                              progress=lambda m: err.print(f"  {m}"))
+        except (PluginError, ModelError, LookupError, ValueError) as exc:
             fail(str(exc))
             return
         build = plugin_synthetic.latest_build(store.conn, name)
@@ -641,6 +653,226 @@ def synth_show(name: str, as_json: JsonOpt = False) -> None:
     emit(plugin_synthetic.placements(conn, build["id"]), as_json,
          title=f"{name} · build {build['id']} · {build['built_at']}",
          columns=("list_name", "pos", "ref", "board", "name", "score", "reason"))
+
+
+# --- model calls (transparency) and reference implementation -------------------------
+
+
+@models_app.command("calls")
+def models_calls(
+    run: Annotated[int | None, typer.Option(help="Only calls made by this plugin run.")] = None,
+    card: Annotated[str | None, typer.Option(help=f"Only calls that included this card: {REF_HELP}.")] = None,
+    limit: int = 50,
+    as_json: JsonOpt = False,
+) -> None:
+    """Recorded model calls, newest first. `models call ID` shows one in full."""
+    conn = open_readonly()
+    card_id = refs.resolve_one(conn, "card", card) if card else None
+    emit(model_calls(conn, run, card_id, limit), as_json, title="Model calls",
+         columns=("id", "at", "run_id", "purpose", "model", "status", "error", "duration_ms", "prompt_tokens",
+                  "completion_tokens", "cards", "request_bytes", "response_bytes"))
+
+
+@models_app.command("call")
+def models_call(call_id: int, as_json: JsonOpt = False) -> None:
+    """One model call exactly as sent and received: URL, headers, request body, response body."""
+    try:
+        detail = model_call_detail(open_readonly(), call_id)
+    except LookupError as exc:
+        fail(str(exc))
+        return
+    if as_json:
+        emit(detail, True)
+        return
+    for key in ("request_body", "response_body"):
+        try:
+            detail[key] = json.dumps(json.loads(detail[key] or "null"), indent=2, ensure_ascii=False)
+        except json.JSONDecodeError:
+            pass
+    meta = {k: v for k, v in detail.items() if k not in ("request_body", "response_body", "cards")}
+    emit(meta, False, title=f"Model call #{call_id}")
+    if detail["cards"]:
+        emit(detail["cards"], False, title="Cards included")
+    console.rule("request body (exactly as sent)")
+    print(detail["request_body"])
+    console.rule("response body (exactly as received)")
+    print(detail["response_body"])
+
+
+@models_app.command("reference")
+def models_reference(
+    model: Annotated[str, typer.Argument(help="Hugging Face repo of the reference model, e.g. Qwen/Qwen3-Embedding-0.6B.")],
+    trust_remote_code: Annotated[bool, typer.Option(help="Required by some models' own code (e.g. nomic).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """The model's own published config via its reference implementation (isolated, pinned env)."""
+    from .embedding import reference
+
+    try:
+        result = reference.encode(model, [], trust_remote_code=trust_remote_code)
+    except reference.ReferenceError as exc:
+        fail(str(exc))
+        return
+    info = {k: v for k, v in vars(result).items() if k != "vectors"}
+    emit(info, as_json, title=f"Reference config: {model}")
+
+
+@models_app.command("profile-text")
+def models_profile_text(
+    board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
+    status_: Annotated[str, typer.Option("--status", help="open | archived | all")] = "open",
+    as_json: JsonOpt = False,
+) -> None:
+    """Length profile of what would be embedded: titles, descriptions, comments, attachments."""
+    from .plugins.units import iter_units, profile
+
+    conn = open_readonly()
+    card_ids = [c["id"] for c in plugin_cards.load(conn, boards=board, status=status_)]
+    units = list(iter_units(conn, card_ids, state.config().data_dir))
+    emit(profile(units), as_json, title=f"Text units in {len(card_ids)} cards (characters / whitespace words)")
+
+
+@models_app.command("verify")
+def models_verify(as_json: JsonOpt = False) -> None:
+    """Audit every stored embedding against the verbatim response recorded in model_calls."""
+    from .plugins.vectors import verify
+
+    with Store(state.config().db_path) as store:
+        report = verify(store.conn)
+    emit(report, as_json, title="Embedding index audit")
+    if report["mismatched"]:
+        raise typer.Exit(1)
+
+
+# --- local embedding models (llama.cpp) --------------------------------------------
+
+
+def embedding_profiles(names: list[str] | None) -> list:
+    from .embedding.profiles import from_config
+
+    default, profiles = from_config(state.config())
+    if not profiles:
+        fail("no [embedding.profiles.*] configured in workspaces.config.toml")
+    chosen = names or list(profiles)
+    unknown = [n for n in chosen if n not in profiles]
+    if unknown:
+        fail(f"unknown profile(s) {unknown}; configured: {', '.join(profiles)}")
+    return [profiles[n] for n in chosen]
+
+
+ProfilesArg = Annotated[list[str] | None, typer.Argument(help="Profile names (default: all configured).")]
+
+
+@embed_app.command("serve")
+def embed_serve(profiles: ProfilesArg = None) -> None:
+    """Start llama-server for each profile (idempotent; waits until healthy)."""
+    from .embedding import server
+
+    for profile in embedding_profiles(profiles):
+        try:
+            pid = server.start(state.config().data_dir, profile)
+        except server.ServerError as exc:
+            fail(str(exc))
+            return
+        console.print(f"{profile.name}: pid {pid} at {profile.base_url}")
+
+
+@embed_app.command("stop")
+def embed_stop(profiles: ProfilesArg = None) -> None:
+    """Stop llama-server processes started by `embed serve`."""
+    from .embedding import server
+
+    for profile in embedding_profiles(profiles):
+        console.print(f"{profile.name}: {'stopped' if server.stop(state.config().data_dir, profile) else 'not running'}")
+
+
+@embed_app.command("status")
+def embed_status(as_json: JsonOpt = False) -> None:
+    """Configured embedding profiles and whether their servers are up."""
+    from .embedding import server
+
+    data_dir = state.config().data_dir
+    emit([{"profile": p.name, "reference": p.reference, "port": p.port, "context": p.context,
+           "pooling": p.pooling or "(model default)", "prompts": ", ".join(sorted(p.prompts)) or "none",
+           "pid": server.running_pid(data_dir, p), "healthy": server.healthy(p),
+           "model_file": p.gguf.name if p.gguf.exists() else f"MISSING {p.gguf}"}
+          for p in embedding_profiles(None)], as_json, title="Embedding profiles")
+
+
+@embed_app.command("cards")
+def embed_cards(
+    profile_name: Annotated[str | None, typer.Option("--profile", help="Profile (default: [embedding] default).")] = None,
+    template: Annotated[str, typer.Option(help="Card text composition T0–T5 (see `embed templates`).")] = "T3",
+    purpose: Annotated[str, typer.Option(help="document | clustering")] = "document",
+    board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
+    status_: Annotated[str, typer.Option("--status", help="open | archived | all")] = "open",
+) -> None:
+    """Pre-compute card embeddings (only new or changed text is sent; every call recorded)."""
+    from .plugins.vectors import Embedder
+
+    profile = embedding_profiles([profile_name])[0] if profile_name else default_profile(state.config())
+    if profile is None:
+        fail("no default embedding profile; pass --profile")
+        return
+    with Store(state.config().db_path) as store:
+        cards = plugin_cards.load(store.conn, boards=board, status=status_)
+        before = store.conn.execute("SELECT max(id) FROM model_calls").fetchone()[0] or 0
+        try:
+            Embedder(profile, store.conn, progress=lambda m: err.print(f"  {m}")).embed_cards(cards, template, purpose)
+        except (ModelError, ValueError) as exc:
+            fail(str(exc))
+            return
+        calls = store.conn.execute("SELECT count(*) FROM model_calls WHERE id > ?", (before,)).fetchone()[0]
+    console.print(f"{len(cards)} cards embedded with {profile.name} {template}/{purpose} ({calls} model calls)")
+
+
+@embed_app.command("templates")
+def embed_templates(
+    card: Annotated[str | None, typer.Option(help=f"Show a card's exact text under each template: {REF_HELP}.")] = None,
+) -> None:
+    """Card text compositions (T0–T5), optionally rendered for one card exactly as embedded."""
+    from .plugins.vectors import TEMPLATES, card_context, compose
+
+    if card is None:
+        emit([{"template": k, "composition": v} for k, v in TEMPLATES.items()], False, title="Templates")
+        return
+    conn = open_readonly()
+    card_id = refs.resolve_one(conn, "card", card)
+    row = plugin_cards.load_by_ids(conn, [card_id])[0]
+    ctx = card_context(conn, [card_id]).get(card_id)
+    for key in TEMPLATES:
+        console.rule(f"{key}: {TEMPLATES[key]}")
+        print(compose(row, key, ctx))
+
+
+@embed_app.command("audit")
+def embed_audit(
+    profiles: ProfilesArg = None,
+    sample: Annotated[int, typer.Option(help="Real text units to compare per purpose.")] = 24,
+    threshold: Annotated[float, typer.Option(help="Minimum cosine between runtime and reference.")] = 0.99,
+    as_json: JsonOpt = False,
+) -> None:
+    """Does each profile work? Prompts match the model's published config, llama.cpp vectors
+    match the reference implementation on real card text, and the longest unit fits."""
+    from .embedding import reference, server
+    from .embedding.audit import audit_profile
+
+    config = state.config()
+    conn = open_readonly()
+    report = []
+    with Store(config.db_path) as store:
+        for profile in embedding_profiles(profiles):
+            try:
+                server.start(config.data_dir, profile)
+                report.append(audit_profile(store.conn, conn, config.data_dir, profile, sample, threshold,
+                                            progress=lambda m: err.print(f"  {m}")))
+            except (server.ServerError, reference.ReferenceError, ModelError) as exc:
+                report.append({"profile": profile.name, "verdict": "FAIL", "error": str(exc)[:500]})
+    emit(report, as_json, title="Embedding audit",
+         columns=("profile", "verdict", "prompts", "query_min_cosine", "document_min_cosine", "longest_unit_tokens",
+                  "context", "error"))
+    if any(r["verdict"] != "PASS" for r in report):
+        raise typer.Exit(1)
 
 
 # --- spec introspection ----------------------------------------------------------

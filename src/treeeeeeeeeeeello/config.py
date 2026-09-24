@@ -87,10 +87,26 @@ class WorkspaceConfig:
 
 
 @dataclass(frozen=True)
+class ModelConfig:
+    """An OpenAI-compatible endpoint (Ollama, llama.cpp, vLLM, LM Studio, or a
+    hosted API). Everything sent to it is recorded in `model_calls`."""
+
+    base_url: str
+    chat_model: str | None = None
+    embed_model: str | None = None
+    """Name of an environment / .env variable holding the API key, if any."""
+    api_key_env: str | None = None
+    timeout_s: float = 120.0
+
+
+@dataclass(frozen=True)
 class AppConfig:
     path: Path | None
     data_dir: Path
     workspaces: dict[str, WorkspaceConfig] = field(default_factory=dict)
+    models: ModelConfig | None = None
+    """Raw [embedding] section; parsed by treeeeeeeeeeeello.embedding.profiles.from_config."""
+    embedding: dict = field(default_factory=dict)
 
     @property
     def db_path(self) -> Path:
@@ -132,4 +148,13 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
             boards=tuple(ws.get("boards", ())),
             download_attachments=ws.get("download_attachments", settings.get("download_attachments", True)),
         )
-    return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces)
+    models = None
+    if (m := doc.get("models")) is not None:
+        if not m.get("base_url"):
+            raise ConfigError("[models] needs base_url (an OpenAI-compatible API, e.g. http://localhost:11434/v1)")
+        unknown = set(m) - {"base_url", "chat_model", "embed_model", "api_key_env", "timeout_s"}
+        if unknown:
+            raise ConfigError(f"[models] unknown keys {sorted(unknown)}")
+        models = ModelConfig(**m)
+    return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces, models=models,
+                     embedding=doc.get("embedding", {}))

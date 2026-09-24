@@ -119,6 +119,42 @@ All edits go to the append-only local op log. **Nothing is ever written to
 Trello.** You can inspect and undo the same edits from the CLI with
 `treeeeeeeeeeeello local pending|ops|edit|add|note|revert|reset`.
 
+## Local embeddings
+
+Semantic search and clustering use local embedding models served by
+[llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) from their
+official GGUF files. Each model is a *profile* in `workspaces.config.toml`,
+with its prompts copied verbatim from the model's own published configuration.
+Servers start on demand.
+
+```sh
+hf download Qwen/Qwen3-Embedding-0.6B-GGUF --include "*Q8_0*" --local-dir data/models/qwen3-embedding-0.6b
+uv run treeeeeeeeeeeello embed status                 # profiles, model files, servers
+uv run treeeeeeeeeeeello embed audit                  # does each profile work? (see below)
+uv run treeeeeeeeeeeello embed cards --template T3    # pre-compute card embeddings
+uv run treeeeeeeeeeeello embed templates --card aB3dE5gH   # exactly what a card contributes
+uv run treeeeeeeeeeeello plugins run similar -p 'query="database replication"'
+```
+
+**Nothing is assumed.** `embed audit` checks each profile three ways:
+1. Its prompts equal the model's published config.
+2. Its llama.cpp vectors match the reference implementation (sentence-transformers,
+   run in an isolated pinned environment) on real card text: cosine ≥ 0.99.
+3. How many real text units exceed its context.
+
+Inputs are never truncated: an over-length input is an error. Every request to
+a model is stored verbatim (`models calls`, `models call ID`), and
+`models verify` re-checks every stored vector against those recorded responses.
+
+**Card text templates** decide what a card contributes. They are recorded with
+every vector, so results can be explained:
+- T0: title
+- T1: list › title
+- T2: board › list › title, plus labels
+- T3: T2 plus the description
+- T4: T3 plus checklists
+- T5: T4 plus comments
+
 ## Plugins and synthetic workspaces
 
 Plugins analyze your cards without changing them. Every run is recorded with

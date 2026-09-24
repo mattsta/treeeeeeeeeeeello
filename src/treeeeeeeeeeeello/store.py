@@ -20,7 +20,17 @@ from .client import CallRecord
 # Bump whenever schema.sql changes. Stores are upgraded by re-applying the
 # idempotent schema (CREATE ... IF NOT EXISTS) when their recorded version differs.
 #   1: initial      2: attachment_errors      3: plugin + synthetic tables
-SCHEMA_VERSION = "3"
+#   4: model_calls, model_call_cards, embeddings, classifications
+#   5–6: embeddings cache reshaped (profile, template, purpose, prefix, vector): see MIGRATIONS
+SCHEMA_VERSION = "6"
+
+# Reshaping steps keyed by the version that introduces them. Only caches may be
+# dropped here; ledger and ground-truth tables are never rewritten.
+MIGRATIONS: dict[int, str] = {
+    # embeddings is a cache (every vector is reproducible, and the calls that made
+    # them stay in model_calls); its layout changed, so rebuild it empty.
+    6: "DROP TABLE IF EXISTS embeddings;",
+}
 
 
 class SchemaOutdated(RuntimeError):
@@ -94,6 +104,7 @@ class Store:
         self.conn = connect(path)
         if init_schema:
             self.conn.execute("PRAGMA journal_mode = WAL")
+            self._migrate()
             for schema in (resources.files(__package__) / "schema.sql",
                            resources.files(__package__) / "plugins" / "schema.sql"):
                 self.conn.executescript(schema.read_text())
@@ -103,6 +114,19 @@ class Store:
                 (SCHEMA_VERSION,),
             )
             self.conn.commit()
+
+    def _migrate(self) -> None:
+        """Run MIGRATIONS for versions newer than the store's, before the
+        idempotent schema is (re)applied. Only for changes CREATE ... IF NOT
+        EXISTS can't express (reshaping an existing table)."""
+        try:
+            row = self.conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        except sqlite3.OperationalError:
+            return  # brand-new store: the schema creates everything
+        current = int(row[0]) if row else 0
+        for version in sorted(MIGRATIONS):
+            if current < version:
+                self.conn.executescript(MIGRATIONS[version])
 
     def close(self) -> None:
         self.conn.close()
