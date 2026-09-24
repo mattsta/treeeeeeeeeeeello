@@ -32,5 +32,7 @@
   <main>{% block main %}{% endblock %}</main>
   {% block panel %}<aside id="panel" class="panel" aria-live="polite"></aside>{% endblock %}
   <div id="modal" class="modal" onclick="if (event.target === this) closeModal()"></div>
+  <div id="progress" aria-hidden="true"></div>
+  <div id="toasts" aria-live="assertive"></div>
 </body>
 </html>

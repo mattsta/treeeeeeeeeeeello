@@ -13,9 +13,16 @@
         animation: 150,
         ghostClass: "tile-ghost",
         dragClass: "tile-drag",
+        // Pointer-event dragging instead of native HTML5 DnD: identical on
+        // mouse, trackpad and touch, and drivable by browser automation.
+        forceFallback: true,
+        fallbackClass: "tile-drag",
+        fallbackOnBody: true,
         delay: 80,
         delayOnTouchOnly: true,
+        onStart: function () { document.body.classList.add("dragging"); },
         onEnd: function (evt) {
+          document.body.classList.remove("dragging");
           if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
           var tile = evt.item;
           var prev = tile.previousElementSibling;
@@ -146,6 +153,39 @@
   document.addEventListener("htmx:afterSettle", function () {
     var cols = document.getElementById("columns");
     if (cols && savedScroll !== null) { cols.scrollLeft = savedScroll; savedScroll = null; }
+  });
+
+  // --- request feedback ------------------------------------------------------
+  var inFlight = 0;
+  document.addEventListener("htmx:beforeRequest", function () {
+    inFlight += 1;
+    document.body.classList.add("loading");
+  });
+  document.addEventListener("htmx:afterRequest", function () {
+    inFlight = Math.max(0, inFlight - 1);
+    if (!inFlight) document.body.classList.remove("loading");
+  });
+
+  function toast(message, kind) {
+    var box = document.getElementById("toasts");
+    var el = document.createElement("div");
+    el.className = "toast " + (kind || "error");
+    el.setAttribute("role", "alert");
+    el.textContent = message;
+    el.addEventListener("click", function () { el.remove(); });
+    box.appendChild(el);
+    setTimeout(function () { el.classList.add("fade"); }, 5000);
+    setTimeout(function () { el.remove(); }, 5600);
+  }
+  window.toast = toast;
+
+  document.addEventListener("htmx:responseError", function (evt) {
+    var xhr = evt.detail.xhr, message = xhr.statusText || "Request failed";
+    try { message = JSON.parse(xhr.responseText).detail || message; } catch (e) { /* not JSON */ }
+    toast(xhr.status + " · " + message);
+  });
+  document.addEventListener("htmx:sendError", function () {
+    toast("Can't reach the treeeeeeeeeeeello server. Is `treeeeeeeeeeeello serve` still running?");
   });
 
   // Scripts load with `defer`, so <body> exists. Servers send HX-Trigger: closePanel.
