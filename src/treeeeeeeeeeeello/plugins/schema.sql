@@ -198,3 +198,30 @@ CREATE TABLE IF NOT EXISTS eval_results (
     score     REAL NOT NULL,
     PRIMARY KEY (run_id, strategy, query_id, rank)
 );
+
+-- ------------------------------------------------------------- sub-documents ---
+-- A card's sub-documents per embedding profile and chunker (plugins/subdocs.py):
+-- the head (board › list › title + labels) and structure-aware chunks of its
+-- description, checklists, comments and text attachments, each with its exact
+-- character span in the source. A cache: rebuilt for a card when card_hash
+-- (its sources, context and the chunking parameters) changes. Embedded with
+-- template "U:<chunker>"; embeddings.item_key = unit_key.
+CREATE TABLE IF NOT EXISTS units (
+    profile     TEXT NOT NULL,
+    chunker     TEXT NOT NULL,
+    unit_key    TEXT NOT NULL,              -- <kind>:<source_id>:<idx>
+    card_id     TEXT NOT NULL,
+    card_hash   TEXT NOT NULL,
+    kind        TEXT NOT NULL,              -- head | description | checklist | comment | attachment
+    source_id   TEXT NOT NULL,              -- card, checklist, comment action or attachment id
+    idx         INTEGER NOT NULL,
+    of_n        INTEGER NOT NULL,
+    char_start  INTEGER NOT NULL,           -- span in the source text
+    char_end    INTEGER NOT NULL,
+    header      TEXT NOT NULL,              -- context line prepended to body chunks
+    text        TEXT NOT NULL,              -- exactly what is embedded (before the model's prompt)
+    tokens      INTEGER NOT NULL,           -- counted with the profile's own tokenizer
+    created_at  TEXT NOT NULL,
+    PRIMARY KEY (profile, chunker, unit_key)
+);
+CREATE INDEX IF NOT EXISTS units_card ON units(profile, chunker, card_id);

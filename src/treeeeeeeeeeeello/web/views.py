@@ -344,5 +344,19 @@ def card_models_view(conn: sqlite3.Connection, card_id: str) -> Record:
         texts = [{"template": k, "composition": v, "text": compose(found[0], k, ctx)} for k, v in TEMPLATES.items()]
     embeddings = query.rows(
         conn, "SELECT profile, template, purpose, prefix, dims, call_id, created_at FROM embeddings"
-              " WHERE card_id = ? ORDER BY created_at DESC", (card_id,))
-    return {"calls": calls(conn, card_id=card_id, limit=50), "embeddings": embeddings, "texts": texts}
+              " WHERE card_id = ? AND template NOT LIKE 'U:%' ORDER BY created_at DESC", (card_id,))
+    # Sub-documents per profile/chunker, each with the calls that embedded it (per purpose).
+    unit_calls: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
+    for r in conn.execute("SELECT profile, template, item_key, purpose, call_id FROM embeddings"
+                          " WHERE card_id = ? AND template LIKE 'U:%' ORDER BY purpose", (card_id,)):
+        unit_calls.setdefault((r["profile"], r["template"][2:], r["item_key"]), []).append(
+            {"purpose": r["purpose"], "call_id": r["call_id"]})
+    groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
+    for r in query.rows(conn, "SELECT profile, chunker, unit_key, kind, source_id, idx, of_n, char_start, char_end,"
+                              " tokens, header, text FROM units WHERE card_id = ?"
+                              " ORDER BY profile, chunker, kind = 'head' DESC, kind, source_id, idx", (card_id,)):
+        r["calls"] = unit_calls.get((r["profile"], r["chunker"], r["unit_key"]), [])
+        groups.setdefault((r["profile"], r["chunker"]), []).append(r)
+    subdocs = [{"profile": p, "chunker": c, "units": u} for (p, c), u in groups.items()]
+    return {"calls": calls(conn, card_id=card_id, limit=50), "embeddings": embeddings, "texts": texts,
+            "subdocs": subdocs}

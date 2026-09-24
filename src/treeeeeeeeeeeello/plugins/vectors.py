@@ -26,6 +26,7 @@ from ..embedding import server
 from ..embedding.profiles import EmbeddingProfile
 from ..models import ModelClient, ModelError
 from ..store import utcnow
+from . import subdocs
 
 BATCH = 16
 
@@ -38,6 +39,9 @@ TEMPLATES: dict[str, str] = {
     "T5": "T4 + comments",
 }
 DEFAULT_TEMPLATE = "T3"
+# Card vectors pooled from independently embedded sub-documents (subdocs.py);
+# usable wherever a composed template is.
+ALL_TEMPLATES: dict[str, str] = {**TEMPLATES, **subdocs.POOLED}
 
 
 def text_hash(text: str) -> str:
@@ -173,7 +177,10 @@ class Embedder:
 
     def embed_cards(self, cards: list[dict[str, Any]], template: str = DEFAULT_TEMPLATE,
                     purpose: str = "document", skip_over_length: bool = False) -> dict[str, int]:
-        """{card_id: embeddings.id} for each card's text under a template."""
+        """{card_id: embeddings.id} for each card's text under a template. Sub-document
+        templates (U-…) never skip: their chunks fit the model by construction."""
+        if subdocs.is_pooled(template):
+            return subdocs.embed_pooled(self, cards, template, purpose)
         ctx = card_context(self.conn, [c["id"] for c in cards]) if template in ("T4", "T5") else {}
         items = {c["id"]: compose(c, template, ctx.get(c["id"])) for c in cards}
         return self.embed_items(items, {k: k for k in items}, template, purpose, skip_over_length)
@@ -222,11 +229,13 @@ def matrix(conn: sqlite3.Connection, embedding_ids: dict[str, int]) -> tuple[lis
 
 
 def verify(conn: sqlite3.Connection, tolerance: float = 1e-5) -> dict[str, Any]:
-    """Re-check every stored vector against the verbatim response in model_calls."""
+    """Re-check every stored vector against the verbatim response in model_calls;
+    pooled sub-document card vectors are recomputed from their members."""
     load_extension(conn)
     checked, mismatched, unverifiable = 0, [], 0
     calls: dict[int, tuple[list[str], dict[int, list[float]]]] = {}
-    for row in conn.execute("SELECT id, item_key, text_hash, call_id, vec_to_json(vector) AS v FROM embeddings"):
+    for row in conn.execute("SELECT id, item_key, text_hash, call_id, vec_to_json(vector) AS v FROM embeddings"
+                            " WHERE call_id IS NOT NULL"):
         if row["call_id"] not in calls:
             call = conn.execute("SELECT request_body, response_body FROM model_calls WHERE id = ?",
                                 (row["call_id"],)).fetchone()
@@ -245,4 +254,4 @@ def verify(conn: sqlite3.Connection, tolerance: float = 1e-5) -> dict[str, Any]:
         if not any(max(abs(a - b) for a, b in zip(stored, data[i])) <= tolerance for i in positions):
             mismatched.append(row["item_key"])
     return {"checked": checked, "mismatched": len(mismatched), "unverifiable": unverifiable,
-            "mismatched_items": mismatched[:20]}
+            "mismatched_items": mismatched[:20], "pooled": subdocs.verify(conn, tolerance)}

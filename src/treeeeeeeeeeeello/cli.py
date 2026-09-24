@@ -821,7 +821,7 @@ def embed_status(as_json: JsonOpt = False) -> None:
 @embed_app.command("cards")
 def embed_cards(
     profile_name: Annotated[str | None, typer.Option("--profile", help="Profile (default: [embedding] default).")] = None,
-    template: Annotated[str, typer.Option(help="Card text composition T0–T5 (see `embed templates`).")] = "T3",
+    template: Annotated[str, typer.Option(help="Card text T0–T5, or sub-documents U-mean / U-head / U-mean/md (see `embed templates`).")] = "T3",
     purpose: Annotated[str, typer.Option(help="document | clustering")] = "document",
     board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
     status_: Annotated[str, typer.Option("--status", help="open | archived | all")] = "open",
@@ -862,6 +862,42 @@ def embed_templates(
     for key in TEMPLATES:
         console.rule(f"{key}: {TEMPLATES[key]}")
         print(compose(row, key, ctx))
+    console.rule("Sub-document templates (see `embed units --card`)")
+    from .plugins.subdocs import POOLED
+    for key, text in POOLED.items():
+        print(f"{key}: {text}")
+
+
+@embed_app.command("units")
+def embed_units(
+    card: Annotated[str | None, typer.Option(help=f"One card's sub-documents with exact text: {REF_HELP}.")] = None,
+    profile_name: Annotated[str | None, typer.Option("--profile", help="Profile (default: all).")] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Sub-documents: per-kind totals, or one card's chunks with spans, tokens and text."""
+    conn = open_readonly()
+    where, params = ["1 = 1"], []
+    if profile_name:
+        where.append("profile = ?")
+        params.append(profile_name)
+    if card is None:
+        emit(query.rows(conn, "SELECT profile, chunker, kind, COUNT(*) AS units, COUNT(DISTINCT source_id) AS sources,"
+                              " COUNT(DISTINCT card_id) AS cards, MAX(of_n) AS max_chunks, MAX(tokens) AS max_tokens,"
+                              f" CAST(AVG(tokens) AS INTEGER) AS avg_tokens FROM units WHERE {' AND '.join(where)}"
+                              " GROUP BY profile, chunker, kind ORDER BY profile, chunker, kind", params),
+             as_json, title="Sub-documents per kind")
+        return
+    card_id = refs.resolve_one(conn, "card", card)
+    rows = query.rows(conn, "SELECT profile, chunker, unit_key, kind, idx, of_n, char_start, char_end, tokens, text"
+                            f" FROM units WHERE card_id = ? AND {' AND '.join(where)}"
+                            " ORDER BY profile, chunker, kind = 'head' DESC, kind, source_id, idx", [card_id, *params])
+    if as_json:
+        emit(rows, True)
+        return
+    for r in rows:
+        console.rule(f"{r['profile']} {r['chunker']} · {r['unit_key']} · chunk {r['idx'] + 1}/{r['of_n']}"
+                     f" · chars {r['char_start']}–{r['char_end']} · {r['tokens']} tokens")
+        print(r["text"])
 
 
 @embed_app.command("audit")

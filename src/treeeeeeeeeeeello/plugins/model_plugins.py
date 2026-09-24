@@ -10,7 +10,7 @@ from typing import Any
 from .. import refs
 from .base import PluginContext, PluginError, Result
 from .cards import load_by_ids
-from .vectors import DEFAULT_TEMPLATE, TEMPLATES, nearest, vectors_for
+from .vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE, nearest, vectors_for
 
 
 @dataclass
@@ -27,7 +27,7 @@ class SimilarScorer:
             "query": {"type": "string", "default": "", "description": "text to compare cards against"},
             "like": {"type": "string", "default": "", "description": "a card ref: find cards similar to it"},
             "template": {"type": "string", "default": DEFAULT_TEMPLATE,
-                         "description": "card text composition: " + "; ".join(f"{k} {v}" for k, v in TEMPLATES.items())},
+                         "description": "card text composition: " + "; ".join(f"{k} {v}" for k, v in ALL_TEMPLATES.items())},
             "min": {"type": "number", "default": 0.0, "description": "drop cards below this similarity"},
         }}
 

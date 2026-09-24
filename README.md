@@ -158,6 +158,24 @@ every vector, so results can be explained:
 - T4: T3 plus checklists
 - T5: T4 plus comments
 
+**Sub-documents** make every card embeddable by every model, with nothing
+skipped or truncated. A card becomes a head (board › list › title, plus labels)
+and chunks of its description, checklists, comments and stored text
+attachments. Each source is split at its markdown structure (headings,
+paragraphs, lines, sentences) so that each chunk fits a token budget measured
+with the model's own tokenizer. Each chunk is embedded on its own and keeps its
+parent card, source and exact character span. Card vectors are pooled from the
+chunks and can be used anywhere a template is:
+- U-mean: the mean of all of the card's sub-documents (512-token chunks).
+- U-head: half head, half mean of the body chunks.
+- U-mean/md: U-mean with chunks as large as the model allows.
+
+```sh
+uv run treeeeeeeeeeeello embed cards --template U-mean --purpose clustering
+uv run treeeeeeeeeeeello embed units                  # totals per profile and kind
+uv run treeeeeeeeeeeello embed units --card REF       # one card's chunks: spans, tokens, exact text
+```
+
 ## Plugins and synthetic workspaces
 
 Plugins analyze your cards without changing them. Every run is recorded with

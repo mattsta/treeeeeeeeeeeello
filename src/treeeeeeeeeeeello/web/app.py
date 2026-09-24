@@ -33,7 +33,7 @@ from ..plugins import runner as plugin_runner
 from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
-from ..plugins.vectors import DEFAULT_TEMPLATE, TEMPLATES
+from ..plugins.vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import runner, timefmt, views
 from .sync_runner import SyncRunner
@@ -443,7 +443,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         found = query.search(ctx.conn, q)
         if found["exact"] and not any(found[k] for k in ("attachments", "comments")) and len(found["cards"]) <= 1:
             return RedirectResponse(location(ctx, found["exact"]["kind"], found["exact"]["id"]), status_code=303)
-        return render(request, "search.html", s=found, templates_=TEMPLATES)
+        return render(request, "search.html", s=found, templates_=ALL_TEMPLATES)
 
     def all_profiles() -> list:
         return list(embedding_profiles_from(config)[1].values())
@@ -454,7 +454,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         if read_only:
             return render(request, "_semantic_results.html", r=None, q=q, reason=(
                 "Semantic search is off in read-only mode: every model call is recorded, which needs writes."))
-        if template not in TEMPLATES:
+        if template not in ALL_TEMPLATES:
             raise HTTPException(400, f"unknown template {template!r}")
         result = semantic.search(ctx.conn, all_profiles(), q, template)
         return render(request, "_semantic_results.html", r=result, q=q, reason=None)
@@ -465,7 +465,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def explore_page(request: Request, ctx: DB):
         boards = query.rows(ctx.conn, "SELECT id, name FROM boards WHERE deleted = 0 AND closed = 0 ORDER BY name")
         return render(request, "explore.html", profiles=[p.name for p in all_profiles()],
-                      default=getattr(default_profile(config), "name", None), boards=boards, templates_=TEMPLATES)
+                      default=getattr(default_profile(config), "name", None), boards=boards, templates_=ALL_TEMPLATES)
 
     def explore_params(request: Request) -> dict[str, Any]:
         q = request.query_params

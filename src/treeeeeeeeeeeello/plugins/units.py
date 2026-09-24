@@ -18,14 +18,14 @@ from typing import Any
 
 from .. import attachments, markdown
 
-KINDS = ("title", "description", "comment", "attachment")
+KINDS = ("title", "description", "checklist", "comment", "attachment")
 
 
 @dataclass(frozen=True)
 class Unit:
     card_id: str
-    kind: str          # title | description | comment | attachment
-    source_id: str     # card id, comment action id, or attachment id
+    kind: str          # title | description | checklist | comment | attachment
+    source_id: str     # card id, checklist id, comment action id, or attachment id
     text: str
 
 
@@ -39,6 +39,15 @@ def iter_units(conn: sqlite3.Connection, card_ids: list[str], data_dir: Path | N
         desc = markdown.unescape_trello(row["description"] or "").strip()
         if desc:
             yield Unit(row["id"], "description", row["id"], desc)
+    checklists: dict[str, tuple[str, list[str]]] = {}
+    for row in conn.execute(
+            f"SELECT cl.id, cl.card_id, cl.name, i.name AS item, i.state FROM checklists cl"
+            f" JOIN eff_check_items i ON i.checklist_id = cl.id WHERE cl.card_id IN ({marks}) AND cl.deleted = 0"
+            f" ORDER BY cl.card_id, cl.pos, i.pos", card_ids):
+        _, lines = checklists.setdefault(row["id"], (row["card_id"], [f"Checklist: {row['name'] or ''}"]))
+        lines.append(f"[{'x' if row['state'] == 'complete' else ' '}] {row['item'] or ''}")
+    for checklist_id, (card_id, lines) in checklists.items():
+        yield Unit(card_id, "checklist", checklist_id, "\n".join(lines))
     for row in conn.execute(f"SELECT id, card_id, text FROM comments WHERE card_id IN ({marks})", card_ids):
         text = markdown.unescape_trello(row["text"] or "").strip()
         if text:

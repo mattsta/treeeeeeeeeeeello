@@ -24,7 +24,7 @@ from ..store import utcnow
 from . import cards as card_rows
 from . import runner, topics
 from .base import PluginError
-from .vectors import DEFAULT_TEMPLATE, TEMPLATES, Embedder
+from .vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE, Embedder
 from .vectors import matrix as vectors_matrix
 
 GROUPS = ("list", "board", "label", "score_band", "category", "cluster", "none")
@@ -103,8 +103,8 @@ def parse(name: str, text: str) -> Definition:
         raise PluginError(f"{name}: group_by = score_band needs a [score] section")
     if definition.group_by == "category" and not definition.classify:
         raise PluginError(f"{name}: group_by = category needs a [classify] section (e.g. plugin = \"llm.categorize\")")
-    if definition.template not in TEMPLATES:
-        raise PluginError(f"{name}: layout.template must be one of {sorted(TEMPLATES)}")
+    if definition.template not in ALL_TEMPLATES:
+        raise PluginError(f"{name}: layout.template must be one of {sorted(ALL_TEMPLATES)}")
     if definition.cluster_method not in ("hdbscan", "kmeans"):
         raise PluginError(f"{name}: layout.cluster_method must be hdbscan or kmeans")
     if not 2 <= definition.clusters <= 30:

@@ -238,6 +238,40 @@ URLs or logs.
   uses sqlite-vec's `vec_distance_cosine`, an exact scan that's fast at this
   scale. Clustering reads the blobs into NumPy.
 
+**Sub-documents** (`plugins/subdocs.py`, `plugins/chunking.py`, table `units`,
+schema v8):
+- **Units:** a card becomes a head (board › list › title + labels) plus body
+  sources: description, each checklist, each comment, each stored text
+  attachment (`plugins/units.py`).
+- **Chunking:** each source is split with the recursive structure-aware
+  algorithm (LangChain's RecursiveCharacterTextSplitter separators: headings,
+  code fences, rules, paragraphs, lines, sentences, words, then characters).
+  It is implemented in-project because langchain-text-splitters, chonkie and
+  semantic-text-splitter don't install on free-threaded CPython 3.14.
+  - Spans are character offsets, so every chunk is an exact span of its
+    source.
+  - Sizes come from the profile's tokenizer (llama-server `/tokenize`). The
+    budget is min(chunker size, context − longest prompt − 16).
+  - No overlap.
+  - Body chunks carry a "board › list › title" header so a comment like
+    "sounds good" keeps its context.
+- **Storage:** rows are a cache per (profile, chunker), rebuilt for a card
+  when its sources or the chunking parameters change. The chunk is embedded as
+  template `U:<chunker>`, with `item_key` = unit key and `card_id` = parent.
+- **Pooling:** card vectors are named templates:
+  - `U-mean`: the mean of the unit-normalised chunk vectors.
+  - `U-head`: ½ head + ½ normalised body mean.
+  - An optional `/<chunker>` suffix picks the chunker.
+  - Pooled rows have no model call. `models verify` recomputes each from its
+    member vectors.
+- **Measured on 1,890 open cards:**
+  - Gemma's 3 over-context cards are now embedded.
+  - Per profile: about 1,890 heads, 91 description chunks (up to 8 per card),
+    161 checklist, 58 comment and 250–280 attachment chunks (up to 37 per
+    attachment).
+  - No chunk exceeds 512 tokens.
+  - 0 verification mismatches across 43,056 embedded and 22,680 pooled vectors.
+
 `models.py` (`ModelClient`) is the only code that talks to a model endpoint. It
 writes every request and response verbatim to `model_calls` (Authorization
 redacted), linked to the plugin run and the cards included.

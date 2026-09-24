@@ -5,11 +5,27 @@
     <tr><th>profile</th><th>template</th><th>purpose</th><th>prompt used</th><th>call</th></tr>
     {% for e in m.embeddings %}
     <tr><td>{{ e.profile }}</td><td>{{ e.template }}</td><td>{{ e.purpose }}</td><td><code>{{ e.prefix | tojson }}</code></td>
-      <td><a href="/models/{{ e.call_id }}">#{{ e.call_id }}</a></td></tr>
+      <td>{% if e.call_id %}<a href="/models/{{ e.call_id }}">#{{ e.call_id }}</a>{% else %}<span class="muted">pooled from sub-documents</span>{% endif %}</td></tr>
     {% endfor %}
   </table>
   {% else %}
   <p class="muted small">No embeddings stored for this card yet.</p>
+  {% endif %}
+
+  {% if m.subdocs %}
+  <h5>Sub-documents (embedded independently; U-… card vectors are pooled from these)</h5>
+  {% for g in m.subdocs %}
+  <details {{ 'open' if loop.first }}><summary><b>{{ g.profile }}</b> <span class="muted small">chunker {{ g.chunker }} · {{ g.units | length }} sub-document{{ 's' if g.units | length != 1 }} · {{ g.units | sum(attribute='tokens') }} tokens</span></summary>
+    <table class="kv small subdocs">
+      <tr><th>kind</th><th>chunk</th><th>span (chars)</th><th>tokens</th><th>embedded</th></tr>
+      {% for u in g.units %}
+      <tr><td>{{ u.kind }}</td><td>{{ u.idx + 1 }}/{{ u.of_n }}</td><td>{{ u.char_start }}–{{ u.char_end }}</td><td>{{ u.tokens }}</td>
+        <td>{% for c in u.calls %}<a href="/models/{{ c.call_id }}">{{ c.purpose }} #{{ c.call_id }}</a>{{ ', ' if not loop.last }}{% else %}<span class="muted">not yet</span>{% endfor %}</td></tr>
+      <tr class="subdoc-text"><td colspan="5"><details><summary class="muted">{{ u.unit_key }}: exact text</summary><pre class="sent">{{ u.text }}</pre></details></td></tr>
+      {% endfor %}
+    </table>
+  </details>
+  {% endfor %}
   {% endif %}
 
   <h5>Model calls that included this card ({{ m.calls | length }})</h5>
