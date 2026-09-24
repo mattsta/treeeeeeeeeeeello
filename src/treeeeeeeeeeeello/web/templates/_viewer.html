@@ -5,7 +5,7 @@
       <span class="kind-icon" aria-hidden="true">{{ kind_icon(a.kind) }}</span>
       <div>
         <div class="name">{{ a.name }}</div>
-        <div class="muted small">{{ v.card_name }} · {{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %} · {{ v.position }}</div>
+        <div class="muted small"><a href="/r/{{ v.card_ref }}" title="Open the card">{{ v.card_name }}</a> <code>{{ v.card_ref }}</code> · {{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %} · {{ v.position }}</div>
       </div>
     </div>
     <div class="viewer-actions">

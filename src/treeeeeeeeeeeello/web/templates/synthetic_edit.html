@@ -1,0 +1,44 @@
+{% extends "base.html" %}
+{% block title %}{{ "New synthetic workspace" if is_new else "Edit " ~ name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow">
+  <p><a href="{{ '/' if is_new else '/s/' ~ (name | urlencode) }}">← {{ "Boards" if is_new else name }}</a></p>
+  <h1>{{ "New synthetic workspace" if is_new else "Edit “" ~ name ~ "”" }}</h1>
+  <p class="muted">A synthetic workspace is a board built by rules over your real boards. Selectors choose the cards,
+    a scorer ranks them, and the layout groups them into lists. It never changes your real boards; each build is recorded,
+    and every card shows why it was placed. Saving keeps the previous version in history.</p>
+
+  {% if read_only %}
+  <p class="badge warn">Read-only mode: definitions can't be saved.</p>
+  {% endif %}
+
+  <form id="synthetic-editor" hx-post="/synthetic" hx-target="#synthetic-editor-wrap" hx-select="#synthetic-editor-wrap"
+        hx-swap="outerHTML">
+    <div id="synthetic-editor-wrap">
+      {% if error %}<div class="form-error" role="alert"><b>Not saved:</b> {{ error }}</div>{% endif %}
+      <input type="hidden" name="is_new" value="{{ 'true' if is_new else '' }}">
+      <label class="field-label" for="syn-name">Name</label>
+      <input id="syn-name" name="name" value="{{ name }}" {% if not is_new %}readonly{% endif %} required
+             placeholder="e.g. Infra triage">
+      <label class="field-label" for="syn-text">Definition (TOML)</label>
+      <textarea id="syn-text" name="text" rows="24" spellcheck="false" class="mono">{{ text }}</textarea>
+      <div class="row">
+        {% if not read_only %}<button type="submit" class="primary">Save &amp; open</button>{% endif %}
+        <a class="button" href="{{ '/' if is_new else '/s/' ~ (name | urlencode) }}">Cancel</a>
+      </div>
+    </div>
+  </form>
+
+  <section class="section">
+    <h2>Available plugins</h2>
+    <table class="grid small">
+      <tr><th>plugin</th><th>kind</th><th>params</th><th>what it does</th></tr>
+      {% for p in plugins %}
+      <tr><td><code>{{ p.name }}</code></td><td>{{ p.kind }}</td>
+        <td>{% for k, v in p.params_schema().get("properties", {}).items() %}<code>{{ k }}</code>{% if v.default is defined %} = {{ v.default | tojson }}{% endif %}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        <td>{{ p.description }}</td></tr>
+      {% endfor %}
+    </table>
+  </section>
+</div>
+{% endblock %}

@@ -91,6 +91,38 @@ class LabelSelector:
 
 
 @dataclass
+class HasSelector:
+    name: str = "has"
+    version: str = "1"
+    kind: str = "selector"
+    description: str = "Cards that have any of: attachments, comments, checklist, open_checklist, due, description."
+
+    FEATURES = {
+        "attachments": lambda c: (c["attachments"] or 0) > 0,
+        "comments": lambda c: (c["comments"] or 0) > 0,
+        "checklist": lambda c: (c["check_total"] or 0) > 0,
+        "open_checklist": lambda c: (c["check_total"] or 0) > (c["check_done"] or 0),
+        "due": lambda c: bool(c["due"]) and not c["due_complete"],
+        "description": lambda c: bool((c["description"] or "").strip()),
+    }
+
+    def params_schema(self) -> dict[str, Any]:
+        return {"properties": {"any": {"type": "array", "default": [], "description": ", ".join(self.FEATURES)}},
+                "required": ["any"]}
+
+    def run(self, ctx: PluginContext, params: dict[str, Any]) -> list[Result]:
+        unknown = set(params["any"]) - set(self.FEATURES)
+        if unknown:
+            raise ValueError(f"has: unknown features {sorted(unknown)}; use {sorted(self.FEATURES)}")
+        out = []
+        for card in ctx.cards:
+            hits = [f for f in params["any"] if self.FEATURES[f](card)]
+            if hits:
+                out.append(Result(card["id"], 1.0, "has: " + ", ".join(hits)))
+        return out
+
+
+@dataclass
 class PriorityV1:
     """score = Σ weightᵢ · componentᵢ, every component in [0, 1]:
 
@@ -159,4 +191,4 @@ class PriorityV1:
         return 1 - done / total
 
 
-BUILTINS = [TextSelector(), StaleSelector(), LabelSelector(), PriorityV1()]
+BUILTINS = [TextSelector(), StaleSelector(), LabelSelector(), HasSelector(), PriorityV1()]

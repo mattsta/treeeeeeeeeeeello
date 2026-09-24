@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .. import attachments, highlight, markdown, query
+from .. import attachments, highlight, markdown, query, refs
 from ..local import LocalLayer
 from ..plugins import synthetic as plugin_synthetic
 from . import runner
@@ -147,8 +147,16 @@ def board_columns(conn: sqlite3.Connection, board_id: str, filters: BoardFilters
         case "local":
             where.append("c.local_modified = 1")
     if filters.q:
-        where.append("(c.name LIKE ? OR c.description LIKE ?)")
-        params += [f"%{filters.q}%"] * 2
+        # Text, any ref form (shortLink, id, id suffix), attachment file names, comment text.
+        like = f"%{filters.q}%"
+        ref_ids = refs.resolve_many(conn, "card", filters.q)
+        where.append(
+            "(c.name LIKE ? OR c.description LIKE ? OR c.short_link = ?"
+            " OR EXISTS (SELECT 1 FROM attachments a WHERE a.card_id = c.id AND a.name LIKE ?)"
+            " OR EXISTS (SELECT 1 FROM comments cm WHERE cm.card_id = c.id AND cm.text LIKE ?)"
+            + (f" OR c.id IN ({', '.join('?' for _ in ref_ids)})" if ref_ids else "") + ")"
+        )
+        params += [like, like, filters.q, like, like, *ref_ids]
     if filters.label:
         where.append("EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id = ?)")
         params.append(filters.label)
@@ -205,10 +213,11 @@ def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str
     att = attachments.get(conn, attachment_id)
     siblings = attachments.for_card(conn, att.card_id)
     index = next(i for i, s in enumerate(siblings) if s.id == att.id)
-    card = conn.execute("SELECT name, board_id FROM eff_cards WHERE id = ?", (att.card_id,)).fetchone()
+    card = conn.execute("SELECT name, board_id, short_link FROM eff_cards WHERE id = ?", (att.card_id,)).fetchone()
     view: Record = {
         "att": att,
         "card_name": card["name"] if card else att.card_id,
+        "card_ref": (card["short_link"] if card else None) or att.card_id,
         "board_id": card["board_id"] if card else None,
         "position": f"{index + 1} / {len(siblings)}",
         "prev": siblings[index - 1] if index > 0 else None,

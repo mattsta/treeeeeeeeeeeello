@@ -227,6 +227,11 @@
       return;
     }
     if (evt.key === "Escape") window.closePanel();
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (evt.key === "/" && !typing) { // focus global search
+      var search = document.querySelector(".jump input");
+      if (search) { search.focus(); search.select(); evt.preventDefault(); }
+    }
     if (evt.key === "Enter" && evt.target.classList && evt.target.classList.contains("tile")) evt.target.click();
   });
 })();

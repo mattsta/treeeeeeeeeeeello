@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Search: {{ s.q }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow search-page">
+  <h1>Results for “{{ s.q }}”</h1>
+  {% set total = s.cards | length + s.boards | length + s.attachments | length + s.comments | length %}
+  {% if not total %}<p class="empty">Nothing matches. Try part of a card title, a ref like <code>kL7mN9pQ</code>, a Trello URL, or a file name.</p>{% endif %}
+
+  {% if s.boards %}
+  <section class="section"><h2>Boards</h2>
+    <ul class="results">{% for b in s.boards %}
+      <li><a href="/b/{{ b.id }}">{{ b.name }}</a> <code>{{ b.ref }}</code>{% if b.closed %} <span class="badge">closed</span>{% endif %}</li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if s.cards %}
+  <section class="section"><h2>Cards <span class="muted small">{{ s.cards | length }}</span></h2>
+    <ul class="results">{% for c in s.cards %}
+      <li><a href="/b/{{ c.board_id }}#card={{ c.id }}">{{ c.name }}</a>
+        <span class="muted small">{{ c.board }} › {{ c.list }}</span> <code>{{ c.ref or c.id }}</code>
+        {% if c.closed %}<span class="badge">archived</span>{% endif %}</li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if s.attachments %}
+  <section class="section"><h2>Attachments <span class="muted small">{{ s.attachments | length }}</span></h2>
+    <ul class="results">{% for a in s.attachments %}
+      <li><button class="link" hx-get="/a/{{ a.id }}" hx-target="#modal" hx-swap="innerHTML">{{ a.name }}</button>
+        <span class="muted small">on <a href="/b/{{ a.board_id }}#card={{ a.card_id }}">{{ a.card }}</a> · {{ a.board }} › {{ a.list }}</span>
+        <code>{{ a.card_ref }}</code>{% if not a.stored %} <span class="badge warn">not stored</span>{% endif %}</li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  {% if s.comments %}
+  <section class="section"><h2>Comments <span class="muted small">{{ s.comments | length }}</span></h2>
+    <ul class="results">{% for c in s.comments %}
+      <li><a href="/b/{{ c.board_id }}#card={{ c.card_id }}">{{ c.card }}</a>
+        <span class="muted small">{{ c.board }} · {{ c.username }} · {{ c.date[:10] }}</span>
+        <div class="muted small quote">{{ c.text }}</div></li>
+    {% endfor %}</ul>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

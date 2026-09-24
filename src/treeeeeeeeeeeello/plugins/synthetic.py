@@ -124,6 +124,94 @@ def definitions(conn: sqlite3.Connection) -> list[dict[str, Any]]:
     )]
 
 
+# Seeded once into a store with no synthetic workspaces, so the feature is
+# visible from the start. They're ordinary definitions: edit or replace them.
+STARTERS = {
+    "Priority · all boards": """\
+description = "Every open card, ranked by due pressure, recency, checklist progress and discussion"
+
+[score]
+plugin = "priority.v1"
+
+[layout]
+group_by = "score_band"
+limit = 90
+""",
+    "Due & in progress": """\
+description = "Cards with a due date or an unfinished checklist, most urgent first"
+
+[[select]]
+plugin = "has"
+any = ["due", "open_checklist"]
+
+[score]
+plugin = "priority.v1"
+
+[layout]
+group_by = "board"
+""",
+    "With attachments": """\
+description = "Cards carrying files (documents, code, images) across all boards"
+
+[[select]]
+plugin = "has"
+any = ["attachments"]
+
+[score]
+plugin = "priority.v1"
+
+[layout]
+group_by = "board"
+""",
+    "Stale · 1 year+": """\
+description = "Open cards untouched for a year or more: archive, revive, or recategorize"
+
+[[select]]
+plugin = "stale"
+days = 365
+
+[layout]
+group_by = "board"
+order_by = "original"
+""",
+}
+
+
+def seed_starters(conn: sqlite3.Connection) -> list[str]:
+    """Define STARTERS if the store has no synthetic workspaces yet."""
+    if conn.execute("SELECT 1 FROM synthetic_definitions LIMIT 1").fetchone():
+        return []
+    for name, text in STARTERS.items():
+        define(conn, name, text)
+    return list(STARTERS)
+
+
+def freshness(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
+    """Whether the latest build still reflects the current definition and inputs.
+    Rebuilding is lazy: callers rebuild only when a board is opened and stale."""
+    definition = conn.execute(
+        "SELECT id FROM synthetic_definitions WHERE name = ? ORDER BY id DESC LIMIT 1", (name,)).fetchone()
+    if definition is None:
+        raise LookupError(f"no synthetic workspace {name!r}")
+    build = latest_build(conn, name)
+    seq, op = card_rows.input_snapshot(conn)
+    if build is None:
+        return {"stale": True, "why": "never built"}
+    if build["definition_id"] != definition["id"]:
+        return {"stale": True, "why": "definition changed"}
+    if (build["input_seq"], build["input_op"]) != (seq, op):
+        return {"stale": True, "why": "boards changed since the last build"}
+    return {"stale": False, "why": "up to date"}
+
+
+def ensure_built(conn: sqlite3.Connection, name: str) -> dict[str, Any]:
+    """Rebuild if stale; returns the freshness verdict that applied."""
+    verdict = freshness(conn, name)
+    if verdict["stale"]:
+        build(conn, name)
+    return verdict
+
+
 def _plugin_params(spec: dict[str, Any]) -> dict[str, Any]:
     return {k: v for k, v in spec.items() if k not in ("plugin", "negate")}
 

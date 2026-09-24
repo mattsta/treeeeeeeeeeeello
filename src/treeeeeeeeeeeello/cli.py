@@ -311,6 +311,28 @@ def cards(
 
 
 @app.command()
+def search(
+    q: Annotated[str, typer.Argument(help="Text or any ref form (shortLink, id, id suffix, URL, name).")],
+    limit: int = 25,
+    as_json: JsonOpt = False,
+) -> None:
+    """Search cards, boards, attachment file names, and comments at once."""
+    found = query.search(open_readonly(), q, limit)
+    if as_json:
+        emit(found, True)
+        return
+    if found["exact"]:
+        console.print(f"exact {found['exact']['kind']} match: [bold]{found['exact']['id']}[/bold]")
+    for key, columns in (("boards", ("ref", "name")), ("cards", ("ref", "board", "list", "name")),
+                         ("attachments", ("card_ref", "board", "card", "name", "stored")),
+                         ("comments", ("card_ref", "board", "card", "username", "text"))):
+        if found[key]:
+            emit(found[key], False, title=key.title(), columns=columns)
+    if not any(found[k] for k in ("boards", "cards", "attachments", "comments")):
+        console.print("[dim]no matches[/dim]")
+
+
+@app.command()
 def card(selector: Annotated[str, typer.Argument(help=f"Card: {REF_HELP}.")],
          as_json: JsonOpt = False) -> None:
     """Everything known about one card."""
@@ -572,6 +594,14 @@ def synth_define(
             fail(str(exc))
             return
     console.print(f"defined {name!r} (definition {definition_id}); build it with `synth build {name!r}`")
+
+
+@synth_app.command("seed")
+def synth_seed() -> None:
+    """Define the starter synthetic workspaces (only if none exist yet)."""
+    with Store(state.config().db_path) as store:
+        seeded = plugin_synthetic.seed_starters(store.conn)
+    console.print("seeded: " + ", ".join(seeded) if seeded else "synthetic workspaces already exist; nothing seeded")
 
 
 @synth_app.command("example")

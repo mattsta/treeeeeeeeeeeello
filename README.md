@@ -79,6 +79,7 @@ uv run treeeeeeeeeeeello cards --list 7c31e9b2                   # list by id su
 uv run treeeeeeeeeeeello cards --label docs --member ada42 --status all
 uv run treeeeeeeeeeeello cards --search postgres --status overdue
 uv run treeeeeeeeeeeello card aB3dE5gH
+uv run treeeeeeeeeeeello search sketch                           # cards, boards, attachments, comments
 uv run treeeeeeeeeeeello sql "SELECT list, count(*) FROM card_overview GROUP BY list"
 uv run treeeeeeeeeeeello export --out snapshot.json        # nested boards → lists → cards
 ```
@@ -112,7 +113,7 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.
 - **Sync now** runs a read-only incremental sync in the background.
-- **Jump box:** paste a shortLink, Trello URL, or name.
+- **Search** (top bar, or press `/`): any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
 
 All edits go to the append-only local op log. **Nothing is ever written to
 Trello.** You can inspect and undo the same edits from the CLI with
@@ -137,8 +138,15 @@ filter:
 - a layout groups them into lists.
 
 Building it records which rule placed each card and why, and never touches
-your real boards. Synthetic workspaces appear in the web UI next to the real
-boards.
+your real boards. Four starter workspaces are created the first time the web
+UI starts: *Priority · all boards*, *Due & in progress*, *With attachments*,
+and *Stale · 1 year+*. They appear at the top of the home page, next to
+**+ New synthetic workspace**, which opens a TOML editor that shows
+validation errors inline.
+
+A synthetic board is built when you open it, and rebuilt only if its rules or
+your boards changed since the last build. In read-only mode it shows the last
+build and marks it stale.
 
 ```sh
 uv run treeeeeeeeeeeello synth example > triage.toml   # annotated template

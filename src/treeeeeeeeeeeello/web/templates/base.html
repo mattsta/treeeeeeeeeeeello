@@ -25,8 +25,9 @@
     {% if read_only %}
     <span class="read-only-badge" title="This server refuses all changes: no edits, reverts, or syncs. Restart without --read-only to edit.">🔒 Read-only</span>
     {% endif %}
-    <form class="jump" action="/r/" onsubmit="this.action='/r/'+encodeURIComponent(this.ref.value); return true;">
-      <input name="ref" placeholder="Jump: shortLink, URL, name…" autocomplete="off">
+    <form class="jump" action="/search" role="search">
+      <input name="q" type="search" placeholder="Search or jump to a card, ref, or file  ·  /"
+             autocomplete="off" value="{{ s.q if s is defined else '' }}">
     </form>
     <div id="sync" class="sync">
       {% include "_sync_status.html" %}

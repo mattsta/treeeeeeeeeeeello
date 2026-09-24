@@ -10,8 +10,16 @@
   {% else %}
   <span class="muted">not built yet</span>
   {% endif %}
+  {% if verdict and verdict.stale %}
+    {% if read_only or verdict.why.startswith("build failed") %}
+    <span class="badge warn" title="Read-only mode shows the last build without rebuilding">stale: {{ verdict.why }}</span>
+    {% else %}
+    <span class="badge" title="Opening a synthetic board rebuilds it when its rules or your boards changed">rebuilt just now · {{ verdict.why }}</span>
+    {% endif %}
+  {% endif %}
   {% if not read_only %}
-  <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules against the current mirror">Rebuild</button>
+  <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules now (it also rebuilds automatically when boards change)">Rebuild</button>
+  <a class="button" href="/s/{{ definition.name | urlencode }}/edit">Edit rules</a>
   {% endif %}
   <details class="definition">
     <summary class="muted">definition</summary>

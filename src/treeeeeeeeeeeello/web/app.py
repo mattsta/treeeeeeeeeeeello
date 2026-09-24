@@ -20,9 +20,10 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from .. import attachments, highlight, markdown, refs
+from .. import attachments, highlight, markdown, query, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
+from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
 from ..store import SchemaOutdated, Store, connect, ensure_schema
@@ -86,6 +87,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         # Schema setup happens once here; request connections skip DDL.
         with Store(config.db_path) as store:
             LocalLayer(store.conn)
+            plugin_synthetic.seed_starters(store.conn)  # only if none exist yet
 
     app = FastAPI(title="treeeeeeeeeeeello", docs_url="/api/docs", redoc_url=None)
     app.state.config = config
@@ -106,9 +108,10 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     syncer = SyncRunner(config, env_file)
 
-    def render(request: Request, name: str, status_code: int = 200, headers: dict[str, str] | None = None,
+    def render(request: Request, template: str, /, status_code: int = 200, headers: dict[str, str] | None = None,
                **context: Any) -> HTMLResponse:
-        return templates.TemplateResponse(request, name, context, status_code=status_code, headers=headers)
+        """Positional-only template name, so templates may use any context key (e.g. `name`)."""
+        return templates.TemplateResponse(request, template, context, status_code=status_code, headers=headers)
 
     def is_htmx(request: Request) -> bool:
         return request.headers.get("hx-request") == "true"
@@ -138,13 +141,50 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     # --- synthetic workspaces (derived, read-only placements) ---------------------------
 
-    @app.get("/s/{name}", response_class=HTMLResponse)
-    def synthetic_board(request: Request, ctx: DB, name: str):
+    def synthetic_editor(request: Request, name: str, text: str, error: str | None = None, is_new: bool = False,
+                         status_code: int = 200) -> HTMLResponse:
+        return render(request, "synthetic_edit.html", name=name, text=text, error=error, is_new=is_new,
+                      plugins=list(plugin_runner.registry().values()), status_code=status_code)
+
+    @app.get("/synthetic/new", response_class=HTMLResponse)
+    def synthetic_new(request: Request):
+        return synthetic_editor(request, "", plugin_synthetic.EXAMPLE, is_new=True)
+
+    @app.get("/s/{name}/edit", response_class=HTMLResponse)
+    def synthetic_edit(request: Request, ctx: DB, name: str):
         known = {d["name"]: d for d in plugin_synthetic.definitions(ctx.conn)}
         if name not in known:
             raise HTTPException(404, f"no synthetic workspace {name!r}")
+        return synthetic_editor(request, name, known[name]["toml"])
+
+    @app.post("/synthetic", response_class=HTMLResponse)
+    def synthetic_save(request: Request, ctx: DB, name: Annotated[str, Form()], text: Annotated[str, Form()],
+                       is_new: Annotated[bool, Form()] = False):
+        """Validate and store a definition; errors re-render the editor inline."""
+        name = name.strip()
+        if not name:
+            return synthetic_editor(request, name, text, "Give the workspace a name.", is_new)
+        try:
+            plugin_synthetic.define(ctx.conn, name, text)
+        except PluginError as exc:
+            return synthetic_editor(request, name, text, str(exc), is_new)
+        return Response(status_code=204, headers={"HX-Redirect": f"/s/{quote(name)}"})
+
+    @app.get("/s/{name}", response_class=HTMLResponse)
+    def synthetic_board(request: Request, ctx: DB, name: str):
+        """Opening a synthetic board rebuilds it first if its definition or the
+        boards changed since the last build (lazy; read-only mode never writes)."""
+        known = {d["name"]: d for d in plugin_synthetic.definitions(ctx.conn)}
+        if name not in known:
+            raise HTTPException(404, f"no synthetic workspace {name!r}")
+        try:
+            verdict = (plugin_synthetic.freshness(ctx.conn, name) if read_only
+                       else plugin_synthetic.ensure_built(ctx.conn, name))
+        except (PluginError, ValueError) as exc:
+            verdict = {"stale": True, "why": f"build failed: {exc}"}
         build, columns = views.synthetic_columns(ctx.conn, name)
-        return render(request, "synthetic.html", definition=known[name], build=build, columns=columns)
+        return render(request, "synthetic.html", definition=known[name], build=build, columns=columns,
+                      verdict=verdict)
 
     @app.post("/s/{name}/build")
     def synthetic_rebuild(ctx: DB, name: str):
@@ -316,14 +356,29 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def healthz():
         return {"ok": True}
 
+    def location(ctx: Ctx, kind: str, object_id: str) -> str:
+        """Where a ref lands: cards open in their board with the panel deep-linked."""
+        if kind == "card":
+            board_id = ctx.conn.execute("SELECT board_id FROM eff_cards WHERE id = ?", (object_id,)).fetchone()[0]
+            return f"/b/{board_id}#card={object_id}"
+        return f"/b/{object_id}"
+
     @app.get("/r/{ref}")
     def resolve_ref(ctx: DB, ref: str):
         """Jump to a board or card by any ref form (shortLink, URL, name, id suffix)."""
-        for kind, prefix in (("card", "/c/"), ("board", "/b/")):
+        for kind in ("card", "board"):
             try:
-                return RedirectResponse(prefix + refs.resolve_one(ctx.conn, kind, ref), status_code=303)
+                return RedirectResponse(location(ctx, kind, refs.resolve_one(ctx.conn, kind, ref)), status_code=303)
             except LookupError:
                 continue
         raise HTTPException(404, f"nothing matches {ref!r}")
+
+    @app.get("/search", response_class=HTMLResponse)
+    def search(request: Request, ctx: DB, q: str = ""):
+        """Global search: an exact ref jumps straight there; anything else lists matches."""
+        found = query.search(ctx.conn, q)
+        if found["exact"] and not any(found[k] for k in ("attachments", "comments")) and len(found["cards"]) <= 1:
+            return RedirectResponse(location(ctx, found["exact"]["kind"], found["exact"]["id"]), status_code=303)
+        return render(request, "search.html", s=found)
 
     return app

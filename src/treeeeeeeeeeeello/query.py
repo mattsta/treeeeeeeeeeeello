@@ -239,6 +239,57 @@ def api_calls(conn: sqlite3.Connection, run_id: int | None = None, limit: int = 
     )
 
 
+def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
+    """One query across everything: any ref form (id, shortLink, URL, id
+    suffix, name) and free text over cards, boards, attachments, and comments.
+
+    `exact` is set when q resolves to exactly one card or board by ref, so
+    callers can jump straight to it."""
+    q = q.strip()
+    out: Record = {"q": q, "exact": None, "cards": [], "boards": [], "attachments": [], "comments": []}
+    if not q:
+        return out
+    for kind in ("card", "board"):
+        found = refs.resolve_many(conn, kind, q)
+        if len(found) == 1 and not out["exact"] and (kind == "card" or not refs.resolve_many(conn, "card", q)):
+            out["exact"] = {"kind": kind, "id": found[0]}
+    like = f"%{q}%"
+    ref_ids = refs.resolve_many(conn, "card", q)
+    out["cards"] = rows(
+        conn,
+        "SELECT c.id, c.short_link AS ref, c.name, c.closed, b.name AS board, l.name AS list, c.board_id"
+        " FROM eff_cards c JOIN boards b ON b.id = c.board_id LEFT JOIN lists l ON l.id = c.list_id"
+        f" WHERE c.name LIKE ? OR c.description LIKE ? OR c.short_link = ?"
+        f"{' OR c.id IN (' + ', '.join('?' for _ in ref_ids) + ')' if ref_ids else ''}"
+        " ORDER BY c.closed, c.date_last_activity DESC LIMIT ?",
+        [like, like, q, *ref_ids, limit],
+    )
+    out["boards"] = rows(
+        conn,
+        "SELECT id, short_link AS ref, name, closed FROM boards WHERE deleted = 0"
+        " AND (name LIKE ? OR short_link = ? OR id = ?) ORDER BY closed, name LIMIT ?",
+        [like, q, q, limit],
+    )
+    out["attachments"] = rows(
+        conn,
+        "SELECT a.id, a.name, a.card_id, c.short_link AS card_ref, c.name AS card, b.name AS board,"
+        " l.name AS list, c.board_id, (f.attachment_id IS NOT NULL) AS stored"
+        " FROM attachments a JOIN eff_cards c ON c.id = a.card_id JOIN boards b ON b.id = c.board_id"
+        " LEFT JOIN lists l ON l.id = c.list_id LEFT JOIN attachment_files f ON f.attachment_id = a.id"
+        " WHERE a.name LIKE ? OR a.id = ? ORDER BY a.date DESC LIMIT ?",
+        [like, q, limit],
+    )
+    out["comments"] = rows(
+        conn,
+        "SELECT cm.id, cm.card_id, c.short_link AS card_ref, c.name AS card, b.name AS board, c.board_id,"
+        " cm.date, cm.username, substr(cm.text, 1, 240) AS text"
+        " FROM comments cm JOIN eff_cards c ON c.id = cm.card_id JOIN boards b ON b.id = c.board_id"
+        " WHERE cm.text LIKE ? ORDER BY cm.date DESC LIMIT ?",
+        [like, limit],
+    )
+    return out
+
+
 def export_state(conn: sqlite3.Connection) -> Record:
     """Nested board → lists → cards document of current state (interop / UI seed)."""
     out: Record = {"boards": []}

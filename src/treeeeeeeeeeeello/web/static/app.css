@@ -328,6 +328,14 @@ td.clip { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-spa
 .stat b { font-size: 18px; }
 .stat span { color: var(--muted); font-size: 12px; }
 .page .section { border-top: 0; margin-bottom: 24px; }
+.new-tile { background: transparent; color: var(--text); border: 2px dashed var(--border); box-shadow: none; }
+.new-tile:hover { border-color: var(--accent); }
+.form-error { background: var(--warn-soft); color: var(--warn); border-radius: 8px; padding: 10px 12px; margin: 8px 0; white-space: pre-wrap; }
+#synthetic-editor-wrap { display: flex; flex-direction: column; gap: 8px; }
+textarea.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.results { list-style: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 8px; }
+.results li { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); padding: 8px 12px; }
+.results .quote { margin-top: 4px; white-space: pre-wrap; }
 
 /* request progress bar (shown after a short delay so fast requests don't flash) */
 #progress {
