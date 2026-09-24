@@ -26,6 +26,7 @@ class EmbeddingProfile:
     context: int                # tokens; inputs must fit (llama.cpp errors, never truncates)
     pooling: str | None = None  # None = the GGUF's own default
     prompts: dict[str, str] = field(default_factory=dict)  # purpose -> prefix
+    server_args: tuple[str, ...] = ()  # extra llama-server flags (e.g. workarounds), recorded in the log
     data_dir: Path | None = None  # where the server keeps pid/log files (set from config)
 
     @property
@@ -49,13 +50,13 @@ def parse(section: dict[str, Any], base: Path, data_dir: Path | None = None
         missing = {"gguf", "reference", "port", "context"} - set(p)
         if missing:
             raise ConfigError(f"[embedding.profiles.{name}] missing {sorted(missing)}")
-        unknown = set(p) - {"gguf", "reference", "port", "context", "pooling", "prompts"}
+        unknown = set(p) - {"gguf", "reference", "port", "context", "pooling", "prompts", "server_args"}
         if unknown:
             raise ConfigError(f"[embedding.profiles.{name}] unknown keys {sorted(unknown)}")
         profiles[name] = EmbeddingProfile(
             name=name, gguf=(base / p["gguf"]).resolve(), reference=p["reference"], port=int(p["port"]),
             context=int(p["context"]), pooling=p.get("pooling"), prompts=dict(p.get("prompts", {})),
-            data_dir=data_dir)
+            server_args=tuple(str(a) for a in p.get("server_args", [])), data_dir=data_dir)
     default = section.get("default")
     if default and default not in profiles:
         raise ConfigError(f"[embedding] default {default!r} is not a profile")

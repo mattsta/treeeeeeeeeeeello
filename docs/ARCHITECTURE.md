@@ -288,6 +288,34 @@ schema v8):
   (head chunks by the card title), never from the "board › list › title"
   context line, which would otherwise name every cluster after its board.
 
+**Invalid vectors are never stored; embedding recovers from them.**
+- **Rejecting:** `ModelClient.embed` raises `InvalidVectors` when any
+  returned vector holds null, NaN or infinite values. The response stays in
+  `model_calls`.
+- **Recovering:** `Embedder._embed_batch` throws the vectors away, restarts
+  the model server (`server.restart`) and retries the batch. If the batch is
+  still invalid, it sends the inputs one at a time, restarting after any
+  failure. An input that never comes back valid is skipped and logged, and
+  pooled card vectors use only the chunks that have valid vectors. Every step
+  shows in the job's progress and the server log.
+- **Cause** (llama.cpp build 11165, Metal): after a very long input, about
+  5,000 tokens, the GPU backend returns NaN for the requests that follow.
+  - A fresh server embeds the same inputs correctly, and so does the CPU
+    (`-ngl 0`).
+  - The prompt cache, slot count, unified KV and flash attention are not the
+    cause (tested with `--server-arg`).
+  - Only `U-mean/md` (chunks as large as the context) sends inputs that long.
+    With recovery, its Qwen run completes: all 2,179 chunks valid, none
+    skipped, 0 verification mismatches.
+  - The GPU vectors stored before the failure match CPU replays (cosine
+    ≥ 0.9994).
+- **Diagnostics:** `models replay ID [--split] [--no-batch] [--only 11,0,10]
+  [--compare]` re-sends a recorded call exactly and reports which inputs come
+  back invalid, alone or in the batch, and how close they are to the recorded
+  vectors. Profiles accept `server_args = [...]` for permanent llama-server
+  flags, and `embed serve --server-arg` for experiments; the log records the
+  exact command of every start.
+
 `models.py` (`ModelClient`) is the only code that talks to a model endpoint. It
 writes every request and response verbatim to `model_calls` (Authorization
 redacted), linked to the plugin run and the cards included.

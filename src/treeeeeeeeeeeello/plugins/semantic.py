@@ -9,7 +9,7 @@ Every model request goes through the Embedder and is recorded in model_calls.
 
 Strategies (the `template` argument):
 - T0–T5: one vector per card from its composed text;
-- U-mean / U-head / U-mean/md: one pooled vector per card from its sub-documents;
+- U-mean / U-head / U-mean/md / U-mean/md512c: one pooled vector per card from its sub-documents;
 - U-max: every sub-document is ranked, and a card scores its best-matching one
   (MaxP). Each hit then says which sub-document matched (kind, chunk, span, text).
   For similar cards, the anchor card's U-mean vector is the query.

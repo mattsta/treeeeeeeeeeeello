@@ -179,6 +179,7 @@ chunks and can be used anywhere a template is:
 - U-mean: the mean of all of the card's sub-documents (512-token chunks).
 - U-head: half head, half mean of the body chunks.
 - U-mean/md: U-mean with chunks as large as the model allows.
+- U-mean/md512c: U-mean with content-only context (the card's title, not its board or list); the clustering default.
 
 Search, similar cards and eval also offer **U-max** (MaxP). Every sub-document
 is ranked, and a card scores its best-matching one. Each hit shows the chunk

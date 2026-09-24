@@ -271,11 +271,16 @@ def embed_pooled(embedder: Any, cards: list[dict[str, Any]], template: str, purp
     out: dict[str, int] = {}
     now = utcnow()
     for card_id, card_subs in subs_by_card.items():
-        digest = _members_hash(template, card_subs)
+        # Only sub-documents with a valid stored vector (one that stayed invalid after
+        # recovery is left out and reported by the Embedder, never pooled as garbage).
+        present = [s for s in card_subs if s.key in vectors]
+        if not present:
+            continue
+        digest = _members_hash(template, present)
         if card_id in have and have[card_id][1] == digest:
             out[card_id] = have[card_id][0]
             continue
-        vec = pool(pooling, card_subs, vectors)
+        vec = pool(pooling, present, vectors)
         cur = conn.execute(
             "INSERT OR REPLACE INTO embeddings (item_key, card_id, profile, template, purpose, source_hash,"
             " text_hash, prefix, dims, vector, call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, '', ?, ?, NULL, ?)",

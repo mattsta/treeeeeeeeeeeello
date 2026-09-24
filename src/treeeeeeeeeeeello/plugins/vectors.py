@@ -12,6 +12,7 @@ profile's context is reported as an error.
 from __future__ import annotations
 
 import hashlib
+import logging
 import json
 import sqlite3
 from collections.abc import Callable
@@ -24,11 +25,12 @@ import sqlite_vec
 from .. import markdown
 from ..embedding import server
 from ..embedding.profiles import EmbeddingProfile
-from ..models import ModelClient, ModelError
+from ..models import InvalidVectors, ModelClient, ModelError
 from ..store import utcnow
 from . import subdocs
 
 BATCH = 16
+log = logging.getLogger("treeeeeeeeeeeello.embed")
 
 TEMPLATES: dict[str, str] = {
     "T0": "title",
@@ -141,6 +143,7 @@ class Embedder:
         Over-length input raises, unless skip_over_length: then those items are left
         out and listed in `self.skipped` (never truncated)."""
         self.skipped: list[tuple[str, int]] = []
+        self.invalid: list[str] = []  # keys whose vectors stayed invalid after recovery (not stored)
         prefix = self.profile.prompt(purpose)
         have = {r["item_key"]: r["id"] for r in self.conn.execute(
             "SELECT id, item_key, source_hash FROM embeddings WHERE profile = ? AND template = ? AND purpose = ?",
@@ -163,9 +166,13 @@ class Embedder:
             chunk = todo[start:start + BATCH]
             purpose_label = (f"{self.label + " · " if self.label else ""}embed {self.profile.name} {template}/{purpose}"
                              f" batch {start // BATCH + 1}/{batches}")
-            call_id, vectors = client.embed([prefix + items[k] for k in chunk],
-                                            sorted({card_of[k] for k in chunk}), purpose_label)
-            for key, vec in zip(chunk, vectors):
+            results = self._embed_batch(client, [prefix + items[k] for k in chunk], [card_of[k] for k in chunk],
+                                        purpose_label)
+            for key, result in zip(chunk, results):
+                if result is None:  # invalid even after recovery: reported, never stored
+                    self.invalid.append(key)
+                    continue
+                call_id, vec = result
                 cur = self.conn.execute(
                     "INSERT OR REPLACE INTO embeddings (item_key, card_id, profile, template, purpose, source_hash,"
                     " text_hash, prefix, dims, vector, call_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -176,6 +183,50 @@ class Embedder:
             self.conn.commit()
             self.progress(f"{purpose_label}: {len(chunk)} inputs", start // BATCH + 1, batches)
         return have
+
+    def _embed_batch(self, client: ModelClient, texts: list[str], card_ids: list[str],
+                     label: str) -> list[tuple[int, list[float]] | None]:
+        """(call_id, vector) per text, or None where no valid vector could be had.
+
+        Invalid vectors (null/NaN) are thrown away, never stored. Known cause: after
+        a very long input, llama.cpp's Metal backend can return NaN for the requests
+        that follow, while a fresh server embeds the same inputs correctly. So:
+        restart the server and retry the batch; if still invalid, retry each input
+        alone (restarting after any failure). Every step is reported and logged."""
+        try:
+            call_id, vectors = client.embed(texts, sorted(set(card_ids)), label)
+            return [(call_id, v) for v in vectors]
+        except InvalidVectors as exc:
+            self._recover(f"{label}: invalid vectors for {len(exc.indices)} of {len(texts)} inputs "
+                          f"(call #{exc.call_id}, discarded); restarting the model server and retrying")
+        try:
+            call_id, vectors = client.embed(texts, sorted(set(card_ids)), f"{label} (retry after restart)")
+            return [(call_id, v) for v in vectors]
+        except InvalidVectors as exc:
+            self._recover(f"{label}: still invalid after restart (call #{exc.call_id}, discarded); "
+                          f"retrying the {len(texts)} inputs one at a time")
+        out: list[tuple[int, list[float]] | None] = []
+        for i, (text, card_id) in enumerate(zip(texts, card_ids)):
+            result = None
+            for attempt in (1, 2):
+                try:
+                    call_id, [vector] = client.embed([text], [card_id], f"{label} (input {i + 1} alone)")
+                    result = (call_id, vector)
+                    break
+                except InvalidVectors as exc:
+                    self._recover(f"{label}: input {i + 1} invalid alone (call #{exc.call_id}, attempt {attempt}); "
+                                  "restarting the model server")
+            if result is None:
+                log.error("%s: input %d stays invalid after recovery; skipped (not stored)", label, i + 1)
+            out.append(result)
+        return out
+
+    def _recover(self, message: str) -> None:
+        log.warning(message)
+        self.progress(message)
+        if self.profile.data_dir is None:
+            raise ModelError(f"{message}: cannot restart a server this app did not start")
+        server.restart(self.profile.data_dir, self.profile)
 
     def embed_cards(self, cards: list[dict[str, Any]], template: str = DEFAULT_TEMPLATE,
                     purpose: str = "document", skip_over_length: bool = False) -> dict[str, int]:

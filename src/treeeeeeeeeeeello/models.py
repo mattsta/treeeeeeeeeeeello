@@ -10,6 +10,7 @@ path that talks to a model without writing that record.
 from __future__ import annotations
 
 import json
+import math
 import re
 import sqlite3
 import time
@@ -27,10 +28,32 @@ REDACTED = "[redacted]"
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 
 
+def invalid_vectors(vectors: list[Any]) -> list[int]:
+    """Indices of vectors that are empty or hold anything but finite numbers (llama.cpp
+    returns null for NaN components; storing those would corrupt the index)."""
+    return [i for i, v in enumerate(vectors)
+            if not v or any(not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x) for x in v)]
+
+
+def cosine(a: list[float], b: list[float]) -> float:
+    dot = sum(x * y for x, y in zip(a, b))
+    norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
+    return dot / norm if norm else 0.0
+
+
 class ModelError(RuntimeError):
     def __init__(self, message: str, call_id: int | None = None):
         super().__init__(message + (f" (model call #{call_id})" if call_id else ""))
         self.call_id = call_id
+
+
+class InvalidVectors(ModelError):
+    """The model answered, but some vectors hold null/NaN/infinite values. The
+    response stays in model_calls; the vectors must never be stored."""
+
+    def __init__(self, message: str, call_id: int | None, indices: list[int]):
+        super().__init__(message, call_id)
+        self.indices = indices
 
 
 @dataclass
@@ -110,6 +133,12 @@ class ModelClient:
         vectors = [row["embedding"] for row in sorted(data["data"], key=lambda r: r["index"])]
         if len(vectors) != len(texts):
             raise ModelError(f"{purpose}: expected {len(texts)} vectors, got {len(vectors)}", call_id)
+        bad = invalid_vectors(vectors)
+        if bad:
+            raise InvalidVectors(f"{purpose}: the model returned invalid vectors (null, NaN or infinite values) for "
+                                 f"input(s) {bad} of {len(texts)}; they were not stored. The exact request and "
+                                 f"response: `models call {call_id}`; re-send it with `models replay {call_id}`.",
+                                 call_id, bad)
         return call_id, vectors
 
     def chat(self, messages: list[dict[str, str]], card_ids: list[str], purpose: str,

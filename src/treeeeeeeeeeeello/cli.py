@@ -753,6 +753,64 @@ def models_profile_text(
     emit(profile(units), as_json, title=f"Text units in {len(card_ids)} cards (characters / whitespace words)")
 
 
+@models_app.command("replay")
+def models_replay(
+    call_id: Annotated[int, typer.Argument(help="A recorded embedding call (`models calls`).")],
+    split: Annotated[bool, typer.Option(help="Also send each input on its own, to see if the batch matters.")] = False,
+    batch: Annotated[bool, typer.Option(help="Send the whole batch (--no-batch with --split: inputs one by one only, in order).")] = True,
+    only: Annotated[str | None, typer.Option(help="Only these input indices, in this order (e.g. 11,0,10).")] = None,
+    compare: Annotated[bool, typer.Option(help="Cosine of each replayed vector to the originally recorded one.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Resend a recorded embedding request exactly as it was sent; report which inputs
+    come back invalid (null/NaN). Replays are recorded like any other call."""
+    from .embedding import server
+    from .models import ModelClient, cosine, invalid_vectors
+
+    with Store(state.config().db_path) as store:
+        row = store.conn.execute("SELECT model, request_body, response_body FROM model_calls WHERE id = ?",
+                                 (call_id,)).fetchone()
+        if row is None:
+            fail(f"no model call #{call_id}")
+            return
+        inputs = json.loads(row["request_body"])["input"]
+        order = [int(i) for i in only.split(",")] if only else list(range(len(inputs)))
+        inputs = [inputs[i] for i in order]
+        profile = next((p for p in embedding_profiles(None) if p.name == row["model"]), None)
+        if profile is None:
+            fail(f"call #{call_id} used {row['model']!r}, which is not a configured embedding profile")
+            return
+        if not server.healthy(profile):
+            server.start(profile.data_dir, profile)
+        client = ModelClient(profile.model_config(), store.conn)
+        count = lambda text: server.tokenize_count(profile, text)  # noqa: E731
+        tokens = [count(t) for t in inputs]
+        rows = [{"input": order[i], "tokens": tokens[i], "chars": len(t), "text": t[:60].replace("\n", " ")}
+                for i, t in enumerate(inputs)]
+        title = f"Replay of #{call_id}: {len(inputs)} inputs, {sum(tokens)} tokens, context {profile.context}"
+        if batch:  # exactly as sent; validation bypassed to see what came back
+            new_id, data = client.request("POST", "/embeddings", {"model": profile.name, "input": inputs},
+                                          f"replay of #{call_id} (batch of {len(inputs)})", [])
+            replayed = [r["embedding"] for r in sorted(data["data"], key=lambda r: r["index"])]
+            bad = set(invalid_vectors(replayed))
+            if compare:
+                recorded = {r["index"]: r["embedding"] for r in json.loads(row["response_body"])["data"]}
+                for i, vec in enumerate(replayed):
+                    old = recorded.get(order[i])
+                    rows[i]["cosine_to_recorded"] = (None if i in bad or old is None or invalid_vectors([old])
+                                                     else round(cosine(vec, old), 6))
+            for i, row in enumerate(rows):
+                row["batch"] = "INVALID" if i in bad else "ok"
+            title += f"; batch replayed as call #{new_id}: {len(bad)} invalid"
+        if split or not batch:
+            for i, text in enumerate(inputs):
+                one_id, one = client.request("POST", "/embeddings", {"model": profile.name, "input": [text]},
+                                             f"replay of #{call_id} input {i} alone", [])
+                rows[i]["alone"] = "INVALID" if invalid_vectors([one["data"][0]["embedding"]]) else "ok"
+                rows[i]["call"] = one_id
+    emit(rows, as_json, title=title)
+
+
 @models_app.command("verify")
 def models_verify(as_json: JsonOpt = False) -> None:
     """Audit every stored embedding against the verbatim response recorded in model_calls."""
@@ -785,13 +843,14 @@ ProfilesArg = Annotated[list[str] | None, typer.Argument(help="Profile names (de
 
 
 @embed_app.command("serve")
-def embed_serve(profiles: ProfilesArg = None) -> None:
+def embed_serve(profiles: ProfilesArg = None,
+                server_arg: Annotated[list[str] | None, typer.Option(help="Extra llama-server flag for this start (repeatable; for experiments; permanent ones go in the profile's server_args).")] = None) -> None:
     """Start llama-server for each profile (idempotent; waits until healthy)."""
     from .embedding import server
 
     for profile in embedding_profiles(profiles):
         try:
-            pid = server.start(state.config().data_dir, profile)
+            pid = server.start(state.config().data_dir, profile, extra=tuple(server_arg or ()))
         except server.ServerError as exc:
             fail(str(exc))
             return
@@ -823,7 +882,7 @@ def embed_status(as_json: JsonOpt = False) -> None:
 @embed_app.command("cards")
 def embed_cards(
     profile_name: Annotated[str | None, typer.Option("--profile", help="Profile (default: [embedding] default).")] = None,
-    template: Annotated[str, typer.Option(help="Card text T0–T5, or sub-documents U-mean / U-head / U-mean/md (see `embed templates`).")] = "T3",
+    template: Annotated[str, typer.Option(help="Card text T0–T5, or sub-documents U-mean / U-head / U-mean/md / U-mean/md512c (see `embed templates`).")] = "T3",
     purpose: Annotated[str, typer.Option(help="document | clustering")] = "document",
     board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
     status_: Annotated[str, typer.Option("--status", help="open | archived | all")] = "open",
