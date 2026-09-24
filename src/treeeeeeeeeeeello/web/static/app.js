@@ -84,12 +84,32 @@
     m.innerHTML = "";
   };
 
+  // Each [data-view] element is one mode; the Run frame loads on first show.
   window.viewerMode = function (button, mode) {
     var dialog = button.closest(".viewer");
     dialog.querySelectorAll(".seg button").forEach(function (b) { b.classList.toggle("on", b === button); });
-    dialog.querySelector(".rendered-view").hidden = mode !== "rendered";
-    dialog.querySelector(".source-view").hidden = mode !== "source";
+    dialog.querySelectorAll("[data-view]").forEach(function (el) { el.hidden = el.dataset.view !== mode; });
+    var frame = mode === "run" && dialog.querySelector(".run-frame:not([src])");
+    if (frame) {
+      frame.src = frame.dataset.src;
+      dialog.querySelector(".run-status").textContent = "Starting…";
+    }
   };
+
+  // The sandboxed runner reports its outcome (it can't touch this page otherwise).
+  window.addEventListener("message", function (evt) {
+    var data = evt.data;
+    if (!data || data.type !== "tsx-runner") return;
+    var frame = document.querySelector(".run-frame");
+    if (!frame || evt.source !== frame.contentWindow) return;
+    var statusEl = document.querySelector(".run-status");
+    if (data.ok) {
+      statusEl.textContent = "Running";
+    } else {
+      statusEl.textContent = data.stage + " failed: " + data.message;
+      toast("TSX " + data.stage.toLowerCase() + " failed: " + data.message);
+    }
+  });
 
   // Click outside the open panel closes it. Tiles are excluded: clicking one
   // switches the panel to that card instead. Modals (the attachment viewer)

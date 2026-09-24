@@ -14,6 +14,11 @@
         <button class="on" data-mode="rendered" onclick="viewerMode(this, 'rendered')">Rendered</button>
         <button data-mode="source" onclick="viewerMode(this, 'source')">Source</button>
       </div>
+      {% elif v.runnable %}
+      <div class="seg" role="group" aria-label="View mode">
+        <button class="on" data-mode="source" onclick="viewerMode(this, 'source')">Source</button>
+        <button data-mode="run" onclick="viewerMode(this, 'run')" title="Render the component live in a sandboxed frame">▶ Run</button>
+      </div>
       {% endif %}
       <button data-nav="prev" {% if v.prev %}hx-get="/a/{{ v.prev.id }}" hx-target="#modal" hx-swap="innerHTML"{% else %}disabled{% endif %}
               title="Previous attachment (←)">‹</button>
@@ -32,10 +37,18 @@
       {% if a.trello_url %}<p><a href="{{ a.trello_url }}" target="_blank" rel="noopener">View on Trello ↗</a></p>{% endif %}
     </div>
     {% elif a.kind == "markdown" %}
-    <article class="md doc rendered-view">{{ v.html | safe }}</article>
-    <div class="code source-view" hidden>{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
+    <article class="md doc rendered-view" data-view="rendered">{{ v.html | safe }}</article>
+    <div class="code source-view" data-view="source" hidden>{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
     {% elif a.kind == "text" %}
-    <div class="code">{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
+    <div class="code" data-view="source">{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
+    {% if v.runnable %}
+    <div class="run-view" data-view="run" hidden>
+      <iframe class="run-frame" data-src="/a/{{ a.id }}/run" sandbox="allow-scripts" title="Live preview of {{ a.name }}"
+              referrerpolicy="no-referrer"></iframe>
+      <div class="run-bar muted small"><span class="run-status">Not started</span>
+        · sandboxed: no access to this app or your data · packages load from esm.sh on first run</div>
+    </div>
+    {% endif %}
     {% elif a.kind == "image" %}
     <div class="image-view"><img src="/a/{{ a.id }}/raw" alt="{{ a.name }}"></div>
     {% elif a.kind == "pdf" %}

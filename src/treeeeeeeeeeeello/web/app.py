@@ -24,7 +24,7 @@ from .. import attachments, highlight, markdown, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
 from ..store import SchemaOutdated, Store, connect, ensure_schema
-from . import views
+from . import runner, views
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
@@ -102,7 +102,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
                                  read_only=read_only)
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
-    runner = SyncRunner(config, env_file)
+    syncer = SyncRunner(config, env_file)
 
     def render(request: Request, name: str, status_code: int = 200, headers: dict[str, str] | None = None,
                **context: Any) -> HTMLResponse:
@@ -132,7 +132,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, ctx: DB):
         return render(request, "index.html", workspaces=views.workspaces_with_boards(ctx.conn),
-                      sync=runner.status)
+                      sync=syncer.status)
 
     @app.get("/b/{board_id}", response_class=HTMLResponse)
     def board(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",
@@ -177,6 +177,24 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         if sandboxed:
             headers["Content-Security-Policy"] = "sandbox"
         return FileResponse(path, media_type=media_type, headers=headers)
+
+    @app.get("/a/{attachment_id}/run", response_class=HTMLResponse)
+    def attachment_run(request: Request, ctx: DB, attachment_id: str):
+        """Sandboxed live preview of a .tsx/.jsx attachment (see web/runner.py)."""
+        att = guard(lambda: attachments.get(ctx.conn, attachment_id))
+        if att.ext not in runner.RUNNABLE_EXTS:
+            raise HTTPException(400, f"{att.name} is not a runnable .tsx/.jsx file")
+        try:
+            source = attachments.read_text(attachments.local_file(config.data_dir, att))
+        except (FileNotFoundError, PermissionError, ValueError) as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return render(
+            request, "runner.html", file_name=att.name, source=source, import_map=runner.import_map(),
+            cdn=runner.module_cdn_prefix(), external=runner.external_query(),
+            sucrase_url=runner.sucrase_url(), tailwind_url=runner.tailwind_url(),
+            headers={"Content-Security-Policy": runner.content_security_policy(),
+                     "X-Content-Type-Options": "nosniff", "Referrer-Policy": "no-referrer"},
+        )
 
     @app.get("/assets/highlight.css")
     def highlight_css():
@@ -264,15 +282,15 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     @app.post("/sync", response_class=HTMLResponse)
     def start_sync(request: Request, full: Annotated[bool, Form()] = False):
-        runner.start(full=full)
-        return render(request, "_sync_status.html", sync=runner.status)
+        syncer.start(full=full)
+        return render(request, "_sync_status.html", sync=syncer.status)
 
     @app.get("/sync/status", response_class=HTMLResponse)
     def sync_status(request: Request):
         # 286 tells htmx to stop polling once the sync has finished.
-        code = 200 if runner.status.running else 286
-        return render(request, "_sync_status.html", sync=runner.status, status_code=code,
-                      headers=None if runner.status.running else {"HX-Trigger": "syncFinished"})
+        code = 200 if syncer.status.running else 286
+        return render(request, "_sync_status.html", sync=syncer.status, status_code=code,
+                      headers=None if syncer.status.running else {"HX-Trigger": "syncFinished"})
 
     @app.get("/healthz")
     def healthz():

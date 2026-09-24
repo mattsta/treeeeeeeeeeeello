@@ -10,6 +10,7 @@ from typing import Any
 
 from .. import attachments, highlight, markdown, query
 from ..local import LocalLayer
+from . import runner
 
 Record = dict[str, Any]
 
@@ -193,6 +194,7 @@ def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str
         "prev": siblings[index - 1] if index > 0 else None,
         "next": siblings[index + 1] if index + 1 < len(siblings) else None,
         "error": None, "html": None, "lines": None,
+        "runnable": att.ext in runner.RUNNABLE_EXTS and att.is_local,
     }
     try:
         path = attachments.local_file(data_dir, att)

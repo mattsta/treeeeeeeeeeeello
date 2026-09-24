@@ -104,6 +104,10 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
   and KaTeX math), code and text files are highlighted with line numbers,
   and images and PDFs are shown inline. `←` / `→` move between a card's
   attachments.
+- **Live TSX/JSX:** **▶ Run** renders a `.tsx`/`.jsx` attachment as a working
+  React component, like an artifact preview. Any npm import resolves from
+  esm.sh, and Tailwind classes work. It runs in a sandboxed frame with no
+  access to the app or your data, and nothing is loaded until you press Run.
 - **Audit:** pending local changes compared with Trello, flagging conflicts
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.

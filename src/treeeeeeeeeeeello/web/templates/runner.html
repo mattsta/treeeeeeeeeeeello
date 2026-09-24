@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ file_name }}</title>
+  <script type="importmap">{{ import_map | safe }}</script>
+  <script src="{{ tailwind_url }}"></script>
+  <style>
+    html, body { margin: 0; min-height: 100%; font-family: ui-sans-serif, system-ui, sans-serif; }
+    #status { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+      color: #6b7280; font: 13px ui-monospace, Menlo, monospace; }
+    #error { display: none; margin: 16px; padding: 12px 14px; border-radius: 8px; white-space: pre-wrap;
+      background: #fef2f2; color: #991b1b; border: 1px solid #fca5a5; font: 12.5px/1.5 ui-monospace, Menlo, monospace; }
+    #error b { display: block; margin-bottom: 6px; font-family: ui-sans-serif, system-ui, sans-serif; }
+  </style>
+</head>
+<body>
+  <div id="status">loading runtime…</div>
+  <div id="error"></div>
+  <div id="root"></div>
+  <script type="application/json" id="source">{{ source | tojson }}</script>
+  <script type="module">
+    const FILE = {{ file_name | tojson }};
+    const CDN = {{ cdn | tojson }};
+    const EXTERNAL = {{ external | tojson }};
+    const MAPPED = /^(react|react-dom)(\/|$)/;
+    const status = document.getElementById("status");
+
+    function fail(stage, err) {
+      const message = (err && (err.message || String(err))) || "unknown error";
+      status.style.display = "none";
+      const box = document.getElementById("error");
+      box.style.display = "block";
+      box.innerHTML = "";
+      const title = document.createElement("b");
+      title.textContent = stage + " failed";
+      box.append(title, document.createTextNode(message));
+      parent.postMessage({ type: "tsx-runner", ok: false, stage, message, file: FILE }, "*");
+    }
+    addEventListener("error", (e) => fail("Runtime", e.error || e.message));
+    addEventListener("unhandledrejection", (e) => fail("Runtime", e.reason));
+
+    // Bare specifiers other than React go to the CDN with React external,
+    // so every library shares the page's single React instance.
+    function resolveImports(code) {
+      return code.replace(/(\bfrom\s*|\bimport\s*\(?\s*)(["'])([^"']+)\2/g, (whole, lead, quote, spec) => {
+        if (spec.startsWith(".") || spec.startsWith("/")) {
+          throw new Error(`relative import "${spec}" can't be resolved: only this single file is available`);
+        }
+        if (/^https?:/.test(spec) || MAPPED.test(spec)) return whole;
+        return `${lead}${quote}${CDN}/${spec}${EXTERNAL}${quote}`;
+      });
+    }
+
+    function pickComponent(mod) {
+      if (typeof mod.default === "function") return mod.default;
+      const named = Object.entries(mod).find(([k, v]) => typeof v === "function" && /^[A-Z]/.test(k));
+      if (named) return named[1];
+      throw new Error("no component found: export a component as default (or a capitalized named export)");
+    }
+
+    let stage = "Transpile";
+    try {
+      const { transform } = await import({{ sucrase_url | tojson }});
+      const source = JSON.parse(document.getElementById("source").textContent);
+      const js = transform(source, {
+        transforms: ["typescript", "jsx"], jsxRuntime: "automatic", production: true, filePath: FILE,
+      }).code;
+
+      stage = "Import";
+      const url = URL.createObjectURL(new Blob([resolveImports(js)], { type: "text/javascript" }));
+      const mod = await import(url);
+      const [React, { createRoot }] = await Promise.all([import("react"), import("react-dom/client")]);
+
+      stage = "Render";
+      class Boundary extends React.Component {
+        constructor(props) { super(props); this.state = { error: null }; }
+        static getDerivedStateFromError(error) { return { error }; }
+        componentDidCatch(error) { fail("Render", error); }
+        render() { return this.state.error ? null : this.props.children; }
+      }
+      const Component = pickComponent(mod);
+      createRoot(document.getElementById("root")).render(
+        React.createElement(Boundary, null, React.createElement(Component)));
+      status.style.display = "none";
+      parent.postMessage({ type: "tsx-runner", ok: true, file: FILE }, "*");
+    } catch (err) {
+      fail(stage, err);
+    }
+  </script>
+</body>
+</html>

@@ -275,6 +275,25 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   app's origin (HTML, SVG, XML, JS) are served as `text/plain` with a
   `sandbox` CSP and `nosniff`.
 
+**Live TSX/JSX** (`web/runner.py`, `templates/runner.html`): the viewer's Run
+tab loads `/a/{id}/run` into an `<iframe sandbox="allow-scripts">`. Without
+`allow-same-origin` the frame gets an opaque origin, so it can't read the app's
+DOM, cookies, or API. Its CSP allows only esm.sh and jsdelivr, and there's no
+`connect-src` for this server. Inside the frame:
+
+1. Sucrase (loaded on demand) transpiles TypeScript and JSX with the
+   automatic runtime.
+2. `react` and `react-dom` are pinned through an import map. Every other bare
+   import is rewritten to `esm.sh/<pkg>?external=react,react-dom`, so any npm
+   package works and all of them share one React.
+3. Tailwind's browser runtime styles `className`s.
+4. The default export, or else the first capitalized export, is mounted
+   inside an error boundary.
+
+Transpile, import, and render failures are shown in the frame and posted to
+the parent, which puts them in the status bar and a toast. Runtime versions
+are pinned in `runner.py`.
+
 **Read-only mode** (`serve --read-only`) guards against changes in three
 independent places:
 
@@ -298,6 +317,7 @@ as usual.
 | `POST /ops/{id}/revert` | revert one local op |
 | `GET /a/{id}` | attachment viewer (modal partial for htmx, full page otherwise) |
 | `GET /a/{id}/raw` | the stored file, inline; confined to the data dir |
+| `GET /a/{id}/run` | sandboxed live runner for a `.tsx`/`.jsx` attachment |
 | `GET /assets/highlight.css` | Pygments token styles (light + dark) |
 | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
 | `GET /r/{ref}` | resolve any ref form and redirect |
