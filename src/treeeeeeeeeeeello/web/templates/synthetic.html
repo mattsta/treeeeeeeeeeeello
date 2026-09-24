@@ -5,6 +5,9 @@
 <div class="board-bar">
   <span class="badge synthetic-badge" title="Derived by rules from the mirror; placements are read-only">synthetic</span>
   <h1>{{ definition.name }}</h1>
+  {% if origin and origin.mode == "live" %}<span class="badge" title="Defined by explorer settings: re-clusters when your cards change, so clusters and names may shift">live clustering</span>{% endif %}
+  {% if origin and origin.mode == "snapshot" %}<span class="badge" title="Frozen readout: {{ origin.snapshot.settings if origin.snapshot else "" }} · {{ origin.snapshot.profile if origin.snapshot else "" }} · {{ origin.snapshot.template if origin.snapshot else "" }}">snapshot {{ origin.snapshot.taken_at if origin.snapshot else "" }}</span>{% endif %}
+  {% if origin and origin.explore %}<a class="button" href="{{ origin.explore }}" title="The explorer view this board was saved from: the same model and settings">Open in explorer</a>{% endif %}
   {% if build %}
   <span class="muted">build {{ build.id }} · {{ build.built_at | ts }} · {{ build.cards_placed }} of {{ build.cards_in }} cards</span>
   {% else %}

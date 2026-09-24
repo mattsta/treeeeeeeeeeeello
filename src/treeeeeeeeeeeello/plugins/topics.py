@@ -19,11 +19,14 @@ import re
 import threading
 from collections import Counter
 from dataclasses import dataclass, field
+from typing import Any
 
 import numpy as np
 from sklearn.cluster import HDBSCAN, KMeans
 from sklearn.decomposition import PCA
 from sklearn.feature_extraction.text import ENGLISH_STOP_WORDS, CountVectorizer
+
+from ..markdown import unescape_trello
 
 URL_RE = re.compile(r"https?://\S+|www\.\S+|\S+\.(com|org|net|io|co|ai|dev)(/\S*)?", re.IGNORECASE)
 OUTLIERS = "(unclustered)"
@@ -176,3 +179,9 @@ def topic_names(texts: list[str], assignment: np.ndarray, top: int = 3,
             words = " / ".join(f"{h} links" for h, _ in hosts.most_common(2)) or "misc"
         names[topic] = f"{i + 1} · {words}"
     return names
+
+
+def naming_text(card: dict[str, Any]) -> str:
+    """What a card contributes to its topic's name: its title and description
+    (explorer, topic boards and compare all name topics from the same text)."""
+    return f"{card.get('name') or ''}\n{unescape_trello(card.get('description') or '')}"

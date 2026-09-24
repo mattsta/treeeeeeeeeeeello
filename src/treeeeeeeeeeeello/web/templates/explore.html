@@ -3,10 +3,16 @@
 {% block main %}
 <div class="page explore-page">
   <h1>Explore clusters</h1>
-  <p class="muted">Each dot is a card, placed by its embedding (projected to 2-D). Clusters are computed in the model's own
-    space with the same pipeline as topic boards; the map is only a view. <b>t-SNE</b> keeps neighbourhoods but distorts
-    distances. Positions and gaps between groups on a t-SNE map carry no meaning. Select up to three clusters in the list
-    to highlight them; hover a dot for its card, click to open it.</p>
+  <details class="explore-help small">
+    <summary>How this works</summary>
+    <p>Cards are grouped by meaning: each card's embedding is clustered with the settings below (the same pipeline as
+      topic boards). The map is only a picture of it: every dot is a card projected to 2-D (<b>t-SNE</b> keeps
+      neighbours together but distances and gaps mean nothing). Pick a cluster on the left to open it in the
+      <b>workbench</b> under the map: every card in it as a list, most typical first, with where it lives and why the
+      cluster exists. Click a card (or step with ↑/↓, j/k) to read it in the side panel. Tick up to three clusters to
+      colour them on the map. <b>Save as board</b> turns this view into a synthetic board: <i>live</i> keeps these
+      settings and re-clusters as your cards change; <i>snapshot</i> freezes exactly what you see.</p>
+  </details>
 
   <form id="explore-controls" class="explore-controls">
     <label>model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p == default }}>{{ p }}</option>{% endfor %}</select></label>
@@ -26,22 +32,63 @@
   <p id="explore-status" class="small" aria-live="polite">loading…</p>
   <div id="explore-job" class="job-bar" hidden><span></span></div>
 
-  <div class="explore-layout">
-    <div class="explore-map-wrap">
-      <canvas id="explore-map" data-opens-panel aria-label="Card embedding map" role="img"></canvas>
-      <div id="explore-tip" class="explore-tip" hidden></div>
-      <div id="explore-legend" class="explore-legend small"></div>
-      <div id="explore-explain" class="small explore-explain"></div>
-    </div>
-    <aside class="explore-side">
-      <h4>Clusters <span class="muted small" id="explore-count"></span></h4>
+  <div class="explore-grid">
+    <aside class="explore-side" aria-label="Clusters">
+      <div class="side-head">
+        <h4>Clusters <span class="muted small" id="explore-count"></span></h4>
+        <input id="cluster-filter" type="search" placeholder="filter clusters…" autocomplete="off">
+      </div>
       <table class="grid small explore-clusters">
-        <thead><tr><th></th><th>cluster</th><th>cards</th><th title="Share of the cluster's cards on its most common board. Near 100% means the cluster may be grouping by where cards live rather than what they say.">from</th></tr></thead>
+        <thead><tr>
+          <th title="Colour on the map (up to three)">map</th><th>cluster</th><th>cards</th>
+          <th title="Cohesion: how close members are to the cluster's centre (mean cosine)">cohesion</th>
+          <th title="Its most common board and share. Near 100% may mean grouping by location rather than topic.">from</th>
+        </tr></thead>
         <tbody id="explore-clusters"></tbody>
       </table>
-      <h4 id="explore-members-title" hidden>Cards in selection</h4>
-      <ol id="explore-members" class="small explore-members"></ol>
     </aside>
+
+    <div class="explore-center">
+      <div class="explore-map-wrap">
+        <canvas id="explore-map" data-opens-panel aria-label="Card embedding map" role="img"></canvas>
+        <div id="explore-tip" class="explore-tip" hidden></div>
+        <div id="explore-legend" class="explore-legend small"></div>
+      </div>
+
+      <section id="workbench" class="workbench" aria-label="Cluster workbench" hidden>
+        <header class="wb-head">
+          <h3 id="wb-title"></h3>
+          <div id="wb-facts" class="small"></div>
+        </header>
+        <div id="wb-explain" class="small wb-explain"></div>
+        <div class="wb-actions small">
+          {% if not read_only %}
+          <span class="wb-save">
+            <input id="wb-board-name" type="text" size="34" aria-label="Board name">
+            <button type="button" id="wb-save-live" title="A synthetic board defined by these settings: it re-clusters when your cards change, so clusters and names may shift">Save as live board</button>
+            <button type="button" id="wb-save-snapshot" title="A synthetic board with every card pinned to the cluster it is in right now; the settings are recorded with it">Save as snapshot</button>
+          </span>
+          {% endif %}
+          <button type="button" id="wb-csv" title="This cluster's cards: cluster, typicality, ref, title, board, list, link">Download CSV</button>
+          <button type="button" id="wb-copy" title="Copy the card refs (short links), one per line">Copy refs</button>
+          <span id="wb-action-status" aria-live="polite"></span>
+        </div>
+        <div class="wb-toolbar small">
+          <input id="wb-filter" type="search" placeholder="filter these cards…" autocomplete="off">
+          <label>sort <select id="wb-sort">
+            <option value="typical">most typical first</option><option value="title">title</option>
+            <option value="board">board, list</option><option value="list">list</option></select></label>
+          <span id="wb-count" class="muted"></span>
+          <span class="muted wb-keys">↑/↓ or j/k: next / previous card (opens it) · Enter: open · Esc: close panel</span>
+        </div>
+        <div class="wb-table-wrap">
+          <table class="grid small wb-table">
+            <thead><tr><th>#</th><th>card</th><th>where it lives</th><th title="Cosine to the cluster centre: how typical this card is of the cluster">typical</th><th>ref</th></tr></thead>
+            <tbody id="wb-rows"></tbody>
+          </table>
+        </div>
+      </section>
+    </div>
   </div>
 
   <section class="section">

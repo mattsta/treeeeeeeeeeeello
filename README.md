@@ -242,7 +242,14 @@ options:
   data.
 - `cluster_selection`: `eom` (the default) or `leaf` (many small topics, more
   cards unclustered).
-- `cluster_reducer` (`umap` or `pca`) and `cluster_dims` (16; 0 = full space).
+- `cluster_reducer` (`umap` or `pca`), `cluster_dims` (16; 0 = full space) and
+  `cluster_epsilon`.
+- `profile`: the embedding model to cluster with (default: `[embedding] default`).
+
+`group_by = "fixed"` places cards into recorded `[[layout.groups]]` (`name`,
+`cards`), in the recorded order. New cards go to "(new since snapshot)".
+Explorer snapshots use it, with a `[snapshot]` table recording how they were
+made. Board names cannot contain "/".
 - `cluster_method = "kmeans"` with `clusters = k` forces every card into a topic.
 - `reassign_outliers = 0.6` (opt-in) moves an unclustered card into its nearest
   topic when their cosine similarity reaches the threshold. The card's reason
@@ -255,12 +262,30 @@ uv run treeeeeeeeeeeello cluster sweep                     # every setting × ev
 uv run treeeeeeeeeeeello cluster sweeps                    # most stable settings within noise limits
 ```
 
-`/explore` in the web UI shows the same clustering interactively. Every card is
-a dot on a 2-D map (PCA, or t-SNE for local neighbourhoods). You pick the model,
-card text, board, method and minimum size, highlight up to three clusters, and
-hover or click a dot to see or open its card. **Compare all models** clusters the
-same cards with every embedding profile and reports how far they agree
-(adjusted Rand index).
+`/explore` is a working surface for the same clustering:
+- **Clusters (left):** every cluster with its size, cohesion and main board;
+  tick up to three to colour them on the map.
+- **Map:** every card as a dot (PCA, or t-SNE for local neighbourhoods). Click
+  a dot to open its cluster and card.
+- **Workbench** (under the map), for the chosen cluster:
+  - why it exists: terms with the share of cards containing each, and the
+    lists it comes from, linked;
+  - every member as a list, most typical first, sortable and filterable, with
+    where each card lives;
+  - ↑/↓ or j/k step through the cards with the card panel following, and
+    the current card is ringed on the map;
+  - **Download CSV** and **Copy refs**.
+- **Save as board:**
+  - *live*: a synthetic board defined by these settings (model included) that
+    re-clusters as your cards change;
+  - *snapshot*: every card pinned to the cluster it is in right now, with the
+    exact settings recorded.
+
+  Both open as synthetic boards with a column per cluster and link back with
+  **Open in explorer**. Explorer views are URLs (`/explore?profile=…&min_cluster_size=…`),
+  so any view can be bookmarked or shared.
+- **Compare all models:** clusters the same cards with every embedding profile
+  and reports how far they agree (adjusted Rand index).
 
 Built-in plugins: `text`, `label`, `has`, and `stale` (selectors), `similar`
 (embedding scorer), and `priority.v1`

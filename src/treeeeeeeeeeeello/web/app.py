@@ -313,8 +313,14 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             elif job.status == "failed":
                 verdict = {"stale": True, "why": f"build failed: {job.error}"}
         build, columns = views.synthetic_columns(ctx.conn, name)
+        try:
+            parsed = plugin_synthetic.parse(name, known[name]["toml"])
+            origin = {"explore": parsed.explore, "snapshot": parsed.snapshot,
+                      "mode": "snapshot" if parsed.group_by == "fixed" else "live" if parsed.explore else None}
+        except PluginError:
+            origin = {"explore": None, "snapshot": None, "mode": None}
         return render(request, "synthetic.html", definition=known[name], build=build, columns=columns,
-                      verdict=verdict, job=job.view() if job else None)
+                      verdict=verdict, job=job.view() if job else None, origin=origin)
 
     def submit_build(conn: sqlite3.Connection, name: str, force: bool = False) -> Job:
         """Build a synthetic board as a job; the page shows its progress and reloads when done."""
@@ -322,6 +328,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             "build", f"build|{name}|{snapshot(conn)}|{time.time() if force else ''}",
             f"build synthetic board {name!r}",
             lambda jc: {"build": plugin_synthetic.build(jc.conn, name, embedding=default_profile(config),
+                                                        profiles=profiles_by_name(),
                                                         progress=jc.progress)},
             {"name": name})
 
@@ -584,6 +591,9 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             return RedirectResponse(location(ctx, found["exact"]["kind"], found["exact"]["id"]), status_code=303)
         return render(request, "search.html", s=found, templates_=semantic.STRATEGIES)
 
+    def profiles_by_name() -> dict:
+        return embedding_profiles_from(config)[1]
+
     def all_profiles() -> list:
         return list(embedding_profiles_from(config)[1].values())
 
@@ -623,6 +633,40 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         except ValueError as exc:
             raise HTTPException(400, f"bad clustering parameter: {exc}") from exc
 
+    def map_key(conn: sqlite3.Connection, profile: str, projection: str, points: str, params: dict[str, Any]) -> str:
+        """The job key of one explorer map: what it was computed from, exactly."""
+        return f"explore|{profile}|{projection}|{points}|{sorted(params.items())}|{snapshot(conn)}"
+
+    @app.post("/explore/board")
+    def explore_board(request: Request, ctx: DB, mode: Annotated[str, Form()], name: Annotated[str, Form()],
+                      profile: str, projection: str = "pca", points: str = "cards"):
+        """Turn the explorer's current view into a synthetic board and open it.
+        live: a board defined by these parameters (re-clusters as cards change);
+        snapshot: the current readout frozen (each card pinned to its cluster)."""
+        name = name.strip()
+        if not name:
+            raise HTTPException(400, "give the board a name")
+        if profile not in profiles_by_name():
+            raise HTTPException(404, f"no embedding profile {profile!r}")
+        params = explore_params(request)
+        cluster = {k: v for k, v in params.items() if k not in ("template", "boards")}
+        result, job_id = None, None
+        if mode == "snapshot":
+            job = jobs.find(map_key(ctx.conn, profile, projection, points, params))
+            if job is None or job.status != "done" or job.result is None:
+                raise HTTPException(409, "the map for these settings is not loaded (or no longer in memory); "
+                                         "load it, then save the snapshot")
+            result, job_id = job.result, job.id
+        try:
+            text = explore.board_definition(mode, profile, params["template"], params["boards"], cluster,
+                                            result, utcnow_minus(0), job_id, f"/explore?{request.url.query}")
+            plugin_synthetic.define(ctx.conn, name, text)
+        except (ValueError, PluginError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        log.info("explorer saved a %s board %r (%s)", mode, name, profile)
+        submit_build(ctx.conn, name, force=True)
+        return JSONResponse({"redirect": f"/s/{quote(name)}", "name": name, "mode": mode})
+
     @app.get("/explore/data.json")
     def explore_data(request: Request, ctx: DB, profile: str, projection: str = "pca", points: str = "cards"):
         chosen = embedding_profiles_from(config)[1].get(profile)
@@ -633,7 +677,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         scope = f" · {len(params['boards'])} board(s)" if params["boards"] else ""
         described = f"{params['template']} · {explore.describe(explore.settings(**cluster))}{scope}"
         job = jobs.submit(
-            "explore", f"explore|{profile}|{projection}|{points}|{sorted(params.items())}|{snapshot(ctx.conn)}",
+            "explore", map_key(ctx.conn, profile, projection, points, params),
             f"cluster map ({'sub-documents' if points == 'subdocs' else 'cards'}): {profile} · {described} · map {projection.upper()}",
             lambda jc: explore.explore(jc.conn, chosen, projection=projection, points=points, can_embed=not read_only,
                                        progress=jc.progress, **params),

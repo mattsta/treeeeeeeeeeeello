@@ -27,7 +27,7 @@ from .base import PluginError
 from .vectors import ALL_TEMPLATES, Embedder
 from .vectors import matrix as vectors_matrix
 
-GROUPS = ("list", "board", "label", "score_band", "category", "cluster", "none")
+GROUPS = ("list", "board", "label", "score_band", "category", "cluster", "fixed", "none")
 ORDERS = ("score", "original")
 
 EXAMPLE = """\
@@ -86,8 +86,13 @@ class Definition:
     min_samples: int | None = 1       # hdbscan; 0 in TOML = library default (= min_cluster_size); lower = less noise
     cluster_reducer: str = "umap"     # before hdbscan: umap | pca
     cluster_dims: int = 16            # components after reduction (0: full space)
+    cluster_epsilon: float = 0.0      # hdbscan cluster_selection_epsilon: merge clusters closer than this
     reassign_outliers: float | None = None  # opt-in: min cosine to move an outlier into its nearest topic
     template: str = subdocs.CLUSTER_TEMPLATE  # clustering vectors: content only (not board/list), nothing skipped
+    profile: str | None = None       # embedding profile for cluster layouts (default: [embedding] default)
+    groups: list[dict[str, Any]] = field(default_factory=list)  # group_by = "fixed": [{name, cards: [ids]}]
+    snapshot: dict[str, Any] | None = None  # provenance of a frozen readout (e.g. explorer parameters)
+    explore: str | None = None       # the explorer view this board was saved from (a /explore?… URL)
 
 
 def parse(name: str, text: str) -> Definition:
@@ -95,7 +100,7 @@ def parse(name: str, text: str) -> Definition:
         doc = tomllib.loads(text)
     except tomllib.TOMLDecodeError as exc:
         raise PluginError(f"{name}: invalid TOML: {exc}") from None
-    unknown = set(doc) - {"description", "source", "select", "score", "classify", "layout"}
+    unknown = set(doc) - {"description", "source", "select", "score", "classify", "layout", "snapshot"}
     if unknown:
         raise PluginError(f"{name}: unknown top-level keys {sorted(unknown)}")
     layout = doc.get("layout", {})
@@ -107,7 +112,9 @@ def parse(name: str, text: str) -> Definition:
         cluster_method=layout.get("cluster_method", "hdbscan"), min_cluster_size=layout.get("min_cluster_size", 15),
         cluster_selection=layout.get("cluster_selection", "eom"), reassign_outliers=layout.get("reassign_outliers"),
         min_samples=layout.get("min_samples", 1) or None, cluster_reducer=layout.get("cluster_reducer", "umap"),
-        cluster_dims=layout.get("cluster_dims", 16),
+        cluster_dims=layout.get("cluster_dims", 16), cluster_epsilon=float(layout.get("cluster_epsilon", 0.0)),
+        profile=layout.get("profile"), explore=layout.get("explore") or (doc.get("snapshot") or {}).get("explore"),
+        groups=list(layout.get("groups", [])), snapshot=doc.get("snapshot"),
         template=layout.get("template", subdocs.CLUSTER_TEMPLATE),
     )
     if definition.group_by not in GROUPS:
@@ -118,6 +125,9 @@ def parse(name: str, text: str) -> Definition:
         raise PluginError(f"{name}: group_by = score_band needs a [score] section")
     if definition.group_by == "category" and not definition.classify:
         raise PluginError(f"{name}: group_by = category needs a [classify] section (e.g. plugin = \"llm.categorize\")")
+    if definition.group_by == "fixed" and not all(isinstance(g, dict) and g.get("name") and isinstance(g.get("cards"), list)
+                                                   for g in definition.groups or [None]):
+        raise PluginError(f"{name}: group_by = fixed needs [[layout.groups]] entries with a name and a cards list")
     if definition.template not in ALL_TEMPLATES:
         raise PluginError(f"{name}: layout.template must be one of {sorted(ALL_TEMPLATES)}")
     if definition.cluster_method not in ("hdbscan", "kmeans"):
@@ -140,6 +150,8 @@ def parse(name: str, text: str) -> Definition:
 
 def define(conn: sqlite3.Connection, name: str, text: str) -> int:
     """Validate and store a (new version of a) definition."""
+    if "/" in name or not name.strip():
+        raise PluginError(f"board names can't be empty or contain \"/\" (it would break the board's URL): {name!r}")
     parse(name, text)
     digest = hashlib.sha256(text.encode()).hexdigest()
     latest = conn.execute(
@@ -264,17 +276,22 @@ def build(
     name: str,
     as_of: datetime | None = None,
     embedding: EmbeddingProfile | None = None,
+    profiles: dict[str, EmbeddingProfile] | None = None,
     progress: Callable[[str], None] = lambda _msg: None,
 ) -> int:
     """Run the definition's plugins and append a new set of placements.
     `embedding` is the audited profile for embedding plugins and cluster layouts."""
-    run_options = {"embedding": embedding, "progress": progress}
     row = conn.execute(
         "SELECT id, toml FROM synthetic_definitions WHERE name = ? ORDER BY id DESC LIMIT 1", (name,)
     ).fetchone()
     if row is None:
         raise LookupError(f"no synthetic workspace {name!r}; define it first")
     definition = parse(name, row["toml"])
+    if definition.profile:  # the layout names its embedding model (e.g. saved from the explorer)
+        if not profiles or definition.profile not in profiles:
+            raise PluginError(f"{name}: layout.profile {definition.profile!r} is not a configured embedding profile")
+        embedding = profiles[definition.profile]
+    run_options = {"embedding": embedding, "progress": progress}
     as_of = as_of or datetime.now(UTC)
     src = definition.source
     scope_cards = card_rows.load(conn, boards=src.get("boards"), workspaces=src.get("workspaces"),
@@ -337,7 +354,21 @@ def build(
             note = f" (outlier; joined at similarity {reassigned[cid]:.2f})" if cid in reassigned else ""
             reasons[cid].append(f"cluster: {cluster}{note}")
 
-    groups = _group(ordered, definition.group_by, scores, labels, clusters)
+    if definition.group_by == "fixed":
+        # A frozen readout (e.g. an explorer snapshot): cards stay in the groups recorded,
+        # in the recorded order; cards that appeared since are shown apart, never guessed.
+        rank: dict[str, int] = {}
+        for g in definition.groups:
+            for i, cid in enumerate(g["cards"]):
+                clusters.setdefault(cid, g["name"])
+                rank.setdefault(cid, i)
+        ordered.sort(key=lambda c: rank.get(c["id"], len(rank)))
+        for c in ordered:
+            clusters.setdefault(c["id"], "(new since snapshot)")
+            reasons[c["id"]].append(f"snapshot group: {clusters[c['id']]}")
+
+    groups = _group(ordered, "cluster" if definition.group_by == "fixed" else definition.group_by, scores,
+                    labels, clusters)
     placements = [
         (build_id, list_name, list_pos, card["id"], pos, scores.get(card["id"]),
          "; ".join(reasons[card["id"]]) or "in scope")
@@ -395,11 +426,12 @@ def cluster_names(conn: sqlite3.Connection, embedder: Embedder, cards: list[dict
     prompt when it publishes none) → plugins.topics (PCA + HDBSCAN, c-TF-IDF names)."""
     ids = embedder.embed_cards(cards, definition.template, "clustering")
     keys, data = vectors_matrix(conn, ids)
-    texts = {c["id"]: c["name"] or "" for c in cards}
+    texts = {c["id"]: topics.naming_text(c) for c in cards}
     result = topics.cluster(keys, data, texts, method=definition.cluster_method,
                             min_cluster_size=definition.min_cluster_size, k=definition.clusters,
                             selection=definition.cluster_selection, reassign_outliers=definition.reassign_outliers,
                             min_samples=definition.min_samples, reducer=definition.cluster_reducer,
+                            epsilon=definition.cluster_epsilon,
                             dims=definition.cluster_dims)
     return result.labels, result.reassigned
 

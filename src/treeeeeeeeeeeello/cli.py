@@ -655,6 +655,7 @@ def synth_build(name: str) -> None:
     with Store(state.config().db_path) as store:
         try:
             build_id = plugin_synthetic.build(store.conn, name, embedding=default_profile(state.config()),
+                                              profiles={p.name: p for p in embedding_profiles(None)},
                                               progress=lambda m, *_: err.print(f"  {m}"))
         except (PluginError, ModelError, LookupError, ValueError) as exc:
             fail(str(exc))

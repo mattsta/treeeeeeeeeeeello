@@ -135,8 +135,7 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
         keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, progress)
         # Name topics from what the vectors saw of each card: its title and description
         # (not only the title), without URLs; the explanation below shows the terms.
-        texts = {cid: f"{by_id[cid]['name'] or ''}\n{markdown.unescape_trello(by_id[cid]['description'] or '')}"
-                 for cid in keys}
+        texts = {cid: topics.naming_text(by_id[cid]) for cid in keys}
     if len(keys) < 3:
         return {"points": [], "clusters": [], "missing": missing, "cards": len(cards), "can_embed": can_embed,
                 "params": {"profile": profile.name, "template": template, "points": points}}
@@ -152,7 +151,9 @@ def explore(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str =
         card = by_id[unit.card_id if unit else key]
         point = {"id": card["id"], "x": round(float(x), 4), "y": round(float(y), 4), "cluster": result.labels[key],
                  "name": card["name"], "board": card["board"], "list": card["list"], "board_id": card["board_id"],
-                 "list_id": card["list_id"], "workspace": card["workspace"], "workspace_id": card["workspace_id"]}
+                 "list_id": card["list_id"], "workspace": card["workspace"], "workspace_id": card["workspace_id"],
+                 "ref": card.get("short_link"), "similarity": None,
+                 "snippet": markdown.unescape_trello(card.get("description") or "").strip()[:180]}
         if unit:
             view = subdocs.matched_view(unit)
             point.update({"unit": key, "kind": unit.kind, "chunk": f"{unit.index + 1}/{unit.of}",
@@ -197,6 +198,8 @@ def explain(keys: list[str], data: np.ndarray, labels: dict[str, str], points: l
             centroid /= max(float(np.linalg.norm(centroid)), 1e-12)
             sims = unit[idx] @ centroid
             entry["cohesion"] = round(float(sims.mean()), 3)
+            for j, i in enumerate(idx):  # how typical each member is: cosine to the centroid
+                points[i]["similarity"] = round(float(sims[j]), 3)
             entry["exemplars"] = [{"id": points[idx[j]]["id"], "name": points[idx[j]]["name"],
                                    "board_id": points[idx[j]]["board_id"], "similarity": round(float(sims[j]), 3)}
                                   for j in np.argsort(-sims)[:3]]
@@ -223,7 +226,7 @@ def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template
         keys, data, missing = scope_vectors(conn, profile, cards, template, can_embed, step)
         if len(keys) < 3:
             continue
-        texts = {c["id"]: c["name"] or "" for c in cards}
+        texts = {c["id"]: topics.naming_text(c) for c in cards}
         step(f"clustering {len(keys)} cards: {describe(cluster)}")
         result = topics.cluster(keys, data, texts, **cluster)
         labelings[profile.name] = result.labels
@@ -238,3 +241,70 @@ def compare(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], template
 
 def to_json(data: dict[str, Any]) -> str:
     return json.dumps(data, ensure_ascii=False)
+
+
+def _toml(value: Any) -> str:
+    """A TOML value (strings, numbers, booleans, lists of those); JSON's string
+    escapes are valid TOML basic-string escapes."""
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return repr(value)
+    if isinstance(value, list):
+        return "[" + ", ".join(_toml(v) for v in value) + "]"
+    return json.dumps(str(value), ensure_ascii=False)
+
+
+def board_definition(mode: str, profile: str, template: str, boards: list[str] | None, cluster: dict[str, Any],
+                     result: dict[str, Any] | None = None, taken_at: str = "", job_id: int | None = None,
+                     explore_url: str = "") -> str:
+    """A synthetic-board definition (TOML) from the explorer's current parameters.
+
+    live:     group_by = "cluster" with these parameters; the board re-clusters when
+              your cards change (clusters and names may shift).
+    snapshot: group_by = "fixed" with every card pinned to the cluster it is in now,
+              typical-first, plus a [snapshot] table recording exactly how it was made."""
+    cluster = settings(**cluster)
+    described = describe(cluster)
+    lines = []
+    if mode == "live":
+        lines.append(f"description = {_toml(f'Topics (live): {profile} · {template} · {described}')}")
+    elif mode == "snapshot":
+        if not result or not result.get("points"):
+            raise ValueError("a snapshot needs a finished map; wait for the map to load")
+        if result.get("subdocs"):
+            raise ValueError("snapshots pin cards to clusters; switch points back to cards first")
+        lines.append(f"description = {_toml(f'Topics (snapshot {taken_at}): {profile} · {template} · {described}')}")
+        clustered = [c for c in result["clusters"] if not c["outliers"]]
+        lines += ["", "[snapshot]", f"taken_at = {_toml(taken_at)}", f"profile = {_toml(profile)}",
+                  f"template = {_toml(template)}", f"settings = {_toml(described)}",
+                  f"clusters = {len(clustered)}", f"cards = {len(result['points'])}"]
+        if explore_url:
+            lines.append(f"explore = {_toml(explore_url)}")
+        if job_id is not None:
+            lines.append(f"job = {job_id}")
+    else:
+        raise ValueError("mode must be live or snapshot")
+    lines += ["", "[source]", 'status = "open"']
+    if boards:
+        lines.append(f"boards = {_toml(boards)}")
+    lines += ["", "[layout]", 'order_by = "original"', f"profile = {_toml(profile)}", f"template = {_toml(template)}"]
+    if mode == "live" and explore_url:
+        lines.append(f"explore = {_toml(explore_url)}  # the explorer view this board was saved from")
+    if mode == "live":
+        lines += ['group_by = "cluster"', f"cluster_method = {_toml(cluster['method'])}",
+                  f"clusters = {cluster['k']}", f"min_cluster_size = {cluster['min_cluster_size']}",
+                  f"min_samples = {cluster['min_samples'] or 0}  # 0: library default (= min_cluster_size)",
+                  f"cluster_selection = {_toml(cluster['selection'])}",
+                  f"cluster_reducer = {_toml(cluster['reducer'])}", f"cluster_dims = {cluster['dims']}",
+                  f"cluster_epsilon = {float(cluster['epsilon'])}"]
+    else:
+        lines.append('group_by = "fixed"')
+        members: dict[str, list[dict[str, Any]]] = {}
+        for p in result["points"]:
+            members.setdefault(p["cluster"], []).append(p)
+        for c in result["clusters"]:
+            ordered = sorted(members.get(c["name"], []), key=lambda p: -(p.get("similarity") or 0))
+            lines += ["", "[[layout.groups]]", f"name = {_toml(c['name'])}",
+                      f"cards = {_toml([p['id'] for p in ordered])}"]
+    return "\n".join(lines) + "\n"
