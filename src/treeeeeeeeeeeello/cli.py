@@ -905,7 +905,7 @@ def embed_units(
 @cluster_app.command("sweep")
 def cluster_sweep(
     profiles: ProfilesArg = None,
-    template: Annotated[str, typer.Option(help="Card vectors: T0–T5 or U-mean / U-head / U-mean/md.")] = "U-mean",
+    template: Annotated[str, typer.Option(help="Card vectors: U-mean/md512c (content only, default), U-mean, U-head, T0–T5.")] = "U-mean/md512c",
     board: Annotated[list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")] = None,
     subsamples: Annotated[int, typer.Option(help="80% subsamples per setting for the stability score.")] = 3,
     top: Annotated[int, typer.Option(help="Rows to print per profile (all are recorded).")] = 15,

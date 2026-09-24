@@ -379,6 +379,19 @@ What the sweep showed:
     interviews, earnings moves, tweet-link collections.
   - The cost is more unclustered cards and lower cohesion, partly because the
     shared header had made same-board cards look artificially alike.
+  - **Sweeps on md512c** (copy of the live store, 195 settings × 3 models)
+    show topical structure is weaker than board structure. Much of U-mean's
+    stability (0.5–0.8) was boards being trivially stable. With content-only
+    vectors, UMAP 16 / min 15 / samples 1 / eom gives 39/34/34 clusters,
+    17/21/31% unclustered, largest 22/26/11% and
+    stability 0.46/0.61/0.31. Within the noise and largest-cluster limits,
+    no setting exceeds about 0.35, and k-means reaches 0.40–0.46 only by
+    forcing every card into a group.
+  - **Default:** clustering (explorer, topic boards, sweeps) uses
+    `U-mean/md512c` (`subdocs.CLUSTER_TEMPLATE`), because clusters should
+    answer "what are these about", not "which board is this on". Retrieval
+    (search, U-max) keeps location-aware `md512` chunks, where board and list
+    help match queries. Both remain selectable.
 - **Explaining clusters** (`explore.explain`; the explorer's "from" column and
   its panel under the map). Each cluster reports:
   - its top lists and boards with shares, and how many lists it spans (a

@@ -44,7 +44,9 @@ from .units import iter_units
 # context "card": only the card itself (title), so vectors reflect content, not location.
 CHUNKERS: dict[str, tuple[int | None, str]] = {"md512": (512, "location"), "md": (None, "location"),
                                                "md512c": (512, "card")}
-DEFAULT_CHUNKER = "md512"
+DEFAULT_CHUNKER = "md512"        # retrieval (search, U-max): location context helps match queries
+CLUSTER_CHUNKER = "md512c"       # clustering: content only, so clusters are topics, not boards
+CLUSTER_TEMPLATE = "U-mean/md512c"
 POOLINGS = {
     "mean": "mean of all sub-document vectors",
     "head": "½ head (board › list › title + labels) + ½ mean of body chunks",

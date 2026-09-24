@@ -10,7 +10,7 @@
 
   <form id="explore-controls" class="explore-controls">
     <label>model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p == default }}>{{ p }}</option>{% endfor %}</select></label>
-    <label>card text <select name="template">{% for k, v in templates_.items() %}<option value="{{ k }}" {{ 'selected' if k == 'U-mean' }}>{{ k }} · {{ v }}</option>{% endfor %}</select></label>
+    <label>card text <select name="template">{% for k, v in templates_.items() %}<option value="{{ k }}" {{ 'selected' if k == cluster_template }}>{{ k }} · {{ v }}</option>{% endfor %}</select></label>
     <label>board <select name="board"><option value="">all boards</option>{% for b in boards %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}</select></label>
     <label>method <select name="method"><option value="hdbscan">HDBSCAN (outliers kept apart)</option><option value="kmeans">k-means (every card assigned)</option></select></label>
     <label>selection <select name="selection"><option value="eom">eom (most persistent)</option><option value="leaf">leaf (many small)</option></select></label>

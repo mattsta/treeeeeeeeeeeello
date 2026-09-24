@@ -36,7 +36,7 @@ from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
 from ..plugins import cards as plugin_cards
-from ..plugins import evaluation, explore, sweep
+from ..plugins import evaluation, explore, subdocs, sweep
 from ..plugins import runner as plugin_runner
 from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
@@ -608,12 +608,13 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def explore_page(request: Request, ctx: DB):
         boards = query.rows(ctx.conn, "SELECT id, name FROM boards WHERE deleted = 0 AND closed = 0 ORDER BY name")
         return render(request, "explore.html", profiles=[p.name for p in all_profiles()],
-                      default=getattr(default_profile(config), "name", None), boards=boards, templates_=ALL_TEMPLATES)
+                      default=getattr(default_profile(config), "name", None), boards=boards, templates_=ALL_TEMPLATES,
+                      cluster_template=subdocs.CLUSTER_TEMPLATE)
 
     def explore_params(request: Request) -> dict[str, Any]:
         q = request.query_params
         try:
-            return {"template": q.get("template", "U-mean"), "boards": q.getlist("board") or None,
+            return {"template": q.get("template", subdocs.CLUSTER_TEMPLATE), "boards": q.getlist("board") or None,
                     "method": q.get("method", "hdbscan"), "min_cluster_size": int(q.get("min_cluster_size", 15)),
                     # absent: the adopted default (1); present but empty: the library default (= min size)
                     "min_samples": (int(q["min_samples"]) if q["min_samples"] else None) if "min_samples" in q else 1,
@@ -652,7 +653,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         return job_json(job)
 
     @app.post("/explore/sweep")
-    def explore_sweep_run(request: Request, profile: str = Form(...), template: str = Form("U-mean")):
+    def explore_sweep_run(request: Request, profile: str = Form(...), template: str = Form(subdocs.CLUSTER_TEMPLATE)):
         """Run `cluster sweep` for one profile as a job (recorded in cluster_sweeps)."""
         chosen = embedding_profiles_from(config)[1].get(profile)
         if chosen is None:

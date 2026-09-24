@@ -33,7 +33,7 @@ from sklearn.metrics import adjusted_rand_score, normalized_mutual_info_score, s
 
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
-from . import topics
+from . import subdocs, topics
 from .explore import scope_cards, scope_vectors
 
 # Reductions before HDBSCAN: (reducer, dims); ("pca", 0) = the full space.
@@ -116,7 +116,7 @@ def measure(red: Reductions, lists: np.ndarray, s: dict[str, Any]) -> dict[str, 
     }
 
 
-def sweep(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = "U-mean",
+def sweep(conn: sqlite3.Connection, profile: EmbeddingProfile, template: str = subdocs.CLUSTER_TEMPLATE,
           boards: list[str] | None = None, grid: list[dict[str, Any]] | None = None,
           subsamples: int = SUBSAMPLES, can_embed: bool = True,
           progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:

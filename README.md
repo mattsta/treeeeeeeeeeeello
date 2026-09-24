@@ -229,8 +229,10 @@ uv run treeeeeeeeeeeello synth show "Infra triage"
 ```
 
 Grouping (`[layout] group_by`) can be `list`, `board`, `label`, `score_band`, or
-`cluster`. `cluster` groups cards by topic from their embeddings (U-mean
-sub-document vectors by default), using UMAP then HDBSCAN, with names from
+`cluster`. `cluster` groups cards by topic from their embeddings (by default
+`U-mean/md512c`: sub-document vectors that carry the card's own title but not
+its board or list, so clusters are topics rather than boards),
+using UMAP then HDBSCAN, with names from
 c-TF-IDF. The defaults were chosen by measurement (`cluster sweep`, below). Its
 options:
 - `min_cluster_size` (15): the smallest group worth calling a topic.
@@ -248,7 +250,7 @@ options:
 `template` (`U-mean`, `U-head`, or `T0`…`T5`) chooses the card vectors that get clustered.
 
 ```sh
-uv run treeeeeeeeeeeello cluster sweep --template U-mean   # every setting × every model, recorded
+uv run treeeeeeeeeeeello cluster sweep                     # every setting × every model (content-only vectors), recorded
 uv run treeeeeeeeeeeello cluster sweeps                    # most stable settings within noise limits
 ```
 

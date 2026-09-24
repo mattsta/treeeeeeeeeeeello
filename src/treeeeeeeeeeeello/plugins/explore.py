@@ -49,12 +49,12 @@ def scope_units(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list
     progress(f"{profile.name}: loading sub-document vectors for {len(cards)} cards (embedding any that are new)")
     if can_embed:
         ids, subs_by_card = subdocs.embed_units(Embedder(profile, conn, label="explore", progress=progress), cards,
-                                                subdocs.DEFAULT_CHUNKER, "clustering")
+                                                subdocs.CLUSTER_CHUNKER, "clustering")
     else:
         wanted = {c["id"] for c in cards}
         subs_by_card = {}
         for r in conn.execute("SELECT * FROM units WHERE profile = ? AND chunker = ? ORDER BY card_id, kind,"
-                              " source_id, idx", (profile.name, subdocs.DEFAULT_CHUNKER)):
+                              " source_id, idx", (profile.name, subdocs.CLUSTER_CHUNKER)):
             if r["card_id"] in wanted:
                 subs_by_card.setdefault(r["card_id"], []).append(subdocs.SubDoc(
                     r["unit_key"], r["card_id"], r["kind"], r["source_id"], r["idx"], r["of_n"], r["char_start"],
@@ -62,7 +62,7 @@ def scope_units(conn: sqlite3.Connection, profile: EmbeddingProfile, cards: list
         known = {s.key for subs in subs_by_card.values() for s in subs}
         ids = {r["item_key"]: r["id"] for r in conn.execute(
             "SELECT id, item_key FROM embeddings WHERE profile = ? AND template = ? AND purpose = 'clustering'",
-            (profile.name, subdocs.unit_template(subdocs.DEFAULT_CHUNKER))) if r["item_key"] in known}
+            (profile.name, subdocs.unit_template(subdocs.CLUSTER_CHUNKER))) if r["item_key"] in known}
     keys, data = vectors_matrix(conn, ids)
     by_key = {s.key: s for subs in subs_by_card.values() for s in subs}
     return keys, data, {key: by_key[key] for key in keys}

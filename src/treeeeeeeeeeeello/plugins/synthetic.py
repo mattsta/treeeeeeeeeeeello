@@ -22,7 +22,7 @@ from typing import Any
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from . import cards as card_rows
-from . import runner, topics
+from . import runner, subdocs, topics
 from .base import PluginError
 from .vectors import ALL_TEMPLATES, Embedder
 from .vectors import matrix as vectors_matrix
@@ -58,7 +58,7 @@ limit = 40                        # optional cap after ordering
 
 # group_by = "cluster" groups cards by topic. Defaults chosen by `cluster sweep`
 # measurements (docs/ARCHITECTURE.md, "Choosing clustering settings"):
-# template = "U-mean"             # card vectors: U-mean | U-head | T0–T5
+# template = "U-mean/md512c"      # card vectors: content only (default), U-mean (with board › list), U-head, T0–T5
 # cluster_method = "hdbscan"      # hdbscan (outliers kept apart) | kmeans (clusters = k)
 # cluster_reducer = "umap"        # umap | pca, before hdbscan
 # cluster_dims = 16               # components after reduction (0: full space)
@@ -87,7 +87,7 @@ class Definition:
     cluster_reducer: str = "umap"     # before hdbscan: umap | pca
     cluster_dims: int = 16            # components after reduction (0: full space)
     reassign_outliers: float | None = None  # opt-in: min cosine to move an outlier into its nearest topic
-    template: str = "U-mean"          # card vectors for clustering (sub-documents: nothing skipped)
+    template: str = subdocs.CLUSTER_TEMPLATE  # clustering vectors: content only (not board/list), nothing skipped
 
 
 def parse(name: str, text: str) -> Definition:
@@ -108,7 +108,7 @@ def parse(name: str, text: str) -> Definition:
         cluster_selection=layout.get("cluster_selection", "eom"), reassign_outliers=layout.get("reassign_outliers"),
         min_samples=layout.get("min_samples", 1) or None, cluster_reducer=layout.get("cluster_reducer", "umap"),
         cluster_dims=layout.get("cluster_dims", 16),
-        template=layout.get("template", "U-mean"),
+        template=layout.get("template", subdocs.CLUSTER_TEMPLATE),
     )
     if definition.group_by not in GROUPS:
         raise PluginError(f"{name}: group_by must be one of {GROUPS}")
