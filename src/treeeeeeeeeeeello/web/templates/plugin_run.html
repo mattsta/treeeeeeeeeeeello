@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Run #{{ r.id }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/runs">← all plugin runs</a></p>
+  <h1>Run #{{ r.id }} · <code>{{ r.plugin }}</code> v{{ r.version }} {% if r.status != 'ok' %}<span class="badge warn">{{ r.status }}</span>{% endif %}</h1>
+  <div class="two-col">
+    <table class="kv">
+      <tr><th>kind</th><td>{{ r.kind }}</td></tr>
+      <tr><th>status</th><td>{{ r.status }}{% if r.error %} · <span class="warn-text">{{ r.error }}</span>{% endif %}</td></tr>
+      <tr><th>started</th><td>{{ r.started_at }} → {{ r.finished_at or "—" }}</td></tr>
+      <tr><th>cards in → results</th><td>{{ r.cards_in }} → {{ r.rows_out }}</td></tr>
+      <tr><th>input snapshot</th><td>mirror version seq ≤ {{ r.input_seq }}, local op ≤ {{ r.input_op }}</td></tr>
+      <tr><th>params hash</th><td><code>{{ r.params_hash[:16] }}…</code></td></tr>
+      <tr><th>synthetic build</th><td>{{ r.build_id or "—" }}</td></tr>
+      <tr><th>model calls</th><td>{% if r.calls %}<a href="/models?run={{ r.id }}">{{ r.calls | length }}</a>{% else %}0{% endif %}</td></tr>
+    </table>
+    <div>
+      <h4>Params &amp; provenance (as recorded)</h4>
+      <pre class="sent">{{ r.params_pretty }}</pre>
+      <h4>Scope</h4>
+      <pre class="sent">{{ r.scope_pretty }}</pre>
+    </div>
+  </div>
+
+  <section class="section">
+    <h2>Results ({{ r.results | length }}{% if r.rows_out > r.results | length %} of {{ r.rows_out }}{% endif %})</h2>
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>value</th><th>card</th><th>board</th><th>reason</th></tr>
+        {% for x in r.results %}
+        <tr><td>{{ x.value }}</td>
+          <td>{% if x.board_id %}<a href="/b/{{ x.board_id }}#card={{ x.card_id }}">{{ x.name }}</a>{% else %}{{ x.card_id }}{% endif %} <code>{{ x.short_link or "" }}</code></td>
+          <td>{{ x.board or "" }}</td><td>{{ x.reason }}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

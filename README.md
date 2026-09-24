@@ -113,6 +113,7 @@ uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.
 - **Sync now** runs a read-only incremental sync in the background.
+- **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
 - **Search** (top bar, or press `/`): any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
 
 All edits go to the append-only local op log. **Nothing is ever written to

@@ -1,0 +1,25 @@
+<div class="card-models">
+  {% if m.embeddings %}
+  <h5>Stored embeddings</h5>
+  <table class="kv small">
+    <tr><th>profile</th><th>template</th><th>purpose</th><th>prompt used</th><th>call</th></tr>
+    {% for e in m.embeddings %}
+    <tr><td>{{ e.profile }}</td><td>{{ e.template }}</td><td>{{ e.purpose }}</td><td><code>{{ e.prefix | tojson }}</code></td>
+      <td><a href="/models/{{ e.call_id }}">#{{ e.call_id }}</a></td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted small">No embeddings stored for this card yet.</p>
+  {% endif %}
+
+  <h5>Model calls that included this card ({{ m.calls | length }})</h5>
+  {% if m.calls %}
+  <ul class="plain small">{% for c in m.calls %}<li><a href="/models/{{ c.id }}">#{{ c.id }}</a> {{ c.purpose }} <span class="muted">{{ c.at[5:16] | replace("T", " ") }}</span></li>{% endfor %}</ul>
+  {% else %}<p class="muted small">None.</p>{% endif %}
+
+  <h5>This card's text under each template (exactly what gets embedded, before the prompt)</h5>
+  {% for t in m.texts %}
+  <details><summary><b>{{ t.template }}</b> <span class="muted small">{{ t.composition }} · {{ t.text | length }} chars</span></summary>
+    <pre class="sent">{{ t.text }}</pre></details>
+  {% endfor %}
+</div>

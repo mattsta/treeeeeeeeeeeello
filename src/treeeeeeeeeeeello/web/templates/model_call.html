@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Model call #{{ c.id }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow">
+  <p><a href="/models">← all model calls</a></p>
+  <h1>Model call #{{ c.id }} {% if c.error %}<span class="badge warn">error</span>{% endif %}</h1>
+  <table class="kv">
+    <tr><th>purpose</th><td>{{ c.purpose }}</td></tr>
+    <tr><th>at</th><td>{{ c.at }}</td></tr>
+    <tr><th>request</th><td><code>{{ c.method }} {{ c.url }}</code></td></tr>
+    <tr><th>model</th><td><code>{{ c.model }}</code></td></tr>
+    <tr><th>plugin run</th><td>{% if c.run_id %}<a href="/runs/{{ c.run_id }}">#{{ c.run_id }}</a>{% else %}<span class="muted">— (not part of a run)</span>{% endif %}</td></tr>
+    <tr><th>status</th><td>{{ c.status }}{% if c.error %} · <span class="warn-text">{{ c.error }}</span>{% endif %}</td></tr>
+    <tr><th>latency</th><td>{{ c.duration_ms }} ms</td></tr>
+    <tr><th>tokens</th><td>{{ c.prompt_tokens or "—" }} prompt · {{ c.completion_tokens or "—" }} completion</td></tr>
+    <tr><th>headers sent</th><td>{% for k, v in c.request_headers.items() %}<div><code>{{ k }}: {{ v }}</code></div>{% endfor %}</td></tr>
+    {% for k, v in c.request_meta.items() %}<tr><th>{{ k }}</th><td><code>{{ v | tojson }}</code></td></tr>{% endfor %}
+  </table>
+
+  {% if c.cards %}
+  <section class="section">
+    <h2>Cards whose content was sent ({{ c.cards | length }})</h2>
+    <ul class="plain">{% for card in c.cards %}<li><a href="/r/{{ card.ref or card.card_id }}">{{ card.name }}</a> <code>{{ card.ref }}</code></li>{% endfor %}</ul>
+  </section>
+  {% endif %}
+
+  <section class="section">
+    <h2>Inputs exactly as sent ({{ c.inputs | length }})</h2>
+    <p class="muted small">Prompt prefixes included; whitespace shown as sent.</p>
+    <ol class="inputs">
+      {% for text in c.inputs %}
+      <li>
+        <div class="muted small">input {{ loop.index0 }} · {{ text | length }} chars
+          {% if c.vectors and loop.index0 < c.vectors | length %}· vector {{ c.vectors[loop.index0].dims }} dims, norm {{ c.vectors[loop.index0].norm }}{% endif %}</div>
+        <pre class="sent">{{ text }}</pre>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  <details class="section">
+    <summary><h4>Raw request body</h4></summary>
+    <pre class="sent">{{ c.request_body_pretty }}</pre>
+  </details>
+  <details class="section">
+    <summary><h4>Raw response body ({{ (c.response_body or "") | length | filesizeformat }})</h4></summary>
+    <pre class="sent">{{ c.response_body_pretty }}</pre>
+  </details>
+</div>
+{% endblock %}

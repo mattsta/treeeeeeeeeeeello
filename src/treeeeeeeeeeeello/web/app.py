@@ -25,6 +25,7 @@ from ..config import AppConfig
 from ..embedding.profiles import default_profile
 from ..local import LocalError, LocalLayer
 from ..models import ModelError
+from ..models import calls as model_calls
 from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
@@ -266,6 +267,31 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.get("/audit", response_class=HTMLResponse)
     def audit(request: Request, ctx: DB):
         return render(request, "audit.html", **views.audit(ctx.conn, ctx.layer))
+
+    # --- observability: model calls, plugin runs, embedding profiles --------------------
+
+    @app.get("/models", response_class=HTMLResponse)
+    def model_calls_page(request: Request, ctx: DB, run: int | None = None, card: str | None = None,
+                         limit: int = 200):
+        card_id = guard(lambda: refs.resolve_one(ctx.conn, "card", card)) if card else None
+        return render(request, "model_calls.html", calls=model_calls(ctx.conn, run, card_id, limit),
+                      run=run, card=card, profiles=views.embedding_profiles_view(config))
+
+    @app.get("/models/{call_id}", response_class=HTMLResponse)
+    def model_call_page(request: Request, ctx: DB, call_id: int):
+        return render(request, "model_call.html", c=guard(lambda: views.model_call_view(ctx.conn, call_id)))
+
+    @app.get("/c/{card_id}/models", response_class=HTMLResponse)
+    def card_models(request: Request, ctx: DB, card_id: str):
+        return render(request, "_card_models.html", m=views.card_models_view(ctx.conn, card_id))
+
+    @app.get("/runs", response_class=HTMLResponse)
+    def plugin_runs_page(request: Request, ctx: DB, build: int | None = None):
+        return render(request, "plugin_runs.html", runs=views.plugin_runs_view(ctx.conn, build), build=build)
+
+    @app.get("/runs/{run_id}", response_class=HTMLResponse)
+    def plugin_run_page(request: Request, ctx: DB, run_id: int):
+        return render(request, "plugin_run.html", r=guard(lambda: views.plugin_run_view(ctx.conn, run_id)))
 
     # --- local edits -------------------------------------------------------------------
 

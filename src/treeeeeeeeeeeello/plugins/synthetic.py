@@ -311,7 +311,8 @@ def build(
     if definition.group_by == "cluster" and ordered:
         if embedding is None:
             raise PluginError(f"{name}: group_by = cluster needs an embedding profile ([embedding] in the config)")
-        embedder = Embedder(embedding, conn, run_id=None, progress=progress)
+        embedder = Embedder(embedding, conn, run_id=None, progress=progress,
+                            label=f"synthetic {name!r} build {build_id} cluster")
         clusters, reassigned = cluster_names(conn, embedder, ordered, definition)
         for cid, cluster in clusters.items():
             note = f" (outlier; joined at similarity {reassigned[cid]:.2f})" if cid in reassigned else ""

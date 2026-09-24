@@ -106,6 +106,7 @@ class Embedder:
     conn: sqlite3.Connection
     run_id: int | None = None
     progress: Callable[[str], None] = lambda _m: None
+    label: str = ""  # context prefix for recorded call purposes (e.g. "synthetic X build 3")
 
     @property
     def client(self) -> ModelClient:
@@ -142,7 +143,8 @@ class Embedder:
         batches = (len(todo) + BATCH - 1) // BATCH
         for start in range(0, len(todo), BATCH):
             chunk = todo[start:start + BATCH]
-            purpose_label = f"embed {self.profile.name} {template}/{purpose} batch {start // BATCH + 1}/{batches}"
+            purpose_label = (f"{self.label + " · " if self.label else ""}embed {self.profile.name} {template}/{purpose}"
+                             f" batch {start // BATCH + 1}/{batches}")
             call_id, vectors = client.embed([prefix + items[k] for k in chunk],
                                             sorted({card_of[k] for k in chunk}), purpose_label)
             for key, vec in zip(chunk, vectors):

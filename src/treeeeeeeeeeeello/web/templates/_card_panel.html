@@ -183,5 +183,10 @@
   </details>
   {% endif %}
 
+  <details class="section" hx-get="/c/{{ card.id }}/models" hx-trigger="toggle once" hx-target="find .lazy" hx-swap="innerHTML">
+    <summary><h4>Models &amp; embeddings</h4> <span class="muted small">what models saw of this card</span></summary>
+    <div class="lazy muted small">loading…</div>
+  </details>
+
   <footer class="muted small">ref <code>{{ card.short_link or card.id }}</code> · id <code>{{ card.id }}</code></footer>
 </div>

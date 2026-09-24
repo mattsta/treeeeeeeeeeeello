@@ -21,6 +21,7 @@
   <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules now (it also rebuilds automatically when boards change)">Rebuild</button>
   <a class="button" href="/s/{{ definition.name | urlencode }}/edit">Edit rules</a>
   {% endif %}
+  {% if build %}<a class="button" href="/runs?build={{ build.id }}" title="Plugin runs, params and model calls behind this build">Debug build</a>{% endif %}
   <details class="definition">
     <summary class="muted">definition</summary>
     <pre>{{ definition.toml }}</pre>

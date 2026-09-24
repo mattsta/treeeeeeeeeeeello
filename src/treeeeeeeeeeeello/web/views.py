@@ -252,3 +252,95 @@ def pretty(value: Any) -> str:
     if isinstance(value, (dict, list)):
         return json.dumps(value, ensure_ascii=False)
     return "" if value is None else str(value)
+
+
+# --- observability ------------------------------------------------------------------
+
+
+def embedding_profiles_view(config: Any) -> list[Record]:
+    from ..embedding import server
+    from ..embedding.profiles import from_config
+
+    default, profiles = from_config(config)
+    return [{"name": p.name, "default": p.name == default, "reference": p.reference, "model_file": p.gguf.name,
+             "present": p.gguf.exists(), "context": p.context, "pooling": p.pooling or "(model default)",
+             "prompts": p.prompts, "port": p.port, "healthy": server.healthy(p)} for p in profiles.values()]
+
+
+def model_call_view(conn: sqlite3.Connection, call_id: int) -> Record:
+    """A call exactly as made, plus a readable breakdown: each input, and the
+    response's shape (vectors summarised; the raw body is shown in full too)."""
+    from ..models import call_detail
+
+    c = call_detail(conn, call_id)
+    try:
+        request = json.loads(c["request_body"] or "null")
+    except json.JSONDecodeError:
+        request = None
+    inputs = request.get("input") if isinstance(request, dict) else None
+    c["inputs"] = [inputs] if isinstance(inputs, str) else (inputs or [])
+    c["request_meta"] = ({k: v for k, v in request.items() if k not in ("input", "model")}
+                         if isinstance(request, dict) else {})
+    c["vectors"] = []
+    try:
+        response = json.loads(c["response_body"] or "null")
+        for row in (response or {}).get("data", []):
+            vec = row.get("embedding") or []
+            c["vectors"].append({"index": row.get("index"), "dims": len(vec),
+                                 "norm": round(sum(x * x for x in vec) ** 0.5, 6),
+                                 "head": [round(x, 5) for x in vec[:6]]})
+    except (json.JSONDecodeError, AttributeError):
+        pass
+    c["request_headers"] = json.loads(c["request_headers"] or "{}")
+    for key in ("request_body", "response_body"):
+        try:
+            c[key + "_pretty"] = json.dumps(json.loads(c[key] or "null"), indent=2, ensure_ascii=False)
+        except json.JSONDecodeError:
+            c[key + "_pretty"] = c[key]
+    return c
+
+
+def plugin_runs_view(conn: sqlite3.Connection, build_id: int | None = None) -> list[Record]:
+    where, params = ("WHERE r.build_id = ?", [build_id]) if build_id else ("", [])
+    return query.rows(
+        conn,
+        "SELECT r.id, r.plugin, r.version, r.kind, r.status, r.cards_in, r.rows_out, r.build_id, r.started_at,"
+        " r.error, (SELECT count(*) FROM model_calls m WHERE m.run_id = r.id) AS model_calls,"
+        " (SELECT b.name FROM synthetic_builds b WHERE b.id = r.build_id) AS synthetic"
+        f" FROM plugin_runs r {where} ORDER BY r.id DESC LIMIT 300", params)
+
+
+def plugin_run_view(conn: sqlite3.Connection, run_id: int) -> Record:
+    rows = query.rows(conn, "SELECT * FROM plugin_runs WHERE id = ?", (run_id,))
+    if not rows:
+        raise LookupError(f"no plugin run {run_id}")
+    run = rows[0]
+    run["params_pretty"] = json.dumps(json.loads(run["params"]), indent=2, ensure_ascii=False)
+    run["scope_pretty"] = json.dumps(json.loads(run["scope"]), indent=2, ensure_ascii=False)
+    run["results"] = query.rows(
+        conn,
+        "SELECT r.card_id, r.value, r.reason, r.detail, c.name, c.short_link, c.board_id, b.name AS board"
+        " FROM plugin_results r LEFT JOIN eff_cards c ON c.id = r.card_id LEFT JOIN boards b ON b.id = c.board_id"
+        " WHERE r.run_id = ? ORDER BY r.value DESC LIMIT 500", (run_id,))
+    from ..models import calls
+
+    run["calls"] = calls(conn, run_id=run_id, limit=500)
+    return run
+
+
+def card_models_view(conn: sqlite3.Connection, card_id: str) -> Record:
+    """What models saw of this card: the calls that included it, the embeddings
+    stored for it, and its exact text under every template."""
+    from ..models import calls
+    from ..plugins import cards as card_rows
+    from ..plugins.vectors import TEMPLATES, card_context, compose
+
+    found = card_rows.load_by_ids(conn, [card_id])
+    texts = []
+    if found:
+        ctx = card_context(conn, [card_id]).get(card_id)
+        texts = [{"template": k, "composition": v, "text": compose(found[0], k, ctx)} for k, v in TEMPLATES.items()]
+    embeddings = query.rows(
+        conn, "SELECT profile, template, purpose, prefix, dims, call_id, created_at FROM embeddings"
+              " WHERE card_id = ? ORDER BY created_at DESC", (card_id,))
+    return {"calls": calls(conn, card_id=card_id, limit=50), "embeddings": embeddings, "texts": texts}

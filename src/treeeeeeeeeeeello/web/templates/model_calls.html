@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Model calls · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Models</h1>
+  <p class="muted">Every request sent to a model, recorded verbatim before its result was used. Nothing a plugin sends
+    is hidden. Open a call to see each input exactly as sent and the full response.</p>
+
+  <section class="section">
+    <h2>Embedding profiles</h2>
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>profile</th><th>model file</th><th>reference</th><th>context</th><th>pooling</th><th>prompts (verbatim)</th><th>server</th></tr>
+        {% for p in profiles %}
+        <tr><td><b>{{ p.name }}</b>{% if p.default %} <span class="badge">default</span>{% endif %}</td>
+          <td><code>{{ p.model_file }}</code>{% if not p.present %} <span class="badge warn">missing</span>{% endif %}</td>
+          <td><a href="https://huggingface.co/{{ p.reference }}" target="_blank" rel="noopener">{{ p.reference }}</a></td>
+          <td>{{ p.context }}</td><td>{{ p.pooling }}</td>
+          <td>{% for purpose, prefix in p.prompts.items() %}<div><b>{{ purpose }}</b>: <code>{{ prefix | tojson }}</code></div>{% endfor %}</td>
+          <td>{% if p.healthy %}<span class="badge done">up :{{ p.port }}</span>{% else %}<span class="muted">starts on demand</span>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Calls {% if run %}for run <a href="/runs/{{ run }}">#{{ run }}</a>{% endif %}{% if card %} including card <code>{{ card }}</code>{% endif %}
+      <span class="muted small">{{ calls | length }} shown</span></h2>
+    {% if run or card %}<p><a href="/models">show all</a></p>{% endif %}
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>#</th><th>at</th><th>purpose</th><th>model</th><th>run</th><th>status</th><th>ms</th><th>cards</th><th>sent</th><th>received</th></tr>
+        {% for c in calls %}
+        <tr class="{{ 'conflict' if c.error }}">
+          <td><a href="/models/{{ c.id }}">#{{ c.id }}</a></td><td>{{ c.at[5:16] | replace("T", " ") }}</td>
+          <td>{{ c.purpose }}</td><td><code>{{ c.model }}</code></td>
+          <td>{% if c.run_id %}<a href="/runs/{{ c.run_id }}">#{{ c.run_id }}</a>{% endif %}</td>
+          <td title="{{ c.error or '' }}">{{ c.status or "—" }}{% if c.error %} <span class="badge warn">error</span>{% endif %}</td>
+          <td>{{ c.duration_ms | round | int }}</td><td>{{ c.cards }}</td>
+          <td>{{ c.request_bytes | filesizeformat }}</td><td>{{ (c.response_bytes or 0) | filesizeformat }}</td></tr>
+        {% else %}
+        <tr><td colspan="10" class="muted">No model calls recorded yet.</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </section>
+</div>
+{% endblock %}

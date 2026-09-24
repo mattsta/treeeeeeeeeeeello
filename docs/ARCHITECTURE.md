@@ -407,6 +407,9 @@ as usual.
 | `GET /a/{id}` | attachment viewer (modal partial for htmx, full page otherwise) |
 | `GET /a/{id}/raw` | the stored file, inline; confined to the data dir |
 | `GET /a/{id}/run` | sandboxed live runner for a `.tsx`/`.jsx` attachment |
+| `GET /models`, `/models/{id}` | embedding profiles; every model call; one call's inputs exactly as sent + raw bodies |
+| `GET /runs`, `/runs/{id}` | plugin runs (filter `?build=`); one run's params/provenance, snapshot, results |
+| `GET /c/{id}/models` | panel section: a card's stored embeddings, calls that included it, its text per template |
 | `GET /assets/highlight.css` | Pygments token styles (light + dark) |
 | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
 | `GET /r/{ref}` | resolve any ref form and redirect |

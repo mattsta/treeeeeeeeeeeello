@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block title %}Plugin runs · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Plugin runs {% if build %}<span class="muted small">for synthetic build #{{ build }}</span>{% endif %}</h1>
+  <p class="muted">Every analysis run with its parameters, the exact data snapshot it saw, and its per-card results.</p>
+  <div class="table-wrap">
+    <table class="grid small">
+      <tr><th>#</th><th>plugin</th><th>kind</th><th>status</th><th>cards in</th><th>results</th><th>model calls</th><th>synthetic</th><th>started</th></tr>
+      {% for r in runs %}
+      <tr class="{{ 'conflict' if r.status == 'failed' }}">
+        <td><a href="/runs/{{ r.id }}">#{{ r.id }}</a></td><td><code>{{ r.plugin }}</code> v{{ r.version }}</td><td>{{ r.kind }}</td>
+        <td title="{{ r.error or '' }}">{{ r.status }}</td><td>{{ r.cards_in }}</td><td>{{ r.rows_out }}</td>
+        <td>{% if r.model_calls %}<a href="/models?run={{ r.id }}">{{ r.model_calls }}</a>{% else %}0{% endif %}</td>
+        <td>{% if r.synthetic %}<a href="/s/{{ r.synthetic | urlencode }}">{{ r.synthetic }}</a> <span class="muted">build {{ r.build_id }}</span>{% endif %}</td>
+        <td>{{ r.started_at[5:16] | replace("T", " ") }}</td></tr>
+      {% else %}
+      <tr><td colspan="9" class="muted">No plugin runs yet.</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+</div>
+{% endblock %}
