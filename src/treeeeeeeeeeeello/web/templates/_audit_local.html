@@ -1,0 +1,47 @@
+<div id="audit-local">
+  <section class="block">
+    <h2>Pending local changes <span class="muted small">(never sent to Trello)</span></h2>
+    {% if pending %}
+    <div class="table-wrap">
+      <table class="grid">
+        <tr><th>object</th><th>field</th><th>Trello</th><th>local</th><th></th></tr>
+        {% for p in pending %}
+        <tr class="{{ 'conflict' if p.trello_moved }}">
+          <td>{% if p.kind == "card" %}<a href="/c/{{ p.id }}">{{ p.label }}</a>{% else %}{{ p.kind }}: {{ p.label }}{% endif %}
+            {% if p.is_new %}<span class="badge local">new</span>{% endif %}</td>
+          <td>{{ p.field }}</td>
+          <td class="clip">{{ pretty(p.trello) }}</td>
+          <td class="clip">{{ pretty(p.local) }}</td>
+          <td>{% if p.trello_moved %}<span class="badge warn" title="Trello changed this after your edit (was: {{ pretty(p.base) }})">conflict</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No local changes. Local state matches the Trello mirror.</p>
+    {% endif %}
+  </section>
+
+  <section class="block">
+    <h2>Local op log</h2>
+    {% if ops %}
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>#</th><th>at</th><th>actor</th><th>op</th><th>target</th><th>payload</th><th></th></tr>
+        {% for o in ops %}
+        <tr class="{{ 'reverted' if o.reverted }}">
+          <td>{{ o.id }}</td><td>{{ o.at[:16] | replace("T", " ") }}</td><td>{{ o.actor }}</td><td>{{ o.op }}</td>
+          <td>{% if o.kind == "card" %}<a href="/c/{{ o.target_id }}">{{ o.target_id[-8:] }}</a>{% else %}{{ o.kind }} {{ o.target_id[-8:] }}{% endif %}</td>
+          <td class="clip">{{ pretty(o.payload) }}</td>
+          <td>{% if o.op != "revert" and not o.reverted %}
+            <button class="link" hx-post="/ops/{{ o.id }}/revert" hx-target="#audit-local" hx-swap="outerHTML">revert</button>
+            {% elif o.reverted %}<span class="muted">reverted</span>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </table>
+    </div>
+    {% else %}
+    <p class="muted">No local edits yet.</p>
+    {% endif %}
+  </section>
+</div>

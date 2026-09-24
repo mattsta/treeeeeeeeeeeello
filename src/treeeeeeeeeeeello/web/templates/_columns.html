@@ -1,0 +1,19 @@
+<div id="columns" class="columns" data-board-id="{{ board.id }}"
+     hx-get="/b/{{ board.id }}/columns" hx-include=".filters" hx-trigger="boardChanged from:body"
+     hx-swap="outerHTML">
+  {% for lst in columns %}
+  <section class="column">
+    <header class="column-head">
+      <h3>{{ lst.name }}</h3>
+      <span class="count">{{ lst.cards | length }}</span>
+    </header>
+    <div class="cards" data-list-id="{{ lst.id }}">
+      {% for card in lst.cards %}{% include "_card_tile.html" %}{% endfor %}
+    </div>
+    <form class="add-card" hx-post="/l/{{ lst.id }}/cards" hx-target="previous .cards" hx-swap="beforeend"
+          hx-on::after-request="if (event.detail.successful) this.reset()">
+      <input name="name" placeholder="+ Add a local card" autocomplete="off">
+    </form>
+  </section>
+  {% endfor %}
+</div>

@@ -203,3 +203,38 @@ bottom.
 
 CLI: `local pending|ops|edit|add|note|revert|reset`. The web UI uses the same
 `LocalLayer` API.
+
+## Web UI
+
+```
+browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/app.py)
+   │  SortableJS drop → POST /c/{id}/move                    │
+   │                                                          ├─ web/views.py  read models over eff_* views
+   ◀── server-rendered Jinja2 partials (web/templates) ───────┤─ LocalLayer    every write → local_ops
+                                                              └─ SyncRunner    background read-only sync
+```
+
+- **Server-rendered.** Every interaction returns an HTML partial; client
+  state is only what's in the DOM. `static/app.js` just turns drag gestures
+  into POSTs and manages the side panel.
+- **Events.** Writes answer with `HX-Trigger`. `localChanged` refreshes the
+  pending-changes badge; `boardChanged` makes `#columns` re-fetch itself with
+  the current filters (the horizontal scroll position is kept). Card edits
+  also swap the board tile out-of-band, so the board updates without a
+  refetch.
+- **Connections.** Schema DDL runs once in `create_app`. Each request opens
+  its own connection with a 30 s busy timeout, which lets web edits and a
+  background sync share the WAL-mode database.
+- **Vendored assets** (`static/vendor/`, versions in `VERSIONS.txt`): htmx
+  2.0.11 and SortableJS 1.15.7, so there's no build step and it works offline.
+
+| Route | Purpose |
+|---|---|
+| `GET /`, `/b/{id}`, `/c/{id}`, `/audit` | pages (`/c/{id}` returns the panel partial for htmx) |
+| `GET /b/{id}/columns?q&label&member&status` | filtered columns partial |
+| `POST /c/{id}/edit\|archive\|move\|move-to\|note\|reset` | card edits |
+| `POST /check/{id}/toggle`, `POST /l/{id}/cards` | checklist toggle, create local card |
+| `POST /ops/{id}/revert` | revert one local op |
+| `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
+| `GET /r/{ref}` | resolve any ref form and redirect |
+| `GET /api/docs` | OpenAPI docs for all routes |

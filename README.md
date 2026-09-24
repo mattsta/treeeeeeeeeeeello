@@ -83,6 +83,29 @@ uv run treeeeeeeeeeeello sql "SELECT list, count(*) FROM card_overview GROUP BY 
 uv run treeeeeeeeeeeello export --out snapshot.json        # nested boards → lists → cards
 ```
 
+## Web UI
+
+```sh
+uv run treeeeeeeeeeeello serve                  # http://127.0.0.1:8421
+uv run treeeeeeeeeeeello serve --reload         # development: reload on code changes
+```
+
+- **Boards:** Trello-style columns with drag-and-drop cards, plus a live filter
+  by text, label, member, and status (open, archived, all, or changed locally).
+- **Card panel:** edit the name and description, move to another list,
+  archive, toggle checklist items, add local notes, and see Trello comments,
+  attachments, custom fields, activity, mirror version history, and the
+  card's local op log.
+- **Audit:** pending local changes compared with Trello, flagging conflicts
+  when Trello changed a field after your edit; the local op log with one-click
+  revert; sync runs; and per-call API and rate-limit details.
+- **Sync now** runs a read-only incremental sync in the background.
+- **Jump box:** paste a shortLink, Trello URL, or name.
+
+All edits go to the append-only local op log. **Nothing is ever written to
+Trello.** You can inspect and undo the same edits from the CLI with
+`treeeeeeeeeeeello local pending|ops|edit|add|note|revert|reset`.
+
 ## Audit
 
 ```sh
@@ -116,6 +139,5 @@ overdue = query.cards(conn, status="overdue")
 ## Roadmap
 
 1. ~~Clean, incremental, auditable import~~ (done)
-2. Local board UI (drag-and-drop lists and cards) over the mirror, with local
-   edits recorded as a separate append-only operation log
+2. ~~Local board UI with drag-and-drop and an append-only local edit log~~ (done)
 3. Analysis: categorization, clustering, and reprioritization

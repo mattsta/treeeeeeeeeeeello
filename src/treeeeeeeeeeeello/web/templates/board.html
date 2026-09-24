@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}{{ board.name }} · treeeeeeeeeeeello{% endblock %}
+{% block body_attrs %}class="on-board" style="--bg: {{ board.bg or '#3b6fb6' }}; --bg2: {{ board.bg2 or board.bg or '#3b6fb6' }}"{% endblock %}
+{% block main %}
+<div class="board-bar">
+  <h1>{{ board.name }}</h1>
+  <a class="muted" href="{{ board.url }}" target="_blank" rel="noopener">open in Trello ↗</a>
+  <form class="filters" hx-get="/b/{{ board.id }}/columns" hx-target="#columns" hx-swap="outerHTML"
+        hx-trigger="input changed delay:250ms from:find input, change from:find select">
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Filter cards…">
+    <select name="label">
+      <option value="">Any label</option>
+      {% for l in board.labels %}
+      <option value="{{ l.id }}" {{ 'selected' if filters.label == l.id }}>{{ l.name or l.color }}</option>
+      {% endfor %}
+    </select>
+    <select name="member">
+      <option value="">Anyone</option>
+      {% for m in board.members %}
+      <option value="{{ m.id }}" {{ 'selected' if filters.member == m.id }}>{{ m.username }}</option>
+      {% endfor %}
+    </select>
+    <select name="status">
+      {% for value, text in [("open", "Open"), ("archived", "Archived"), ("all", "All"), ("local", "Changed locally")] %}
+      <option value="{{ value }}" {{ 'selected' if filters.status == value }}>{{ text }}</option>
+      {% endfor %}
+    </select>
+  </form>
+  <span class="muted synced">mirror synced {{ (board.last_fetched_at or "never")[:16] | replace("T", " ") }}</span>
+</div>
+{% include "_columns.html" %}
+{% endblock %}

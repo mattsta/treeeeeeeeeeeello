@@ -1,0 +1,16 @@
+{% set s = sync if sync is defined else none %}
+{% if s and s.running %}
+<div class="sync-running" hx-get="/sync/status" hx-trigger="every 1s" hx-target="#sync" hx-swap="innerHTML">
+  <span class="spinner"></span>
+  <span class="sync-line">{{ s.lines[-1] if s.lines else "starting…" }}</span>
+</div>
+{% else %}
+<form hx-post="/sync" hx-target="#sync" hx-swap="innerHTML" class="sync-idle">
+  {% if s and s.finished_at %}
+  <span class="sync-line {{ 'err' if s.error else 'ok' }}" title="{{ s.lines | join('\n') }}">
+    {{ s.error or ("synced " ~ s.finished_at[11:16] ~ " UTC") }}
+  </span>
+  {% endif %}
+  <button type="submit" title="Pull the latest state from Trello (read-only)">Sync now</button>
+</form>
+{% endif %}

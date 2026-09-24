@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block main %}
+<div class="page">
+  {% for ws in workspaces %}
+  <section class="workspace">
+    <h2>{{ ws.display_name }}</h2>
+    <div class="board-grid">
+      {% for b in ws.boards %}
+      <a class="board-tile" href="/b/{{ b.id }}"
+         style="--bg: {{ b.bg or '#3b6fb6' }}; --bg2: {{ b.bg2 or b.bg or '#3b6fb6' }}">
+        <span class="board-name">{{ b.name }}</span>
+        <span class="board-meta">
+          {{ b.open_cards }} cards
+          {% if b.local_changes %}<span class="badge local">{{ b.local_changes }} local</span>{% endif %}
+        </span>
+      </a>
+      {% endfor %}
+    </div>
+  </section>
+  {% else %}
+  <p class="empty">No boards yet. Run <code>treeeeeeeeeeeello fetch-all</code> or press <b>Sync now</b>.</p>
+  {% endfor %}
+</div>
+{% endblock %}

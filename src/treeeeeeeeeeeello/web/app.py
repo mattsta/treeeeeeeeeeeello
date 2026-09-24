@@ -1,0 +1,227 @@
+"""FastAPI app: server-rendered pages and HTMX partials over the local store.
+
+Reads come from the mirror + local patches (eff_* views); every write goes
+through LocalLayer into the append-only local_ops log. Nothing here can reach
+Trello except the explicit, read-only "Sync now" action.
+"""
+
+from __future__ import annotations
+
+import sqlite3
+from collections.abc import Iterator
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Annotated, Any
+
+from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+
+from .. import refs
+from ..config import AppConfig
+from ..local import LocalError, LocalLayer
+from ..store import Store, connect
+from . import views
+from .sync_runner import SyncRunner
+
+HERE = Path(__file__).parent
+LABEL_COLORS = {
+    "green", "yellow", "orange", "red", "purple", "blue", "sky", "lime", "pink", "black",
+}
+
+
+def label_class(color: str | None) -> str:
+    base = (color or "").split("_")[0]
+    return f"lbl-{base}" if base in LABEL_COLORS else "lbl-none"
+
+
+@dataclass
+class Ctx:
+    conn: sqlite3.Connection
+    layer: LocalLayer
+
+
+def get_ctx(request: Request) -> Iterator[Ctx]:
+    """Per-request connection (no DDL) plus the local edit layer."""
+    conn = connect(request.app.state.config.db_path, check_same_thread=False)
+    try:
+        yield Ctx(conn, LocalLayer(conn, actor="web", init_schema=False))
+    finally:
+        conn.close()
+
+
+DB = Annotated[Ctx, Depends(get_ctx)]
+
+
+def create_app(config: AppConfig, env_file: Path = Path(".env")) -> FastAPI:
+    if not config.db_path.exists():
+        raise FileNotFoundError(f"no local store at {config.db_path}; run `treeeeeeeeeeeello fetch-all` first")
+    # Schema setup happens once here; request connections skip DDL.
+    with Store(config.db_path) as store:
+        LocalLayer(store.conn)
+
+    app = FastAPI(title="treeeeeeeeeeeello", docs_url="/api/docs", redoc_url=None)
+    app.state.config = config
+    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    templates = Jinja2Templates(directory=HERE / "templates")
+    templates.env.globals.update(label_class=label_class, pretty=views.pretty)
+    runner = SyncRunner(config, env_file)
+
+    def render(request: Request, name: str, status_code: int = 200, headers: dict[str, str] | None = None,
+               **context: Any) -> HTMLResponse:
+        return templates.TemplateResponse(request, name, context, status_code=status_code, headers=headers)
+
+    def is_htmx(request: Request) -> bool:
+        return request.headers.get("hx-request") == "true"
+
+    def card_update(request: Request, ctx: Ctx, card_id: str, relayout: bool = False) -> HTMLResponse:
+        """Re-rendered panel plus the board tile swapped out-of-band. `relayout`
+        also re-fetches the columns (the card changed list or visibility)."""
+        return render(
+            request, "_card_update.html",
+            card=views.card_panel(ctx.conn, ctx.layer, card_id),
+            tile=views.card_tile(ctx.conn, card_id),
+            headers={"HX-Trigger": "localChanged, boardChanged" if relayout else "localChanged"},
+        )
+
+    def guard(fn):  # map domain errors to HTTP errors
+        try:
+            return fn()
+        except (LookupError, LocalError) as exc:
+            raise HTTPException(404 if isinstance(exc, LookupError) else 400, str(exc)) from exc
+
+    # --- pages -----------------------------------------------------------------------
+
+    @app.get("/", response_class=HTMLResponse)
+    def index(request: Request, ctx: DB):
+        return render(request, "index.html", workspaces=views.workspaces_with_boards(ctx.conn),
+                      sync=runner.status)
+
+    @app.get("/b/{board_id}", response_class=HTMLResponse)
+    def board(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",
+              status: str = "open"):
+        filters = views.BoardFilters(q, label, member, status)
+        header = guard(lambda: views.board_header(ctx.conn, board_id))
+        return render(request, "board.html", board=header, filters=filters,
+                      columns=views.board_columns(ctx.conn, board_id, filters))
+
+    @app.get("/b/{board_id}/columns", response_class=HTMLResponse)
+    def board_columns(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",
+                      status: str = "open"):
+        filters = views.BoardFilters(q, label, member, status)
+        url = f"/b/{board_id}" + (f"?{filters.as_query()}" if filters.active else "")
+        return render(request, "_columns.html", board={"id": board_id}, filters=filters,
+                      columns=views.board_columns(ctx.conn, board_id, filters), headers={"HX-Replace-Url": url})
+
+    @app.get("/c/{card_id}", response_class=HTMLResponse)
+    def card(request: Request, ctx: DB, card_id: str):
+        detail = guard(lambda: views.card_panel(ctx.conn, ctx.layer, card_id))
+        return render(request, "_card_panel.html" if is_htmx(request) else "card.html", card=detail)
+
+    @app.get("/audit", response_class=HTMLResponse)
+    def audit(request: Request, ctx: DB):
+        return render(request, "audit.html", **views.audit(ctx.conn, ctx.layer))
+
+    # --- local edits -------------------------------------------------------------------
+
+    @app.post("/c/{card_id}/edit", response_class=HTMLResponse)
+    def edit_card(request: Request, ctx: DB, card_id: str, name: Annotated[str, Form()],
+                  description: Annotated[str, Form()] = ""):
+        current = guard(lambda: ctx.layer.card(card_id))
+        changed = {k: v for k, v in (("name", name.strip()), ("description", description))
+                   if v != (current[k] or "")}
+        if changed:
+            guard(lambda: ctx.layer.update("card", card_id, **changed))
+        return card_update(request, ctx, card_id)
+
+    @app.post("/c/{card_id}/archive", response_class=HTMLResponse)
+    def archive_card(request: Request, ctx: DB, card_id: str):
+        current = guard(lambda: ctx.layer.card(card_id))
+        ctx.layer.update("card", card_id, closed=0 if current["closed"] else 1)
+        return card_update(request, ctx, card_id, relayout=True)
+
+    @app.post("/c/{card_id}/move-to", response_class=HTMLResponse)
+    def move_card_to_list(request: Request, ctx: DB, card_id: str, list_id: Annotated[str, Form()]):
+        """Panel move: to the bottom of another list."""
+        current = guard(lambda: ctx.layer.card(card_id))
+        if list_id != current["list_id"]:
+            last = ctx.conn.execute(
+                "SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0 ORDER BY pos DESC LIMIT 1", (list_id,)
+            ).fetchone()
+            guard(lambda: ctx.layer.move_card(card_id, list_id, last[0] if last else None, None))
+        return card_update(request, ctx, card_id, relayout=True)
+
+    @app.post("/c/{card_id}/move")
+    def move_card(ctx: DB, card_id: str, list_id: Annotated[str, Form()],
+                  prev_id: Annotated[str, Form()] = "", next_id: Annotated[str, Form()] = ""):
+        guard(lambda: ctx.layer.move_card(card_id, list_id, prev_id or None, next_id or None))
+        return Response(status_code=204, headers={"HX-Trigger": "localChanged"})
+
+    @app.post("/c/{card_id}/note", response_class=HTMLResponse)
+    def add_note(request: Request, ctx: DB, card_id: str, text: Annotated[str, Form()]):
+        if text.strip():
+            guard(lambda: ctx.layer.add_note(card_id, text))
+        return card_update(request, ctx, card_id)
+
+    @app.post("/c/{card_id}/reset", response_class=HTMLResponse)
+    def reset_card(request: Request, ctx: DB, card_id: str):
+        guard(lambda: ctx.layer.reset("card", card_id))
+        if card_id.startswith("local-"):  # a reset local card no longer exists
+            return HTMLResponse("", headers={"HX-Trigger": "localChanged, boardChanged, closePanel"})
+        return card_update(request, ctx, card_id, relayout=True)
+
+    @app.post("/check/{item_id}/toggle", response_class=HTMLResponse)
+    def toggle_check(request: Request, ctx: DB, item_id: str):
+        guard(lambda: ctx.layer.toggle_check_item(item_id))
+        card_id = ctx.conn.execute("SELECT card_id FROM check_items WHERE id = ?", (item_id,)).fetchone()[0]
+        return card_update(request, ctx, card_id)
+
+    @app.post("/l/{list_id}/cards", response_class=HTMLResponse)
+    def create_card(request: Request, ctx: DB, list_id: str, name: Annotated[str, Form()]):
+        if not name.strip():
+            return Response(status_code=204)
+        card_id = guard(lambda: ctx.layer.create_card(list_id, name))
+        return render(request, "_card_tile.html", card=views.card_tile(ctx.conn, card_id),
+                      headers={"HX-Trigger": "localChanged"})
+
+    @app.post("/ops/{op_id}/revert", response_class=HTMLResponse)
+    def revert_op(request: Request, ctx: DB, op_id: int):
+        guard(lambda: ctx.layer.revert(op_id))
+        return render(request, "_audit_local.html", **views.audit(ctx.conn, ctx.layer),
+                      headers={"HX-Trigger": "localChanged"})
+
+    @app.get("/local/badge", response_class=HTMLResponse)
+    def local_badge(request: Request, ctx: DB):
+        count = ctx.conn.execute("SELECT count(*) FROM local_patches").fetchone()[0]
+        return render(request, "_local_badge.html", count=count)
+
+    # --- sync --------------------------------------------------------------------------------
+
+    @app.post("/sync", response_class=HTMLResponse)
+    def start_sync(request: Request, full: Annotated[bool, Form()] = False):
+        runner.start(full=full)
+        return render(request, "_sync_status.html", sync=runner.status)
+
+    @app.get("/sync/status", response_class=HTMLResponse)
+    def sync_status(request: Request):
+        # 286 tells htmx to stop polling once the sync has finished.
+        code = 200 if runner.status.running else 286
+        return render(request, "_sync_status.html", sync=runner.status, status_code=code,
+                      headers=None if runner.status.running else {"HX-Trigger": "syncFinished"})
+
+    @app.get("/healthz")
+    def healthz():
+        return {"ok": True}
+
+    @app.get("/r/{ref}")
+    def resolve_ref(ctx: DB, ref: str):
+        """Jump to a board or card by any ref form (shortLink, URL, name, id suffix)."""
+        for kind, prefix in (("card", "/c/"), ("board", "/b/")):
+            try:
+                return RedirectResponse(prefix + refs.resolve_one(ctx.conn, kind, ref), status_code=303)
+            except LookupError:
+                continue
+        raise HTTPException(404, f"nothing matches {ref!r}")
+
+    return app

@@ -1,0 +1,2 @@
+htmx.org 2.0.11  https://cdn.jsdelivr.net/npm/htmx.org@2.0.11/dist/htmx.min.js
+sortablejs 1.15.7 https://cdn.jsdelivr.net/npm/sortablejs@1.15.7/Sortable.min.js

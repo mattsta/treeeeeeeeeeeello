@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block title %}treeeeeeeeeeeello{% endblock %}</title>
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/vendor/htmx.min.js" defer></script>
+  <script src="/static/vendor/Sortable.min.js" defer></script>
+  <script src="/static/app.js" defer></script>
+</head>
+<body hx-headers='{"X-Requested-With": "htmx"}' {% block body_attrs %}{% endblock %}>
+  <header class="topbar">
+    <a class="brand" href="/">treeeeeeeeeeeello</a>
+    <nav>
+      <a href="/">Boards</a>
+      <a href="/audit">Audit
+        <span hx-get="/local/badge" hx-trigger="load, localChanged from:body" hx-swap="innerHTML"></span>
+      </a>
+    </nav>
+    <form class="jump" action="/r/" onsubmit="this.action='/r/'+encodeURIComponent(this.ref.value); return true;">
+      <input name="ref" placeholder="Jump: shortLink, URL, name…" autocomplete="off">
+    </form>
+    <div id="sync" class="sync">
+      {% include "_sync_status.html" %}
+    </div>
+  </header>
+  <main>{% block main %}{% endblock %}</main>
+  {% block panel %}<aside id="panel" class="panel" aria-live="polite"></aside>{% endblock %}
+</body>
+</html>

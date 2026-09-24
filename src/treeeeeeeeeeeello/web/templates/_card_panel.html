@@ -1,0 +1,143 @@
+<div class="panel-inner" data-card-id="{{ card.id }}">
+  <header class="panel-head">
+    <div class="crumbs muted">{{ card.board_name }} › {{ card.list_name }}</div>
+    <button class="icon close" onclick="closePanel()" title="Close (Esc)">✕</button>
+  </header>
+
+  <form class="card-edit" hx-post="/c/{{ card.id }}/edit" hx-target="#panel" hx-swap="innerHTML">
+    <input class="card-title" name="name" value="{{ card.name }}" required>
+    {% if card.labels %}
+    <div class="labels">
+      {% for l in card.labels %}<span class="lbl {{ label_class(l.color) }}">{{ l.name or l.color }}</span>{% endfor %}
+    </div>
+    {% endif %}
+    <label class="field-label">Description</label>
+    <textarea name="description" rows="8" placeholder="Add a description…">{{ card.description or "" }}</textarea>
+    <div class="row">
+      <button type="submit" class="primary">Save locally</button>
+      <span class="muted small">Edits are recorded in the local op log; Trello is never modified.</span>
+    </div>
+  </form>
+
+  <div class="row actions">
+    <form hx-post="/c/{{ card.id }}/move-to" hx-target="#panel" hx-swap="innerHTML" class="inline">
+      <select name="list_id" onchange="this.form.requestSubmit()">
+        {% for l in card.lists %}<option value="{{ l.id }}" {{ 'selected' if l.id == card.list_id }}>{{ l.name }}</option>{% endfor %}
+      </select>
+    </form>
+    <button hx-post="/c/{{ card.id }}/archive" hx-target="#panel">{{ "Unarchive" if card.closed else "Archive" }}</button>
+    {% if card.local_modified %}
+    <button class="danger" hx-post="/c/{{ card.id }}/reset" hx-target="#panel"
+            hx-confirm="Revert every local edit on this card?">Reset to Trello</button>
+    {% endif %}
+    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">Trello ↗</a>{% endif %}
+  </div>
+
+  {% if card.pending %}
+  <section class="block local-block">
+    <h4>Local changes</h4>
+    <table class="kv">
+      <tr><th>Field</th><th>Trello</th><th>Local</th></tr>
+      {% for p in card.pending %}
+      <tr class="{{ 'conflict' if p.trello_moved }}">
+        <td>{{ p.field }}{% if p.trello_moved %} <span class="badge warn" title="Trello changed this field after your edit (was: {{ pretty(p.base) }})">conflict</span>{% endif %}</td>
+        <td class="clip">{{ pretty(p.trello) }}</td><td class="clip">{{ pretty(p.local) }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% for cl in card.checklists %}
+  <section class="block">
+    {% set done = cl["items"] | selectattr("state", "equalto", "complete") | list | length %}
+    <h4>☑ {{ cl.name }} <span class="muted">{{ done }}/{{ cl["items"] | length }}</span></h4>
+    <progress max="{{ cl['items'] | length or 1 }}" value="{{ done }}"></progress>
+    <ul class="checklist">
+      {% for item in cl["items"] %}
+      <li class="{{ 'complete' if item.state == 'complete' }}{{ ' local' if item.local_modified }}">
+        <label>
+          <input type="checkbox" {{ 'checked' if item.state == 'complete' }}
+                 hx-post="/check/{{ item.id }}/toggle" hx-target="#panel" hx-swap="innerHTML">
+          {{ item.name }}
+        </label>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endfor %}
+
+  {% if card.custom_fields %}
+  <section class="block">
+    <h4>Fields</h4>
+    <table class="kv">
+      {% for f in card.custom_fields %}<tr><th>{{ f.name }}</th><td>{{ f.option or f.value_text }}</td></tr>{% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% if card.attachments %}
+  <section class="block">
+    <h4>📎 Attachments</h4>
+    <ul class="plain">
+      {% for a in card.attachments %}
+      <li><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
+        {% if a.local_path %}<span class="badge done">downloaded</span>{% endif %}</li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  <section class="block">
+    <h4>💬 Comments &amp; notes</h4>
+    <ul class="comments">
+      {% for c in card.comments %}
+      <li><div class="who">{{ c.username or "?" }} <span class="muted">{{ c.date[:16] | replace("T", " ") }}</span></div>
+        <div class="text">{{ c.text }}</div></li>
+      {% endfor %}
+      {% for n in card.notes %}
+      <li class="local"><div class="who">local note <span class="muted">{{ n.at[:16] | replace("T", " ") }}</span>
+        <button class="link" hx-post="/ops/{{ n.id }}/revert" hx-swap="none"
+                hx-on::after-request="htmx.ajax('GET', '/c/{{ card.id }}', '#panel')">remove</button></div>
+        <div class="text">{{ n.text }}</div></li>
+      {% endfor %}
+    </ul>
+    <form hx-post="/c/{{ card.id }}/note" hx-target="#panel" hx-swap="innerHTML" class="note-form">
+      <textarea name="text" rows="2" placeholder="Add a local note…" required></textarea>
+      <button type="submit">Add note</button>
+    </form>
+  </section>
+
+  {% if card.activity %}
+  <details class="block">
+    <summary><h4>Activity ({{ card.activity | length }})</h4></summary>
+    <ul class="plain small">
+      {% for a in card.activity | reverse %}<li><span class="muted">{{ a.date[:16] | replace("T", " ") }}</span> {{ a.type }} · {{ a.username or "" }}</li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  {% if card.versions %}
+  <details class="block">
+    <summary><h4>Mirror history ({{ card.versions | length }} version{{ "s" if card.versions | length != 1 }})</h4></summary>
+    <ul class="plain small">
+      {% for v in card.versions | reverse %}
+      <li><span class="muted">#{{ v.seq }} · {{ v.observed_at[:16] | replace("T", " ") }} · run {{ v.sync_run_id }}</span>
+        {% if v.deleted %}<span class="badge warn">deleted</span>{% endif %}
+        {{ v.changed | join(", ") if loop.revindex > 1 else "first seen" }}</li>
+      {% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  {% if card.ops %}
+  <details class="block">
+    <summary><h4>Local op log ({{ card.ops | length }})</h4></summary>
+    <ul class="plain small">
+      {% for o in card.ops %}<li class="{{ 'reverted' if o.reverted }}">#{{ o.id }} {{ o.op }} {{ pretty(o.payload) }} <span class="muted">{{ o.at[:16] | replace("T", " ") }}</span></li>{% endfor %}
+    </ul>
+  </details>
+  {% endif %}
+
+  <footer class="muted small">ref <code>{{ card.short_link or card.id }}</code> · id <code>{{ card.id }}</code></footer>
+</div>

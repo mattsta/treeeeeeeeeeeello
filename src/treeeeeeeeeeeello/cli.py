@@ -309,6 +309,40 @@ def export(out: Annotated[Path, typer.Option(help="Output JSON file ('-' for std
         err.print(f"wrote {out}")
 
 
+# --- web -----------------------------------------------------------------------------
+
+
+@app.command()
+def serve(
+    host: str = "127.0.0.1",
+    port: int = 8421,
+    reload: Annotated[bool, typer.Option(help="Auto-reload on code changes (development).")] = False,
+) -> None:
+    """Run the local web UI (boards, card panel, local edits, audit)."""
+    import uvicorn
+
+    from .web import create_app
+
+    try:
+        web_app = create_app(state.config(), state.env_file)
+    except (FileNotFoundError, ConfigError) as exc:
+        fail(str(exc))
+        return
+    err.print(f"treeeeeeeeeeeello UI on http://{host}:{port}")
+    if reload:
+        # Reload needs an import string; hand the resolved paths to devserver via the environment.
+        import os
+
+        if state.config_path:
+            os.environ["TREEEEEEEEEEEELLO_CONFIG"] = str(state.config_path)
+        if state.data_dir:
+            os.environ["TREEEEEEEEEEEELLO_DATA_DIR"] = str(state.data_dir)
+        uvicorn.run("treeeeeeeeeeeello.web.devserver:app", host=host, port=port, reload=True,
+                    reload_dirs=[str(Path(__file__).parent)])
+    else:
+        uvicorn.run(web_app, host=host, port=port)
+
+
 # --- local edit layer ------------------------------------------------------------
 
 

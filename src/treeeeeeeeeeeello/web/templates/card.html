@@ -1,0 +1,9 @@
+{% extends "base.html" %}
+{% block title %}{{ card.name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow">
+  <p><a href="/b/{{ card.board_id }}">← {{ card.board_name }}</a></p>
+  <div id="panel" class="panel-static">{% include "_card_panel.html" %}</div>
+</div>
+{% endblock %}
+{% block panel %}{% endblock %}
