@@ -49,7 +49,31 @@
       panel.innerHTML = "";
     }
     document.querySelectorAll(".tile.selected").forEach(function (t) { t.classList.remove("selected"); });
+    if (location.hash.indexOf("#card=") === 0) history.replaceState(null, "", location.pathname + location.search);
   };
+
+  // Description: rendered markdown by default, textarea on demand.
+  window.toggleEdit = function (form, on) {
+    var editing = on === undefined ? !form.classList.contains("editing") : on;
+    form.classList.toggle("editing", editing);
+    if (editing) {
+      var ta = form.querySelector("textarea[name=description]");
+      ta.focus();
+      ta.setSelectionRange(ta.value.length, ta.value.length);
+    }
+  };
+
+  // Click outside the open panel closes it. Tiles are excluded: clicking one
+  // switches the panel to that card instead. Modals (the attachment viewer)
+  // handle their own outside clicks.
+  document.addEventListener("click", function (evt) {
+    var panel = document.getElementById("panel");
+    if (!panel || !panel.classList.contains("open")) return;
+    var t = evt.target;
+    if (!t.isConnected) return; // element was swapped out by the click itself
+    if (panel.contains(t) || t.closest(".tile") || t.closest(".modal")) return;
+    window.closePanel();
+  });
 
   document.addEventListener("htmx:load", function (evt) { initSortables(evt.detail.elt); });
 
@@ -62,9 +86,20 @@
       if (inner) {
         var tile = document.getElementById("tile-" + inner.dataset.cardId);
         if (tile) tile.classList.add("selected");
+        history.replaceState(null, "", location.pathname + location.search + "#card=" + inner.dataset.cardId);
       }
     }
   });
+
+  // Deep link: /b/<board>#card=<id> reopens that card's panel.
+  function openFromHash() {
+    var m = location.hash.match(/^#card=([\w-]+)$/);
+    if (m && document.getElementById("panel") && document.getElementById("panel").classList.contains("panel")) {
+      htmx.ajax("GET", "/c/" + m[1], { target: "#panel", swap: "innerHTML" });
+    }
+  }
+  document.addEventListener("DOMContentLoaded", openFromHash);
+  window.addEventListener("hashchange", openFromHash); // same-page link to another card
 
   // Keep horizontal board scroll when #columns is re-rendered.
   var savedScroll = null;

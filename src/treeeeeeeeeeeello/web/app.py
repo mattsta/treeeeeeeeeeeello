@@ -18,7 +18,9 @@ from fastapi.responses import HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from .. import refs
+from markupsafe import Markup
+
+from .. import markdown, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
 from ..store import Store, connect
@@ -66,6 +68,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env")) -> FastAPI:
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(label_class=label_class, pretty=views.pretty)
+    templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
+    templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     runner = SyncRunner(config, env_file)
 
     def render(request: Request, name: str, status_code: int = 200, headers: dict[str, str] | None = None,

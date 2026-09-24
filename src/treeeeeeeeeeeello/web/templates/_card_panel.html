@@ -11,11 +11,21 @@
       {% for l in card.labels %}<span class="lbl {{ label_class(l.color) }}">{{ l.name or l.color }}</span>{% endfor %}
     </div>
     {% endif %}
-    <label class="field-label">Description</label>
-    <textarea name="description" rows="8" placeholder="Add a description…">{{ card.description or "" }}</textarea>
-    <div class="row">
+    <div class="row between">
+      <label class="field-label">Description</label>
+      <button type="button" class="link small" onclick="toggleEdit(this.closest('form'))">Edit</button>
+    </div>
+    <div class="md description-view" ondblclick="toggleEdit(this.closest('form'))">
+      {% if card.description %}{{ card.description | trello_md }}{% else %}
+      <p class="muted placeholder" onclick="toggleEdit(this.closest('form'))">Add a description…</p>{% endif %}
+    </div>
+    <div class="description-edit">
+      <textarea name="description" rows="12" placeholder="Markdown supported">{{ card.description or "" }}</textarea>
+    </div>
+    <div class="row save-row">
       <button type="submit" class="primary">Save locally</button>
-      <span class="muted small">Edits are recorded in the local op log; Trello is never modified.</span>
+      <button type="button" onclick="toggleEdit(this.closest('form'), false)">Cancel</button>
+      <span class="muted small">Recorded in the local op log; Trello is never modified.</span>
     </div>
   </form>
 
@@ -93,13 +103,13 @@
     <ul class="comments">
       {% for c in card.comments %}
       <li><div class="who">{{ c.username or "?" }} <span class="muted">{{ c.date[:16] | replace("T", " ") }}</span></div>
-        <div class="text">{{ c.text }}</div></li>
+        <div class="text md">{{ c.text | trello_md }}</div></li>
       {% endfor %}
       {% for n in card.notes %}
       <li class="local"><div class="who">local note <span class="muted">{{ n.at[:16] | replace("T", " ") }}</span>
         <button class="link" hx-post="/ops/{{ n.id }}/revert" hx-swap="none"
                 hx-on::after-request="htmx.ajax('GET', '/c/{{ card.id }}', '#panel')">remove</button></div>
-        <div class="text">{{ n.text }}</div></li>
+        <div class="text md">{{ n.text | md }}</div></li>
       {% endfor %}
     </ul>
     <form hx-post="/c/{{ card.id }}/note" hx-target="#panel" hx-swap="innerHTML" class="note-form">

@@ -135,9 +135,3 @@ from treeeeeeeeeeeello import query
 conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
-
-## Roadmap
-
-1. ~~Clean, incremental, auditable import~~ (done)
-2. ~~Local board UI with drag-and-drop and an append-only local edit log~~ (done)
-3. Analysis: categorization, clustering, and reprioritization
