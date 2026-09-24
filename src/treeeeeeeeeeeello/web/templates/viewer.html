@@ -1,0 +1,8 @@
+{% extends "base.html" %}
+{% block title %}{{ v.att.name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/c/{{ v.att.card_id }}">← {{ v.card_name }}</a></p>
+  <div class="viewer-page">{% include "_viewer.html" %}</div>
+</div>
+{% endblock %}

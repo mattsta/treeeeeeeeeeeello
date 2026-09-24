@@ -12,15 +12,15 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Annotated, Any
+from urllib.parse import quote
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, RedirectResponse, Response
+from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-
 from markupsafe import Markup
 
-from .. import markdown, refs
+from .. import attachments, highlight, markdown, refs
 from ..config import AppConfig
 from ..local import LocalError, LocalLayer
 from ..store import Store, connect
@@ -31,6 +31,13 @@ HERE = Path(__file__).parent
 LABEL_COLORS = {
     "green", "yellow", "orange", "red", "purple", "blue", "sky", "lime", "pink", "black",
 }
+
+
+KIND_ICONS = {"markdown": "📝", "image": "🖼", "pdf": "📄", "text": "⌨", "binary": "📦"}
+
+
+def kind_icon(kind: str) -> str:
+    return KIND_ICONS.get(kind, "📦")
 
 
 def label_class(color: str | None) -> str:
@@ -67,7 +74,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env")) -> FastAPI:
     app.state.config = config
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
-    templates.env.globals.update(label_class=label_class, pretty=views.pretty)
+    templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon)
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     runner = SyncRunner(config, env_file)
@@ -122,6 +129,34 @@ def create_app(config: AppConfig, env_file: Path = Path(".env")) -> FastAPI:
     def card(request: Request, ctx: DB, card_id: str):
         detail = guard(lambda: views.card_panel(ctx.conn, ctx.layer, card_id))
         return render(request, "_card_panel.html" if is_htmx(request) else "card.html", card=detail)
+
+    # --- attachments (local files only) -----------------------------------------------
+
+    @app.get("/a/{attachment_id}", response_class=HTMLResponse)
+    def attachment_viewer(request: Request, ctx: DB, attachment_id: str):
+        view = guard(lambda: views.attachment_view(ctx.conn, config.data_dir, attachment_id))
+        return render(request, "_viewer.html" if is_htmx(request) else "viewer.html", v=view)
+
+    @app.get("/a/{attachment_id}/raw")
+    def attachment_raw(ctx: DB, attachment_id: str):
+        att = guard(lambda: attachments.get(ctx.conn, attachment_id))
+        try:
+            path = attachments.local_file(config.data_dir, att)
+        except (FileNotFoundError, PermissionError) as exc:
+            raise HTTPException(404, str(exc)) from exc
+        media_type, sandboxed = attachments.serve_type(att)
+        headers = {
+            "Content-Disposition": f"inline; filename*=UTF-8''{quote(att.name)}",
+            "X-Content-Type-Options": "nosniff",
+        }
+        if sandboxed:
+            headers["Content-Security-Policy"] = "sandbox"
+        return FileResponse(path, media_type=media_type, headers=headers)
+
+    @app.get("/assets/highlight.css")
+    def highlight_css():
+        return Response(highlight.stylesheet(), media_type="text/css",
+                        headers={"Cache-Control": "public, max-age=3600"})
 
     @app.get("/audit", response_class=HTMLResponse)
     def audit(request: Request, ctx: DB):

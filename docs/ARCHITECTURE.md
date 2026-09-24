@@ -226,7 +226,20 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   its own connection with a 30 s busy timeout, which lets web edits and a
   background sync share the WAL-mode database.
 - **Vendored assets** (`static/vendor/`, versions in `VERSIONS.txt`): htmx
-  2.0.11 and SortableJS 1.15.7, so there's no build step and it works offline.
+  2.0.11, SortableJS 1.15.7, and KaTeX 0.18.9, so there's no build step and it
+  works offline.
+- **Markdown** (`markdown.py`) is rendered server-side: CommonMark with
+  tables, strikethrough, task lists, and autolinks; raw HTML is escaped.
+  Fenced code is highlighted with Pygments (`highlight.py`). TeX math becomes
+  `.math` elements, which KaTeX typesets in the browser. `\( \)` and `\[ \]`
+  are always math; `$ $` is math only in attachment files, because card text
+  uses `$` for currency. Trello-sourced text first has Trello's editor
+  escaping removed (`\## Title` → `## Title`).
+- **Attachments** (`attachments.py`) are served only from local files
+  recorded in `attachment_files`. The viewer classifies each file as
+  markdown, image, pdf, text, or binary. Types that could run script in the
+  app's origin (HTML, SVG, XML, JS) are served as `text/plain` with a
+  `sandbox` CSP and `nosniff`.
 
 | Route | Purpose |
 |---|---|
@@ -235,6 +248,9 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
 | `POST /c/{id}/edit\|archive\|move\|move-to\|note\|reset` | card edits |
 | `POST /check/{id}/toggle`, `POST /l/{id}/cards` | checklist toggle, create local card |
 | `POST /ops/{id}/revert` | revert one local op |
+| `GET /a/{id}` | attachment viewer (modal partial for htmx, full page otherwise) |
+| `GET /a/{id}/raw` | the stored file, inline; confined to the data dir |
+| `GET /assets/highlight.css` | Pygments token styles (light + dark) |
 | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
 | `GET /r/{ref}` | resolve any ref form and redirect |
 | `GET /api/docs` | OpenAPI docs for all routes |

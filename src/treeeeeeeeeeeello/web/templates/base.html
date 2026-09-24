@@ -6,6 +6,9 @@
   <title>{% block title %}treeeeeeeeeeeello{% endblock %}</title>
   <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/app.css">
+  <link rel="stylesheet" href="/assets/highlight.css">
+  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+  <script src="/static/vendor/katex/katex.min.js" defer></script>
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/Sortable.min.js" defer></script>
   <script src="/static/app.js" defer></script>
@@ -28,5 +31,6 @@
   </header>
   <main>{% block main %}{% endblock %}</main>
   {% block panel %}<aside id="panel" class="panel" aria-live="polite"></aside>{% endblock %}
+  <div id="modal" class="modal" onclick="if (event.target === this) closeModal()"></div>
 </body>
 </html>

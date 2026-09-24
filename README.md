@@ -95,7 +95,14 @@ uv run treeeeeeeeeeeello serve --reload         # development: reload on code ch
 - **Card panel:** edit the name and description, move to another list,
   archive, toggle checklist items, add local notes, and see Trello comments,
   attachments, custom fields, activity, mirror version history, and the
-  card's local op log.
+  card's local op log. Descriptions and comments render as markdown. The open
+  card is kept in the URL (`#card=<id>`), and clicking outside the panel
+  closes it.
+- **Attachment viewer:** stored attachments open in place rather than
+  downloading. Markdown is rendered (with a source toggle, highlighted code,
+  and KaTeX math), code and text files are highlighted with line numbers,
+  and images and PDFs are shown inline. `←` / `→` move between a card's
+  attachments.
 - **Audit:** pending local changes compared with Trello, flagging conflicts
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.

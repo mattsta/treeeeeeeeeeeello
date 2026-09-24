@@ -1,0 +1,50 @@
+{% set a = v.att %}
+<div class="modal-dialog viewer kind-{{ a.kind }}" data-att-id="{{ a.id }}" role="dialog" aria-label="{{ a.name }}">
+  <header class="viewer-head">
+    <div class="viewer-title">
+      <span class="kind-icon" aria-hidden="true">{{ kind_icon(a.kind) }}</span>
+      <div>
+        <div class="name">{{ a.name }}</div>
+        <div class="muted small">{{ v.card_name }} · {{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %} · {{ v.position }}</div>
+      </div>
+    </div>
+    <div class="viewer-actions">
+      {% if a.kind == "markdown" and not v.error %}
+      <div class="seg" role="group" aria-label="View mode">
+        <button class="on" data-mode="rendered" onclick="viewerMode(this, 'rendered')">Rendered</button>
+        <button data-mode="source" onclick="viewerMode(this, 'source')">Source</button>
+      </div>
+      {% endif %}
+      <button data-nav="prev" {% if v.prev %}hx-get="/a/{{ v.prev.id }}" hx-target="#modal" hx-swap="innerHTML"{% else %}disabled{% endif %}
+              title="Previous attachment (←)">‹</button>
+      <button data-nav="next" {% if v.next %}hx-get="/a/{{ v.next.id }}" hx-target="#modal" hx-swap="innerHTML"{% else %}disabled{% endif %}
+              title="Next attachment (→)">›</button>
+      {% if a.is_local %}<a class="button" href="/a/{{ a.id }}/raw" target="_blank" rel="noopener" title="Open the local file in a new tab">Open ↗</a>{% endif %}
+      <button class="icon close" onclick="closeModal()" title="Close (Esc)">✕</button>
+    </div>
+  </header>
+
+  <div class="viewer-body">
+    {% if v.error %}
+    <div class="viewer-empty">
+      <p><b>Can't show this file.</b> {{ v.error }}.</p>
+      <p class="muted small">Attachment files are stored by <code>treeeeeeeeeeeello fetch-all --attachments</code>.</p>
+      {% if a.trello_url %}<p><a href="{{ a.trello_url }}" target="_blank" rel="noopener">View on Trello ↗</a></p>{% endif %}
+    </div>
+    {% elif a.kind == "markdown" %}
+    <article class="md doc rendered-view">{{ v.html | safe }}</article>
+    <div class="code source-view" hidden>{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
+    {% elif a.kind == "text" %}
+    <div class="code">{% for line in v.lines %}<div class="line"><span class="no">{{ loop.index }}</span><span class="src">{{ line | safe }}</span></div>{% endfor %}</div>
+    {% elif a.kind == "image" %}
+    <div class="image-view"><img src="/a/{{ a.id }}/raw" alt="{{ a.name }}"></div>
+    {% elif a.kind == "pdf" %}
+    <iframe class="pdf-view" src="/a/{{ a.id }}/raw" title="{{ a.name }}"></iframe>
+    {% else %}
+    <div class="viewer-empty">
+      <p>No inline preview for this file type.</p>
+      <p><a class="button" href="/a/{{ a.id }}/raw" target="_blank" rel="noopener">Open the local file ↗</a></p>
+    </div>
+    {% endif %}
+  </div>
+</div>

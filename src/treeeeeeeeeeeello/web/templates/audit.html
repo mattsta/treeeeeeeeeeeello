@@ -6,14 +6,14 @@
 
   {% include "_audit_local.html" %}
 
-  <section class="block">
+  <section class="section">
     <h2>Mirror</h2>
     <div class="stats">
       {% for table, n in counts.items() %}<div class="stat"><b>{{ n }}</b><span>{{ table | replace("_", " ") }}</span></div>{% endfor %}
     </div>
   </section>
 
-  <section class="block">
+  <section class="section">
     <h2>Sync runs</h2>
     <div class="table-wrap">
       <table class="grid">
@@ -31,7 +31,7 @@
     </div>
   </section>
 
-  <section class="block">
+  <section class="section">
     <h2>API calls <span class="muted small">(latest run)</span></h2>
     <div class="table-wrap">
       <table class="grid small">

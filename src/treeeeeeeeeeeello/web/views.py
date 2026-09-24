@@ -5,9 +5,10 @@ from __future__ import annotations
 import json
 import sqlite3
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
 
-from .. import query
+from .. import attachments, highlight, markdown, query
 from ..local import LocalLayer
 
 Record = dict[str, Any]
@@ -170,10 +171,40 @@ def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Rec
     mirror = {}
     if not card["local_new"]:
         mirror = query.card_detail(conn, card_id)
-    for key in ("members", "custom_fields", "attachments", "comments", "activity"):
+    for key in ("members", "custom_fields", "comments", "activity"):
         card[key] = mirror.get(key, [])
+    card["attachments"] = attachments.for_card(conn, card_id)
     card["versions"] = query.history(conn, "card", card_id) if not card["local_new"] else []
     return card
+
+
+def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str) -> Record:
+    """Everything the viewer needs: the file's rendered content by kind,
+    neighbours on the same card, and why it can't be shown if it can't."""
+    att = attachments.get(conn, attachment_id)
+    siblings = attachments.for_card(conn, att.card_id)
+    index = next(i for i, s in enumerate(siblings) if s.id == att.id)
+    card = conn.execute("SELECT name, board_id FROM eff_cards WHERE id = ?", (att.card_id,)).fetchone()
+    view: Record = {
+        "att": att,
+        "card_name": card["name"] if card else att.card_id,
+        "board_id": card["board_id"] if card else None,
+        "position": f"{index + 1} / {len(siblings)}",
+        "prev": siblings[index - 1] if index > 0 else None,
+        "next": siblings[index + 1] if index + 1 < len(siblings) else None,
+        "error": None, "html": None, "lines": None,
+    }
+    try:
+        path = attachments.local_file(data_dir, att)
+        if att.kind == "markdown":
+            text = attachments.read_text(path)
+            view["html"] = markdown.render(text, dollars=True)
+            view["lines"] = highlight.code_lines(text, language="markdown")
+        elif att.kind == "text":
+            view["lines"] = highlight.code_lines(attachments.read_text(path), filename=att.name)
+    except (FileNotFoundError, PermissionError, ValueError) as exc:
+        view["error"] = str(exc)
+    return view
 
 
 def audit(conn: sqlite3.Connection, layer: LocalLayer) -> Record:

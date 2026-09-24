@@ -63,6 +63,24 @@
     }
   };
 
+  // --- attachment viewer modal ---------------------------------------------
+  function modal() { return document.getElementById("modal"); }
+  function modalOpen() { var m = modal(); return !!(m && m.classList.contains("open")); }
+
+  window.closeModal = function () {
+    var m = modal();
+    if (!m) return;
+    m.classList.remove("open");
+    m.innerHTML = "";
+  };
+
+  window.viewerMode = function (button, mode) {
+    var dialog = button.closest(".viewer");
+    dialog.querySelectorAll(".seg button").forEach(function (b) { b.classList.toggle("on", b === button); });
+    dialog.querySelector(".rendered-view").hidden = mode !== "rendered";
+    dialog.querySelector(".source-view").hidden = mode !== "source";
+  };
+
   // Click outside the open panel closes it. Tiles are excluded: clicking one
   // switches the panel to that card instead. Modals (the attachment viewer)
   // handle their own outside clicks.
@@ -75,10 +93,29 @@
     window.closePanel();
   });
 
-  document.addEventListener("htmx:load", function (evt) { initSortables(evt.detail.elt); });
+  // TeX from the markdown renderer: <span class="math inline"> / <div class="math …">.
+  // Block elements are display math. Bad TeX renders as red source, never throws.
+  function typesetMath(root) {
+    if (!window.katex) return;
+    root.querySelectorAll(".math:not([data-typeset])").forEach(function (el) {
+      el.setAttribute("data-typeset", "");
+      katex.render(el.textContent, el, { displayMode: el.tagName === "DIV", throwOnError: false });
+    });
+  }
+
+  document.addEventListener("htmx:load", function (evt) {
+    initSortables(evt.detail.elt);
+    typesetMath(evt.detail.elt);
+  });
 
   document.addEventListener("htmx:afterSwap", function (evt) {
     var target = evt.detail.target;
+    if (target.id === "modal") {
+      target.classList.toggle("open", target.innerHTML.trim() !== "");
+      var body = target.querySelector(".viewer-body");
+      if (body) body.scrollTop = 0;
+      return;
+    }
     if (target.id === "panel" && target.classList.contains("panel")) {
       target.classList.toggle("open", target.innerHTML.trim() !== "");
       var inner = target.querySelector(".panel-inner");
@@ -115,6 +152,16 @@
   document.body.addEventListener("closePanel", window.closePanel);
 
   document.addEventListener("keydown", function (evt) {
+    if (modalOpen()) { // the viewer owns the keyboard while open
+      if (evt.key === "Escape") { window.closeModal(); evt.preventDefault(); return; }
+      var nav = { ArrowLeft: "prev", ArrowRight: "next" }[evt.key];
+      if (nav) {
+        var btn = modal().querySelector('[data-nav="' + nav + '"]:not([disabled])');
+        if (btn) btn.click();
+        evt.preventDefault();
+      }
+      return;
+    }
     if (evt.key === "Escape") window.closePanel();
     if (evt.key === "Enter" && evt.target.classList && evt.target.classList.contains("tile")) evt.target.click();
   });

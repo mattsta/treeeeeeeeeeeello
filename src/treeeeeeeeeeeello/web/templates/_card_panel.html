@@ -44,7 +44,7 @@
   </div>
 
   {% if card.pending %}
-  <section class="block local-block">
+  <section class="section local-block">
     <h4>Local changes</h4>
     <table class="kv">
       <tr><th>Field</th><th>Trello</th><th>Local</th></tr>
@@ -59,7 +59,7 @@
   {% endif %}
 
   {% for cl in card.checklists %}
-  <section class="block">
+  <section class="section">
     {% set done = cl["items"] | selectattr("state", "equalto", "complete") | list | length %}
     <h4>☑ {{ cl.name }} <span class="muted">{{ done }}/{{ cl["items"] | length }}</span></h4>
     <progress max="{{ cl['items'] | length or 1 }}" value="{{ done }}"></progress>
@@ -78,7 +78,7 @@
   {% endfor %}
 
   {% if card.custom_fields %}
-  <section class="block">
+  <section class="section">
     <h4>Fields</h4>
     <table class="kv">
       {% for f in card.custom_fields %}<tr><th>{{ f.name }}</th><td>{{ f.option or f.value_text }}</td></tr>{% endfor %}
@@ -87,18 +87,30 @@
   {% endif %}
 
   {% if card.attachments %}
-  <section class="block">
+  <section class="section">
     <h4>📎 Attachments</h4>
-    <ul class="plain">
+    <ul class="attachments">
       {% for a in card.attachments %}
-      <li><a href="{{ a.url }}" target="_blank" rel="noopener">{{ a.name }}</a>
-        {% if a.local_path %}<span class="badge done">downloaded</span>{% endif %}</li>
+      <li>
+        <button class="attachment" hx-get="/a/{{ a.id }}" hx-target="#modal" hx-swap="innerHTML">
+          {% if a.kind == "image" and a.is_local %}
+          <img class="thumb" src="/a/{{ a.id }}/raw" alt="" loading="lazy">
+          {% else %}
+          <span class="thumb kind-icon">{{ kind_icon(a.kind) }}</span>
+          {% endif %}
+          <span class="att-meta">
+            <span class="att-name">{{ a.name }}</span>
+            <span class="muted small">{{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %}
+              {% if not a.is_local %} · <span class="warn-text">not stored locally</span>{% endif %}</span>
+          </span>
+        </button>
+      </li>
       {% endfor %}
     </ul>
   </section>
   {% endif %}
 
-  <section class="block">
+  <section class="section">
     <h4>💬 Comments &amp; notes</h4>
     <ul class="comments">
       {% for c in card.comments %}
@@ -119,7 +131,7 @@
   </section>
 
   {% if card.activity %}
-  <details class="block">
+  <details class="section">
     <summary><h4>Activity ({{ card.activity | length }})</h4></summary>
     <ul class="plain small">
       {% for a in card.activity | reverse %}<li><span class="muted">{{ a.date[:16] | replace("T", " ") }}</span> {{ a.type }} · {{ a.username or "" }}</li>{% endfor %}
@@ -128,7 +140,7 @@
   {% endif %}
 
   {% if card.versions %}
-  <details class="block">
+  <details class="section">
     <summary><h4>Mirror history ({{ card.versions | length }} version{{ "s" if card.versions | length != 1 }})</h4></summary>
     <ul class="plain small">
       {% for v in card.versions | reverse %}
@@ -141,7 +153,7 @@
   {% endif %}
 
   {% if card.ops %}
-  <details class="block">
+  <details class="section">
     <summary><h4>Local op log ({{ card.ops | length }})</h4></summary>
     <ul class="plain small">
       {% for o in card.ops %}<li class="{{ 'reverted' if o.reverted }}">#{{ o.id }} {{ o.op }} {{ pretty(o.payload) }} <span class="muted">{{ o.at[:16] | replace("T", " ") }}</span></li>{% endfor %}
