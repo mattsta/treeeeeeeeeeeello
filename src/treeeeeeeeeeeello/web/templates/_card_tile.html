@@ -1,5 +1,5 @@
 <article id="tile-{{ card.id }}" class="tile{{ ' archived' if card.closed }}{{ ' local' if card.local_modified }}"
-         data-id="{{ card.id }}" {% if oob %}hx-swap-oob="true"{% endif %}
+         data-id="{{ card.id }}" data-board="{{ card.board_id }}" {% if oob %}hx-swap-oob="true"{% endif %}
          hx-get="/c/{{ card.id }}" hx-target="#panel" hx-swap="innerHTML" tabindex="0"
          title="ref {{ card.short_link or card.id }}">
   {% if card.labels %}

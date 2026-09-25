@@ -26,7 +26,7 @@ from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote, unquote
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request, WebSocket
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -190,6 +190,23 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon,
                                  read_only=read_only)
+    static_versions: dict[str, tuple[float, str]] = {}
+
+    def static_url(path: str) -> str:
+        """/static/<path>?v=<content hash>: a changed file gets a new URL, so browsers
+        never run yesterday's script after an upgrade (hashes cached per mtime)."""
+        file = HERE / "static" / path
+        try:
+            mtime = file.stat().st_mtime
+        except OSError:
+            return f"/static/{path}"
+        cached = static_versions.get(path)
+        if cached is None or cached[0] != mtime:
+            cached = (mtime, hashlib.sha1(file.read_bytes()).hexdigest()[:10])
+            static_versions[path] = cached
+        return f"/static/{path}?v={cached[1]}"
+
+    templates.env.globals["static"] = static_url
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
     templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
@@ -594,8 +611,14 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     # --- curating snapshot boards ---------------------------------------------------------
 
+    def announce_board_change(request: Request, name: str, what: str) -> None:
+        """Tell everyone viewing a synthetic board that its topics changed, and by whom."""
+        who = unquote(request.headers.get("x-live-name", "")).strip() or "someone"
+        hub.notify_room(f"synthetic:{name}", {"type": "board_changed", "room": f"synthetic:{name}",
+                                              "by": {"client": live_client(request), "name": who}, "what": what})
+
     @app.post("/s/{name}/curate")
-    def synthetic_curate(ctx: DB, name: str, op: Annotated[str, Form()],
+    def synthetic_curate(request: Request, ctx: DB, name: str, op: Annotated[str, Form()],
                          group: Annotated[str | None, Form()] = None, into: Annotated[str | None, Form()] = None,
                          card: Annotated[str | None, Form()] = None, to: Annotated[str | None, Form()] = None,
                          index: Annotated[int | None, Form()] = None,
@@ -610,15 +633,19 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         except (curation.CurationError, PluginError, KeyError) as exc:
             raise HTTPException(400, f"{exc}") from exc
         log.info("curated %r: %s %s → version %d", name, op, args, version)
+        what = {"rename": f"renamed “{group}” to “{new_name}”", "merge": f"merged “{group}” into “{into}”",
+                "move": f"moved a card to “{to}”", "split": f"split cards into “{new_name}”"}.get(op, op)
+        announce_board_change(request, name, what)
         headers = {"HX-Trigger": "curated"} if op == "move" else {"HX-Refresh": "true"}
         return Response(status_code=204, headers=headers)
 
     @app.post("/s/{name}/restore/{definition_id}")
-    def synthetic_restore(ctx: DB, name: str, definition_id: int):
+    def synthetic_restore(request: Request, ctx: DB, name: str, definition_id: int):
         try:
             curation.restore(ctx.conn, name, definition_id)
         except curation.CurationError as exc:
             raise HTTPException(404, str(exc)) from exc
+        announce_board_change(request, name, "restored an earlier version")
         return Response(status_code=204, headers={"HX-Refresh": "true"})
 
     @app.get("/s/{name}/history", response_class=HTMLResponse)
@@ -917,6 +944,86 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         card_id = guard(lambda: ctx.layer.create_card(list_id, name))
         return render(request, "_card_tile.html", card=views.card_tile(ctx.conn, card_id),
                       headers={"HX-Trigger": "localChanged"})
+
+    # --- bulk actions on selected cards (report lists, explorer workbench) ----------------
+
+    BULK_OPS = {"archive", "unarchive", "note", "move"}
+
+    @app.post("/cards/bulk")
+    def cards_bulk(request: Request, ctx: DB, op: Annotated[str, Form()], cards: Annotated[list[str], Form()],
+                   list_id: Annotated[str | None, Form()] = None, text: Annotated[str | None, Form()] = None):
+        """One step applied to many cards: one op per card (each broadcast live, each
+        revertible), lease-checked per card. Cards that can't take the step are
+        skipped with the reason; the op ids come back for Undo."""
+        if op not in BULK_OPS:
+            raise HTTPException(400, f"unknown bulk step {op!r}; one of {sorted(BULK_OPS)}")
+        if op == "note" and not (text or "").strip():
+            raise HTTPException(400, "a note needs text")
+        if op == "move" and not list_id:
+            raise HTTPException(400, "choose a list to move to")
+        target_board = None
+        if op == "move":
+            row = ctx.conn.execute("SELECT board_id FROM lists WHERE id = ?", (list_id,)).fetchone()
+            if row is None:
+                raise HTTPException(404, f"no list {list_id!r}")
+            target_board = row[0]
+        done, skipped = [], []
+        for card_id in dict.fromkeys(cards):  # each card once, in the order given
+            try:
+                current = ctx.layer.card(card_id)
+                if op in ("archive", "unarchive", "move"):
+                    hub.check([f"card:{card_id}:position"], live_client(request))
+                if op == "archive":
+                    if current["closed"]:
+                        raise LocalError("already archived")
+                    op_id = ctx.layer.update("card", card_id, closed=1)
+                elif op == "unarchive":
+                    if not current["closed"]:
+                        raise LocalError("not archived")
+                    op_id = ctx.layer.update("card", card_id, closed=0)
+                elif op == "note":
+                    op_id = ctx.layer.add_note(card_id, text or "")
+                else:
+                    if current["board_id"] != target_board:
+                        raise LocalError("on another board than that list")
+                    if current["list_id"] == list_id:
+                        raise LocalError("already in that list")
+                    last = ctx.conn.execute("SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0"
+                                            " ORDER BY pos DESC LIMIT 1", (list_id,)).fetchone()
+                    op_id = ctx.layer.move_card(card_id, list_id, last[0] if last else None, None)
+                done.append({"card": card_id, "op": op_id})
+            except live.Locked as exc:
+                skipped.append({"card": card_id, "reason": str(exc)})
+            except (LookupError, LocalError) as exc:
+                skipped.append({"card": card_id, "reason": str(exc)})
+        log.info("bulk %s: %d done, %d skipped", op, len(done), len(skipped))
+        return JSONResponse({"op": op, "done": done, "skipped": skipped, "ops": [d["op"] for d in done]},
+                            headers={"HX-Trigger": "localChanged"})
+
+    @app.post("/cards/bulk/undo")
+    def cards_bulk_undo(ctx: DB, ops: Annotated[list[int], Form()]):
+        """Revert the ops of one bulk step (newest first); already-reverted ones are skipped."""
+        reverted, skipped = [], []
+        for op_id in sorted(set(ops), reverse=True):
+            try:
+                ctx.layer.revert(op_id)
+                reverted.append(op_id)
+            except (LookupError, LocalError) as exc:
+                skipped.append({"op": op_id, "reason": str(exc)})
+        return JSONResponse({"reverted": reverted, "skipped": skipped}, headers={"HX-Trigger": "localChanged"})
+
+    @app.get("/cards/lists.json")
+    def cards_lists(ctx: DB, cards: Annotated[list[str], Query()]):
+        """Where selected cards can be moved: the lists of their board, if they share one."""
+        marks = ", ".join("?" for _ in cards)
+        boards = {r[0] for r in ctx.conn.execute(f"SELECT DISTINCT board_id FROM eff_cards WHERE id IN ({marks})",
+                                                 cards)}
+        if len(boards) != 1:
+            return {"board": None, "lists": [], "reason": f"the selection spans {len(boards)} boards; "
+                                                           "moving works within one board"}
+        board = boards.pop()
+        return {"board": board, "lists": query.rows(ctx.conn, "SELECT id, name FROM lists WHERE board_id = ?"
+                                                              " AND closed = 0 ORDER BY pos", (board,))}
 
     @app.post("/ops/{op_id}/revert", response_class=HTMLResponse)
     def revert_op(request: Request, ctx: DB, op_id: int):

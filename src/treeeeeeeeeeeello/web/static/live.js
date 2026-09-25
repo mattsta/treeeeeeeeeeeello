@@ -25,6 +25,7 @@
     client: "t-" + rid() + rid(),
     colour: null,
   };
+  window.live = me;  // other scripts' fetch() calls send the same identity headers
 
   // Every htmx request says which page and person it comes from: the server
   // records the name in the op log and checks this page's leases.
@@ -34,7 +35,7 @@
   });
 
   // ------------------------------------------------------------ state
-  var ws = null, backoff = 500, seq = null, connected = false, pingTimer = null;
+  var ws = null, backoff = 500, seq = null, connected = false, pingTimer = null, downTimer = null;
   var rooms = new Set();
   var viewing = null;               // card id open in this page's panel
   var peersByRoom = {};             // room → { client → peer }
@@ -51,7 +52,16 @@
     var inner = document.querySelector("#panel .panel-inner[data-card-id]");
     return inner ? inner.dataset.cardId : null;
   }
-  function boardRoom() { var b = boardId(); return b ? "board:" + b : null; }
+  // A synthetic board (derived placements): its own room for presence, cursors and
+  // curation steps; ops come from the rooms of the real boards its cards live on.
+  function syntheticName() {
+    var cols = document.getElementById("columns");
+    return cols && cols.classList.contains("synthetic") && cols.dataset.board ? cols.dataset.board : null;
+  }
+  function boardRoom() {
+    var b = boardId(), s = syntheticName();
+    return b ? "board:" + b : s ? "synthetic:" + s : null;
+  }
 
   function send(message) {
     if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(message));
@@ -84,6 +94,12 @@
       Object.keys(held).forEach(function (k) { delete held[k]; });
       renderAll();
       if (evt.code === 4000) return;  // replaced by a newer connection of this page
+      if (!downTimer) {  // from the first disconnect, not each failed retry: a blip is not worth a banner
+        downTimer = setTimeout(function () {
+          banner("Live updates paused: reconnecting… Your edits still save; others' changes appear when it's back.",
+                 null, "connection");
+        }, 3000);
+      }
       setTimeout(connect, backoff);
       backoff = Math.min(backoff * 2, 10000);
     };
@@ -93,6 +109,9 @@
     var want = new Set(), b = boardRoom(), c = panelCard();
     if (b) want.add(b);
     if (c) want.add("card:" + c);
+    if (syntheticName()) {
+      document.querySelectorAll("#columns .tile[data-board]").forEach(function (t) { want.add("board:" + t.dataset.board); });
+    }
     return want;
   }
 
@@ -118,9 +137,16 @@
     switch (m.type) {
       case "welcome":
         connected = true;
+        clearTimeout(downTimer);
+        downTimer = null;
+        clearBanner("connection");
         me.colour = m.colour;
         if (seq === null) seq = m.seq;
         renderAll();
+        break;
+      case "board_changed":  // a curation step on this synthetic board, by someone else
+        if (m.by && m.by.client === me.client) return;
+        banner(m.by.name + " " + m.what + ".", "Reload to see it", "curation");
         break;
       case "op":
         seq = Math.max(seq || 0, m.seq);
@@ -189,8 +215,44 @@
     if (boardId() === m.board) {
       if (filtersActive()) refetchBoard();  // only the server knows what the filter shows
       else placeTile(m);
+    } else if (syntheticName()) {
+      // Placements here are derived by rules: flag the card and offer a rebuild, never guess its column.
+      var tile = document.getElementById("tile-" + m.card);
+      if (tile) {
+        flash(tile, m.by);
+        banner((m.by && m.by.name || "Someone") + " " + m.what + " a card on this board since it was built.", "Reload");
+      }
     }
     if (panelCard() === m.card) refreshPanel(m);
+  }
+
+  // One banner under the top bar for things this page can't apply in place.
+  function banner(text, action, kind) {
+    var box = document.getElementById("live-banner");
+    if (!box) {
+      box = el("div", "live-banner");
+      box.id = "live-banner";
+      box.setAttribute("role", "status");
+      document.body.appendChild(box);
+    }
+    box.dataset.kind = kind || "";
+    box.innerHTML = "";
+    box.appendChild(el("span", null, text));
+    if (action) {
+      var b = el("button", "small", action);
+      b.type = "button";
+      b.onclick = function () { location.reload(); };
+      box.appendChild(b);
+    }
+    var close = el("button", "icon small", "✕");
+    close.type = "button";
+    close.title = "Dismiss";
+    close.onclick = function () { box.remove(); };
+    box.appendChild(close);
+  }
+  function clearBanner(kind) {
+    var box = document.getElementById("live-banner");
+    if (box && (!kind || box.dataset.kind === kind)) box.remove();
   }
 
   function placeTile(m) {

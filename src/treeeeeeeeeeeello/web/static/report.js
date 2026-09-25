@@ -10,6 +10,11 @@
     return e;
   }
   function openCard(id) { htmx.ajax("GET", "/c/" + id, { target: "#panel", swap: "innerHTML" }); }
+  if (document.getElementById("rc-table")) {
+    (window.shortcutSections = window.shortcutSections || []).push(["Card list", [
+      ["j / k", "next / previous card (the panel follows)"], ["↓ / ↑", "the same"],
+      ["click a column header", "sort by it (again: reverse)"]]]);
+  }
 
   // Clicking a card name opens the panel here instead of leaving the report.
   document.addEventListener("click", function (e) {

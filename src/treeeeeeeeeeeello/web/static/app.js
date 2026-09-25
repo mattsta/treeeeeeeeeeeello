@@ -390,6 +390,48 @@
     toast("Can't reach the treeeeeeeeeeeello server. Is `treeeeeeeeeeeello serve` still running?");
   });
 
+  // "?" lists the keys that work on this page. Page scripts add their own section:
+  // (window.shortcutSections = window.shortcutSections || []).push(["Card lists", [["j / k", "next / previous"]]]);
+  var GLOBAL_KEYS = ["Everywhere", [["/", "search, or jump to a card by ref"], ["Esc", "close the card panel or viewer"],
+    ["?", "show or hide this list"]]];
+  var BOARD_KEYS = ["Boards", [["click a card", "open it in the side panel"], ["drag", "move a card (others see it live)"],
+    ["Enter", "open the focused card"]]];
+  function closeShortcuts() { var o = document.getElementById("shortcuts"); if (o) o.remove(); }
+  function toggleShortcuts() {
+    if (document.getElementById("shortcuts")) { closeShortcuts(); return; }
+    var sections = [GLOBAL_KEYS].concat(document.getElementById("columns") ? [BOARD_KEYS] : [],
+                                        window.shortcutSections || []);
+    var box = document.createElement("div");
+    box.id = "shortcuts";
+    box.className = "shortcuts";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Keyboard shortcuts");
+    var h = document.createElement("h2");
+    h.textContent = "Keyboard shortcuts on this page";
+    box.appendChild(h);
+    sections.forEach(function (s) {
+      var h3 = document.createElement("h3");
+      h3.textContent = s[0];
+      box.appendChild(h3);
+      var dl = document.createElement("dl");
+      s[1].forEach(function (k) {
+        var dt = document.createElement("dt"), dd = document.createElement("dd");
+        k[0].split(" / ").forEach(function (key, i) {
+          if (i) dt.appendChild(document.createTextNode(" / "));
+          var kbd = document.createElement("kbd");
+          kbd.textContent = key;
+          dt.appendChild(kbd);
+        });
+        dd.textContent = k[1];
+        dl.appendChild(dt);
+        dl.appendChild(dd);
+      });
+      box.appendChild(dl);
+    });
+    box.addEventListener("click", closeShortcuts);
+    document.body.appendChild(box);
+  }
+
   // Scripts load with `defer`, so <body> exists. Servers send HX-Trigger: closePanel.
   document.body.addEventListener("closePanel", window.closePanel);
 
@@ -404,8 +446,9 @@
       }
       return;
     }
-    if (evt.key === "Escape") window.closePanel();
-    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    if (evt.key === "Escape") { window.closePanel(); closeShortcuts(); }
+    var typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName) || document.activeElement.isContentEditable;
+    if (evt.key === "?" && !typing) { toggleShortcuts(); evt.preventDefault(); return; }
     if (evt.key === "/" && !typing) { // focus global search
       var search = document.querySelector(".jump input");
       if (search) { search.focus(); search.select(); evt.preventDefault(); }

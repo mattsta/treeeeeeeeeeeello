@@ -146,6 +146,11 @@ class Hub:
         if self.loop is not None:
             self.loop.call_soon_threadsafe(send)
 
+    def notify_room(self, room: str, message: Message) -> None:
+        """Send one message to every page in a room (any thread)."""
+        if self.loop is not None:
+            self.loop.call_soon_threadsafe(lambda: self._send(self._members(room), encode(message)))
+
     def poke(self) -> None:
         """Something was written to the op log: broadcast it now (any thread)."""
         if self.loop is not None and self.wake is not None:

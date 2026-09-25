@@ -4,15 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>{% block title %}treeeeeeeeeeeello{% endblock %}</title>
-  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="/static/app.css">
+  <link rel="icon" href="{{ static('favicon.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ static('app.css') }}">
   <link rel="stylesheet" href="/assets/highlight.css">
-  <link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
-  <script src="/static/vendor/katex/katex.min.js" defer></script>
-  <script src="/static/vendor/htmx.min.js" defer></script>
-  <script src="/static/vendor/Sortable.min.js" defer></script>
-  <script src="/static/app.js" defer></script>
-  <script src="/static/live.js" defer></script>
+  <link rel="stylesheet" href="{{ static('vendor/katex/katex.min.css') }}">
+  <script src="{{ static('vendor/katex/katex.min.js') }}" defer></script>
+  <script src="{{ static('vendor/htmx.min.js') }}" defer></script>
+  <script src="{{ static('vendor/Sortable.min.js') }}" defer></script>
+  <script src="{{ static('app.js') }}" defer></script>
+  <script src="{{ static('live.js') }}" defer></script>
 </head>
 <body hx-headers='{"X-Requested-With": "htmx"}' {% if read_only %}data-read-only{% endif %} {% block body_attrs %}{% endblock %}>
   <header class="topbar">

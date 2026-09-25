@@ -4,6 +4,9 @@
   "use strict";
   var page = document.querySelector(".eval-judge");
   if (!page) return;
+  (window.shortcutSections = window.shortcutSections || []).push(["Grading", [
+    ["j / k", "next / previous card"], ["2", "relevant, then the next ungraded"], ["1", "partly relevant"],
+    ["0", "not relevant"], ["o", "read the whole card in the panel"], ["n", "next query with ungraded cards"]]]);
   var items = Array.from(page.querySelectorAll(".pool-item"));
   var queryId = location.pathname.split("/").pop();
   var cursor = null;

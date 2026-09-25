@@ -11,6 +11,9 @@
 
 (function () {
   "use strict";
+  (window.shortcutSections = window.shortcutSections || []).push(["Explorer", [
+    ["j / k", "next / previous card in the cluster (the panel follows)"], ["↓ / ↑", "the same"],
+    ["Enter", "open the current card"], ["click a dot", "open its cluster and card"]]]);
   var form = document.getElementById("explore-controls");
   var canvas = document.getElementById("explore-map");
   var tip = document.getElementById("explore-tip");
@@ -214,7 +217,7 @@
     rowsEl.innerHTML = "";
     var frag = document.createDocumentFragment();
     members.forEach(function (p, i) {
-      var tr = el("tr", "wb-row"); tr.dataset.i = i;
+      var tr = el("tr", "wb-row"); tr.dataset.i = i; tr.dataset.card = p.id;
       tr.appendChild(el("td", "num muted", i + 1));
       var card = el("td", "wb-card");
       card.appendChild(el("div", "wb-name", p.name + (p.unit ? " — " + p.kind + (p.chunk !== "1/1" ? " " + p.chunk : "") : "")));
@@ -237,6 +240,7 @@
     rowsEl.appendChild(frag);
     if (!members.length) rowsEl.appendChild(el("tr", "muted")).appendChild(el("td", null, "No cards match."));
     markCursor();
+    if (window.Bulk) { Bulk.attach(rowsEl.closest("table")); Bulk.refresh(rowsEl.closest("table")); }
   }
 
   // Open member i in the card panel, ring it on the map, keep its row in view.

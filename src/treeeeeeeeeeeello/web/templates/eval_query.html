@@ -36,5 +36,5 @@
     {% if next_todo and next_todo != q.id %}<a class="button primary" href="/eval/{{ next_todo }}">Next query →</a>
     {% else %}<a class="button" href="/eval">See the metrics →</a>{% endif %}</div>
 </div>
-<script src="/static/eval.js"></script>
+<script src="{{ static('eval.js') }}"></script>
 {% endblock %}

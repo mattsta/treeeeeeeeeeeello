@@ -622,3 +622,30 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 tr.doctor-warn td { background: var(--warn-soft); }
 tr.doctor-fail td { background: var(--warn-soft); color: var(--warn); }
 .doctor-fail, .doctor-warn { color: var(--warn); }
+
+/* Bulk selection bar on card lists. */
+.bulk-bar {
+  position: sticky; top: calc(var(--topbar-h) + 4px); z-index: 3; display: flex; flex-wrap: wrap; gap: 8px;
+  align-items: center; padding: 8px 12px; margin: 6px 0; background: var(--surface); border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.bulk-bar select { max-width: 260px; }
+.bulk-message { color: var(--muted); }
+td.bulk-col, th.bulk-col { width: 24px; padding-right: 0 !important; }
+tr.bulk-selected td { background: var(--local-soft) !important; }
+.live-banner {
+  position: fixed; left: 50%; top: calc(var(--topbar-h) + 8px); transform: translateX(-50%); z-index: 40;
+  display: flex; gap: 10px; align-items: center; padding: 8px 12px; border-radius: 8px; max-width: min(720px, 92vw);
+  background: var(--surface); color: var(--text); box-shadow: 0 4px 16px rgba(0, 0, 0, .25); font-size: 13px;
+}
+.live-banner[data-kind="connection"] { border-left: 4px solid var(--warn); }
+.shortcuts {
+  position: fixed; inset: 10vh auto auto 50%; transform: translateX(-50%); z-index: 50; width: min(520px, 92vw);
+  max-height: 80vh; overflow: auto; padding: 16px 20px; border-radius: 10px; background: var(--surface);
+  color: var(--text); box-shadow: 0 10px 40px rgba(0, 0, 0, .35); font-size: 13px;
+}
+.shortcuts h2 { margin: 0 0 8px; font-size: 16px; }
+.shortcuts h3 { margin: 12px 0 4px; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+.shortcuts dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
+.shortcuts dd { margin: 0; }
+.bulk-bar[hidden], .live-banner[hidden] { display: none; }

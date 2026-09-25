@@ -212,3 +212,27 @@ def test_expired_leases_do_not_block(tmp_path) -> None:
     hub = live.Hub(tmp_path / "unused.sqlite3", describe=lambda conn, row: [])
     hub.leases["card:x:name"] = live.Lease("card:x:name", "gone", expires=time.monotonic() - 1)
     hub.check(["card:x:name"], "someone-else")  # no Locked raised
+
+
+def test_bulk_steps_skip_what_they_cannot_touch_and_undo(peers, board: WebServer) -> None:
+    ada, bo = peers("t-ada", "Ada"), peers("t-bo", "Bo")
+    ada.send(type="drag", card="c2", phase="start", room="board:b1")  # Ada is moving c2
+    bo.expect("drag")
+    r = board.post("/cards/bulk", data={"op": "archive", "cards": ["c1", "c2", "c3", "c7", "nope"]},
+                   headers={"X-Live-Client": "t-bo", "X-Live-Name": "Bo"}).json()
+    assert [d["card"] for d in r["done"]] == ["c1", "c3"]
+    reasons = {s["card"]: s["reason"] for s in r["skipped"]}
+    assert "Ada is editing this card's position" in reasons["c2"]
+    assert reasons["c7"] == "already archived" and "nope" in reasons
+    assert {ada.expect("op", lambda m, c=c: m["card"] == c)["what"] for c in ("c1", "c3")} == {"archived"}
+
+    lists = board.get("/cards/lists.json", params={"cards": ["c1", "c3"]}).json()
+    assert lists["board"] == "b1" and [l["id"] for l in lists["lists"]] == ["l1", "l2"]
+    assert board.get("/cards/lists.json", params={"cards": ["c1", "c6"]}).json()["board"] is None
+    moved = board.post("/cards/bulk", data={"op": "move", "cards": ["c4", "c6"], "list_id": "l1"}).json()
+    assert [d["card"] for d in moved["done"]] == ["c4"] and "another board" in moved["skipped"][0]["reason"]
+
+    undo = board.post("/cards/bulk/undo", data={"ops": r["ops"]}).json()
+    assert sorted(undo["reverted"]) == sorted(r["ops"])
+    assert ada.expect("op", lambda m: m["card"] == "c1" and m["what"] == "reverted")["visible"] is True
+    assert board.post("/cards/bulk", data={"op": "note", "cards": ["c1"]}).status_code == 400

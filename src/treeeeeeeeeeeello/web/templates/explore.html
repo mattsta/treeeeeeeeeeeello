@@ -121,6 +121,7 @@
     <p class="muted small">Adjusted Rand index: 1 means identical groupings, about 0 means no more agreement than chance. HDBSCAN's unclustered cards count as one group, so with many outliers the score mostly reflects agreement on which cards are clustered at all. Use k-means for a comparison where every card is assigned.</p>
   </section>
 </div>
-<script src="/static/explore.js" defer></script>
-<script src="/static/sweep.js" defer></script>
+<script src="{{ static('bulk.js') }}" defer></script>
+<script src="{{ static('explore.js') }}" defer></script>
+<script src="{{ static('sweep.js') }}" defer></script>
 {% endblock %}

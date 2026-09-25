@@ -145,6 +145,13 @@ page.
   stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   list like the explorer workbench: ↑/↓ or j/k step through it with the card
   panel following, and you can filter, sort, download CSV or copy refs.
+- **Acting on many cards:** in any report card list or explorer cluster,
+  select cards and then archive, unarchive, add a note, or move them to a
+  list. Tick checkboxes, shift-click for a range, use the header box for
+  everything visible, or press `x` on the current row. Each card gets its
+  own op, which is lease-checked and broadcast live; cards that can't take
+  the step are skipped with the reason, and **Undo** reverts the whole step.
+- **`?`** on any page lists the keyboard shortcuts that work there.
 - **Curating snapshot boards:** on a board saved from the explorer as a
   snapshot, drag cards between topics or onto **+ New topic** (split), rename
   (✎) and merge (⇢) topics. Every step is stored as a new version of the
@@ -165,7 +172,11 @@ page.
   editing the description", and the server refuses conflicting writes (409).
   Going idle for 45 s, saving, or closing the tab releases the field. Edits
   made from the CLI are broadcast too, and the op log records who made each
-  web edit. Protocol, rules and diagrams: [docs/LIVE.md](docs/LIVE.md).
+  web edit. Synthetic and snapshot boards are live too: presence and cursors
+  work there, a changed card is flagged, and curation steps are announced
+  ("Ada renamed …"). If the live connection drops for more than 3 s, a
+  banner says so and clears when it's back. Protocol, rules and diagrams:
+  [docs/LIVE.md](docs/LIVE.md).
 - **Sync now** runs a read-only incremental sync in the background.
 - **Jobs:** everything slow (embedding, chunking, clustering, model comparison,
   sweeps, semantic search, synthetic-board builds) runs as a background job,

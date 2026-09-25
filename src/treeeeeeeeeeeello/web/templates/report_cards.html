@@ -39,5 +39,7 @@
   <p class="empty">No cards.</p>
   {% endif %}
 </div>
-<script src="/static/report.js"></script>
+<script src="{{ static('report.js') }}"></script>
+<script src="{{ static('bulk.js') }}"></script>
+<script>Bulk.attach(document.getElementById("rc-table"));</script>
 {% endblock %}
