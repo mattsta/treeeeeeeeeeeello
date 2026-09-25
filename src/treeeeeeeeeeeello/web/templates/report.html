@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Report · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+{%- set q = sc.params() | urlencode -%}
+{%- macro drill(metric, n, title=None) -%}
+{%- if n -%}<a href="/report/cards?metric={{ metric | urlencode }}{{ '&' ~ q if q }}" title="{{ title or 'List these cards' }}">{{ n }}</a>{%- else -%}<i class="zero">0</i>{%- endif -%}
+{%- endmacro -%}
+{%- macro bar(n, total) -%}
+<span class="report-bar" aria-hidden="true"><span style="width: {{ (100 * n / total) | round(1) if total else 0 }}%"></span></span>
+{%- endmacro -%}
+{% set t = r.totals %}
+<div class="page report-page">
+  <h1>Report <span class="muted">· {{ r.scope }}</span></h1>
+  <form class="row small report-scope" method="get" action="/report">
+    <label>workspace
+      <select name="workspace" onchange="this.form.board.value=''; this.form.submit()">
+        <option value="">all</option>
+        {% for w in workspaces %}<option value="{{ w.id }}" {{ 'selected' if sc.workspace == w.id }}>{{ w.name }} ({{ w.boards }})</option>{% endfor %}
+      </select></label>
+    <label>board
+      <select name="board" onchange="this.form.submit()">
+        <option value="">all in scope</option>
+        {% for b in boards %}<option value="{{ b.id }}" {{ 'selected' if sc.board == b.id }}>{{ b.name }}</option>{% endfor %}
+      </select></label>
+    <input type="hidden" name="grain" value="{{ grain }}">
+    <span class="muted">Local edits included · generated {{ r.generated | ts }} · also <code>treeeeeeeeeeeello report</code></span>
+  </form>
+
+  <section class="stats report-stats">
+    <div class="stat"><b>{{ drill("status:open", t.open) }}</b><span>open cards · {{ t.boards }} boards, {{ t.lists }} lists</span></div>
+    <div class="stat"><b>{{ drill("stale:stale", t.stale) }}</b><span>quiet for {{ r.stale_days }}+ days ({{ (100 * t.stale / t.open) | round | int if t.open else 0 }}% of open)</span></div>
+    <div class="stat"><b>{{ drill("due:overdue", r.due[0].count) }}</b><span>overdue</span></div>
+    <div class="stat"><b>{{ drill("checklist:open", r.checklists.open_items) }}</b><span>unchecked items on {{ r.checklists.cards }} cards</span></div>
+    <div class="stat"><b>{{ drill("status:archived", t.archived) }}</b><span>archived</span></div>
+    <div class="stat"><b>{{ drill("status:local", t.local) }}</b><span>changed locally</span></div>
+  </section>
+
+  <section class="section">
+    <h2>Activity
+      <span class="small muted">
+        {% for g in ("month", "year") %}{% if g == grain %}<b>by {{ g }}</b>{% else %}<a href="/report?{{ q ~ '&' if q }}grain={{ g }}">by {{ g }}</a>{% endif %}{{ " · " if not loop.last }}{% endfor %}
+      </span></h2>
+    <p class="small muted">Cards with any recorded action in each {{ grain }}. Click a column for its cards. Created counts come from card ids
+      (complete); the other kinds come from Trello's action history, which Trello may not keep in full for old boards.</p>
+    <div id="activity-chart" class="report-chart" role="img" aria-label="Cards active per {{ grain }}"></div>
+    <script type="application/json" id="activity-data">{{ {"grain": r.activity.grain, "periods": r.activity.periods, "scope": sc.params()} | tojson }}</script>
+    {% set recent = (r.activity.periods | reverse | list)[:24 if grain == "month" else 100] %}
+    <details class="section" {{ 'open' if grain == 'year' }}>
+      <summary>Table: {{ recent | length }} most recent {{ grain }}s by kind</summary>
+      <table class="grid small report-activity">
+        <tr><th>{{ grain }}</th><th title="Cards created (from card ids)">created</th><th title="Distinct cards with any action">cards active</th>
+          {% for k in r.activity.kinds if k != "created" %}<th title="Actions of this kind">{{ k }}</th>{% endfor %}</tr>
+        {% for p in recent %}
+        <tr><td>{{ p.period }}</td>
+          <td>{{ drill("created:" ~ p.period, p.created) }}</td>
+          <td>{{ drill("activity:" ~ p.period, p.cards_active) }}</td>
+          {% for k in r.activity.kinds if k != "created" %}<td>{{ drill("activity:" ~ p.period ~ ":" ~ k, p.kinds[k]) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </table>
+    </details>
+  </section>
+
+  <div class="report-grid">
+    <section class="section">
+      <h2>Open cards by last activity</h2>
+      <table class="grid small report-bars">
+        {% for s in r.stale %}
+        <tr><td>{{ s.label }}</td><td class="num">{{ drill(s.key, s.count) }}</td><td class="bar-cell">{{ bar(s.count, t.open) }}</td></tr>
+        {% endfor %}
+      </table>
+    </section>
+    <section class="section">
+      <h2>Due dates <span class="small muted">open cards</span></h2>
+      <table class="grid small report-bars">
+        {% for d in r.due %}<tr><td>{{ d.label }}</td><td class="num">{{ drill(d.key, d.count) }}</td></tr>{% endfor %}
+      </table>
+      {% if r.checklists.top %}
+      <h2>Most unchecked items</h2>
+      <table class="grid small">
+        {% for c in r.checklists.top %}
+        <tr><td class="num">{{ c.open_items }}/{{ c.total_items }}</td>
+          <td><a href="#" data-card="{{ c.id }}" class="open-card">{{ c.name }}</a> <span class="muted">{{ c.board }} › {{ c.list }}</span></td></tr>
+        {% endfor %}
+      </table>
+      {% endif %}
+    </section>
+  </div>
+
+  {% if not sc.board %}
+  <section class="section">
+    <h2>Boards</h2>
+    <table class="grid small report-boards">
+      <tr><th>board</th><th class="num">open</th><th class="num" title="No activity for {{ r.stale_days }}+ days">quiet</th><th></th>
+        <th class="num" title="Open cards with activity in the last 30 days">active 30d</th><th class="num">created 30d</th>
+        <th class="num">archived</th><th>last activity</th><th></th></tr>
+      {% for b in r.boards %}
+      {% set bq = "board=" ~ b.id %}
+      <tr>
+        <td><a href="/b/{{ b.id }}">{{ b.name }}</a></td>
+        <td class="num"><a href="/report/cards?metric=status:open&{{ bq }}">{{ b.open }}</a></td>
+        <td class="num">{% if b.stale %}<a href="/report/cards?metric=stale:stale&{{ bq }}">{{ b.stale }}</a>{% else %}<span class="muted">0</span>{% endif %}</td>
+        <td class="bar-cell">{{ bar(b.stale, b.open) }}</td>
+        <td class="num">{{ b.active_30d or "" }}</td>
+        <td class="num">{{ b.created_30d or "" }}</td>
+        <td class="num">{% if b.archived %}<a href="/report/cards?metric=status:archived&{{ bq }}">{{ b.archived }}</a>{% endif %}</td>
+        <td>{{ b.last_activity | ts }}</td>
+        <td><a href="/report?{{ bq }}" class="small">report</a></td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+  {% endif %}
+
+  {% if r.quiet_lists %}
+  <section class="section">
+    <h2>Quiet lists <span class="small muted">{{ r.quiet_lists | length }} open lists where no open card has had activity in {{ r.stale_days }}+ days, largest first</span></h2>
+    {% macro quiet_rows(rows) %}
+      {% for l in rows %}
+      <tr><td><a href="/b/{{ l.board_id }}#list={{ l.id }}">{{ l.name }}</a></td><td>{{ l.board }}</td>
+        <td class="num">{{ drill("list:" ~ l.id, l.open) }}</td><td>{{ l.last_activity | ts }}</td></tr>
+      {% endfor %}
+    {% endmacro %}
+    <table class="grid small">
+      <tr><th>list</th><th>board</th><th class="num">open cards</th><th>newest activity</th></tr>
+      {{ quiet_rows(r.quiet_lists[:12]) }}
+    </table>
+    {% if r.quiet_lists | length > 12 %}
+    <details><summary class="small">{{ r.quiet_lists | length - 12 }} more quiet lists</summary>
+      <table class="grid small">{{ quiet_rows(r.quiet_lists[12:]) }}</table>
+    </details>
+    {% endif %}
+  </section>
+  {% endif %}
+</div>
+<script src="/static/report.js"></script>
+{% endblock %}

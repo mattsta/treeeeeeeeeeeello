@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}{{ title }} · Report · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+{% from "_crumbs.html" import crumbs %}
+{%- set q = sc.params() | urlencode -%}
+<div class="page report-cards-page">
+  <p class="small"><a href="/report{{ '?' ~ q if q }}">← Report · {{ sc.label }}</a></p>
+  <h1>{{ cards | length }} {{ title }}{% if list_name %} “{{ list_name }}”{% endif %} <span class="muted small">· {{ sc.label }}</span></h1>
+  <div class="row small report-actions">
+    <input id="rc-filter" type="search" placeholder="Filter by title, board or list" aria-label="Filter cards">
+    <a class="button" href="/report/cards.csv?metric={{ metric | urlencode }}{{ '&' ~ q if q }}">Download CSV</a>
+    <button type="button" id="rc-copy">Copy refs</button>
+    <span id="rc-status" class="muted" aria-live="polite"></span>
+    <span class="muted">↑/↓ or j/k: step through the cards (the panel follows)</span>
+  </div>
+  {% if cards %}
+  <table class="grid small report-card-list" id="rc-table">
+    <thead><tr>
+      <th data-sort="name">card</th><th data-sort="where">where</th><th data-sort="activity" title="Last activity">last activity</th>
+      <th data-sort="created">created</th><th data-sort="due">due</th><th data-sort="items" class="num" title="Unchecked checklist items">open items</th><th>ref</th>
+    </tr></thead>
+    <tbody>
+    {% for c in cards %}
+    <tr data-card="{{ c.id }}" data-ref="{{ c.ref or c.id }}" data-name="{{ c.name }}" data-where="{{ c.board }} › {{ c.list }}"
+        data-activity="{{ c.date_last_activity or '' }}" data-created="{{ c.created_at or '' }}" data-due="{{ c.due or '' }}" data-items="{{ c.open_items }}" tabindex="-1">
+      <td><a href="/b/{{ c.board_id }}#card={{ c.id }}" class="open-card" data-card="{{ c.id }}">{{ c.name }}</a>
+        {% if c.closed %}<span class="badge">archived</span>{% endif %}{% if c.local_modified %}<span class="badge">local</span>{% endif %}</td>
+      <td>{{ crumbs(c.board_id, c.board, None, c.list, cls="crumbs inline") }}</td>
+      <td>{{ c.date_last_activity | ts }}</td>
+      <td>{{ c.created_at | ts }}</td>
+      <td>{% if c.due %}{{ c.due | ts }}{% if c.due_complete %} ✓{% endif %}{% endif %}</td>
+      <td class="num">{{ c.open_items or "" }}</td>
+      <td><code>{{ c.ref or c.id }}</code></td>
+    </tr>
+    {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="empty">No cards.</p>
+  {% endif %}
+</div>
+<script src="/static/report.js"></script>
+{% endblock %}

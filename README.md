@@ -132,6 +132,19 @@ page.
 - **Audit:** pending local changes compared with Trello, flagging conflicts
   when Trello changed a field after your edit; the local op log with one-click
   revert; sync runs; and per-call API and rate-limit details.
+- **Report** (`/report`, or `treeeeeeeeeeeello report`): for everything, one
+  workspace, or one board:
+  - open, quiet (no activity for 90+ days), overdue, archived and locally
+    changed cards, and unchecked checklist items;
+  - activity per month or year (a chart plus a breakdown by kind: created,
+    moved, edited, checked, commented, archived);
+  - open cards by age of last activity, and due dates;
+  - a board-by-board table, and quiet lists.
+
+  Every number opens the list of cards behind it (`report --cards
+  stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
+  list like the explorer workbench: ↑/↓ or j/k step through it with the card
+  panel following, and you can filter, sort, download CSV or copy refs.
 - **Sync now** runs a read-only incremental sync in the background.
 - **Jobs:** everything slow (embedding, chunking, clustering, model comparison,
   sweeps, semantic search, synthetic-board builds) runs as a background job,

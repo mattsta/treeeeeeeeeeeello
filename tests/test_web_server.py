@@ -45,3 +45,27 @@ def test_stopping_the_server_stops_what_it_owns(web_server: WebServer, tmp_path:
         time.sleep(0.1)
     assert not procs.alive(child.pid), "the web server exited without stopping the process it owned"
     assert procs.get("test:owned-by-web") is None
+
+
+def test_report_pages(web_server: WebServer) -> None:
+    from treeeeeeeeeeeello.config import AppConfig
+    from treeeeeeeeeeeello.local import LocalLayer
+    from treeeeeeeeeeeello.store import Store
+
+    from .test_report import seed
+
+    store = Store(AppConfig(path=None, data_dir=web_server.data_dir).db_path)
+    LocalLayer(store.conn, actor="test")
+    seed(store.conn)
+    store.conn.close()
+
+    page = web_server.get("/report")
+    assert page.status_code == 200 and "Open cards by last activity" in page.text
+    assert web_server.get("/report?workspace=w1&grain=year").status_code == 200
+    cards = web_server.get("/report/cards?metric=due:overdue")
+    assert cards.status_code == 200 and "card c1" in cards.text
+    csv = web_server.get("/report/cards.csv?metric=status:open&board=AAAA")
+    assert csv.headers["content-type"].startswith("text/csv")
+    assert len(csv.text.strip().splitlines()) == 1 + 5  # header + Alpha's open cards
+    assert web_server.get("/report/cards?metric=nope:x").status_code == 400
+    assert web_server.get("/report?board=no-such-board").status_code == 404
