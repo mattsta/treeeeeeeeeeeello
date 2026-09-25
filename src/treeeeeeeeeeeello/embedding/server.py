@@ -1,31 +1,33 @@
 """Run one llama.cpp `llama-server --embeddings` per profile, locally.
 
-Processes are tracked with pid files under <data_dir>/run and log to
-<data_dir>/logs/<profile>.log. The server errors on over-length input rather
-than truncating, and batch sizes are set to the profile's context so any
-input that fits the context fits one batch (llama.cpp embeds in one ubatch).
+Processes are started, tracked and stopped through the process registry
+(`procs`), one record per profile ("embed:<profile>") whatever data dir started
+it, and log to <data_dir>/logs/embed-<profile>.log. The server errors on
+over-length input rather than truncating, and batch sizes are set to the
+profile's context so any input that fits the context fits one batch (llama.cpp
+embeds in one ubatch).
 """
 
 from __future__ import annotations
 
-import os
+import logging
 import shutil
-import signal
-import subprocess
-import time
 from pathlib import Path
 
 import httpx
 
+from .. import procs
 from .profiles import EmbeddingProfile
+
+log = logging.getLogger("treeeeeeeeeeeello.embed")
 
 
 class ServerError(RuntimeError):
     pass
 
 
-def _pid_file(data_dir: Path, profile: EmbeddingProfile) -> Path:
-    return data_dir / "run" / f"embed-{profile.name}.pid"
+def proc_name(profile: EmbeddingProfile) -> str:
+    return f"embed:{profile.name}"
 
 
 def log_file(data_dir: Path, profile: EmbeddingProfile) -> Path:
@@ -44,24 +46,38 @@ def command(profile: EmbeddingProfile, extra: tuple[str, ...] = ()) -> list[str]
     return cmd
 
 
+def health_url(profile: EmbeddingProfile) -> str:
+    return f"http://127.0.0.1:{profile.port}/health"
+
+
 def healthy(profile: EmbeddingProfile) -> bool:
     try:
-        return httpx.get(f"http://127.0.0.1:{profile.port}/health", timeout=2).status_code == 200
+        return httpx.get(health_url(profile), timeout=2).status_code == 200
     except httpx.HTTPError:
         return False
 
 
-def running_pid(data_dir: Path, profile: EmbeddingProfile) -> int | None:
-    path = _pid_file(data_dir, profile)
-    if not path.exists():
-        return None
-    pid = int(path.read_text().strip() or 0)
-    try:
-        os.kill(pid, 0)
-        return pid
-    except OSError:
-        path.unlink(missing_ok=True)
-        return None
+def looks_like_llama(cmd: str) -> bool:
+    return "llama-server" in cmd and "--embeddings" in cmd
+
+
+def _adopt_unregistered(data_dir: Path, profile: EmbeddingProfile) -> procs.Proc | None:
+    """A llama-server for this very model holding the profile's port without a
+    record (started before the registry, or its record was lost): record it."""
+    for pid in procs.listeners(profile.port):
+        cmd = procs.command_line(pid) or ""
+        if looks_like_llama(cmd) and str(profile.gguf) in cmd:
+            log.info("adopting unregistered llama-server pid %d for %s", pid, profile.name)
+            return procs.adopt(proc_name(profile), "embed", pid, port=profile.port, health_url=health_url(profile),
+                               match="llama-server", data_dir=data_dir, log_path=log_file(data_dir, profile))
+    return None
+
+
+def running_pid(data_dir: Path | None, profile: EmbeddingProfile) -> int | None:
+    proc = procs.get(proc_name(profile))
+    if proc is None and data_dir is not None:
+        proc = _adopt_unregistered(data_dir, profile)
+    return proc.pid if proc else None
 
 
 def start(data_dir: Path, profile: EmbeddingProfile, wait_s: float = 120, extra: tuple[str, ...] = ()) -> int:
@@ -69,61 +85,23 @@ def start(data_dir: Path, profile: EmbeddingProfile, wait_s: float = 120, extra:
         raise ServerError(f"{profile.name}: model file not found: {profile.gguf}")
     if (pid := running_pid(data_dir, profile)) and healthy(profile):
         return pid
-    for sub in ("run", "logs"):
-        (data_dir / sub).mkdir(parents=True, exist_ok=True)
-    log = log_file(data_dir, profile).open("a")
-    cmd = command(profile, extra)
-    log.write(f"\n# started {time.strftime('%Y-%m-%d %H:%M:%S')}: {' '.join(cmd)}\n")
-    log.flush()
-    process = subprocess.Popen(cmd, stdout=log, stderr=subprocess.STDOUT, start_new_session=True)
-    _pid_file(data_dir, profile).write_text(str(process.pid))
-    deadline = time.monotonic() + wait_s
-    while time.monotonic() < deadline:
-        if process.poll() is not None:
-            raise ServerError(f"{profile.name}: llama-server exited ({process.returncode}); see {log.name}")
-        if healthy(profile):
-            return process.pid
-        time.sleep(0.5)
-    raise ServerError(f"{profile.name}: not healthy after {wait_s:.0f}s; see {log.name}")
+    try:
+        return procs.spawn(proc_name(profile), "embed", command(profile, extra), log_path=log_file(data_dir, profile),
+                           port=profile.port, health_url=health_url(profile), match="llama-server",
+                           data_dir=data_dir, wait_s=wait_s).pid
+    except procs.ProcError as exc:
+        raise ServerError(str(exc)) from exc
 
 
-def stop(data_dir: Path, profile: EmbeddingProfile) -> bool:
-    pid = running_pid(data_dir, profile)
-    if pid is None:
-        return False
-    os.kill(pid, signal.SIGTERM)
-    for _ in range(50):
-        try:
-            os.kill(pid, 0)
-            time.sleep(0.1)
-        except OSError:
-            break
-    _pid_file(data_dir, profile).unlink(missing_ok=True)
-    return True
-
-
-def _listening_pids(port: int) -> list[int]:
-    out = subprocess.run(["lsof", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True).stdout
-    return [int(p) for p in out.split()]
-
-
-def _wait_gone(pid: int, seconds: float = 5.0) -> None:
-    deadline = time.monotonic() + seconds
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-            time.sleep(0.1)
-        except OSError:
-            return
+def stop(data_dir: Path | None, profile: EmbeddingProfile) -> bool:
+    running_pid(data_dir, profile)  # adopts an unregistered server of ours so it can be stopped
+    return procs.stop(proc_name(profile))
 
 
 def restart(data_dir: Path, profile: EmbeddingProfile) -> int:
-    """Stop the profile's llama-server (also one started from another data dir that
-    holds its port) and start a fresh one. Clears any bad state the server is in."""
+    """Stop the profile's llama-server and start a fresh one. Clears any bad state
+    the server is in."""
     stop(data_dir, profile)
-    for pid in _listening_pids(profile.port):
-        os.kill(pid, signal.SIGTERM)
-        _wait_gone(pid)
     return start(data_dir, profile)
 
 

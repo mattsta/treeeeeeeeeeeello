@@ -8,6 +8,7 @@ Trello except the explicit, read-only "Sync now" action.
 from __future__ import annotations
 
 import json
+import os
 import re
 import logging
 import sqlite3
@@ -27,7 +28,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from .. import attachments, highlight, markdown, query, refs
+from .. import attachments, highlight, markdown, procs, query, refs
 from ..config import AppConfig
 from ..jobs import Job, JobQueue, setup_logging
 from ..embedding.profiles import default_profile
@@ -189,6 +190,22 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def jobs_page(request: Request):
         page = "_jobs_table.html" if is_htmx(request) else "jobs.html"
         return render(request, page, jobs=[j.view() for j in jobs.recent()], sync=syncer.status)
+
+    @app.get("/procs", response_class=HTMLResponse)
+    def procs_fragment(request: Request):
+        ports = [request.url.port or 8421, *(p.port for p in embedding_profiles_from(config)[1].values())]
+        rows, strays = procs.summary(ports)
+        return render(request, "_procs_table.html", procs=rows, orphans=strays, registry=procs.registry_dir())
+
+    @app.post("/procs/{name}/stop", response_class=HTMLResponse)
+    def procs_stop(request: Request, name: str):
+        proc = procs.get(name)
+        if proc is not None and proc.pid == os.getpid():
+            raise HTTPException(400, "this is the server you are using; stop it from its terminal or "
+                                     f"`treeeeeeeeeeeello procs stop {name}`")
+        log.info("stopping %s from the web UI", name)
+        procs.stop(name)
+        return procs_fragment(request)
 
     @app.get("/jobs/badge", response_class=HTMLResponse)
     def jobs_badge(request: Request):

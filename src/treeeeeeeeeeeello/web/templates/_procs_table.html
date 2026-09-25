@@ -1,0 +1,31 @@
+<div id="procs-table" hx-get="/procs" hx-trigger="every 10s" hx-swap="outerHTML">
+  {% if procs %}
+  <table class="grid small">
+    <tr><th>name</th><th>pid</th><th>port</th><th>owner</th><th>health</th><th>started</th><th>data dir</th><th>log</th><th></th></tr>
+    {% for p in procs %}
+    <tr>
+      <td><code>{{ p.name }}</code></td>
+      <td>{{ p.pid }}</td>
+      <td>{{ p.port or "" }}</td>
+      <td>{{ p.owner }}{% if p.owner_gone %} <span class="badge warn" title="Its owner exited without stopping it">owner gone</span>{% endif %}</td>
+      <td>{% if p.healthy is none %}<span class="muted">n/a</span>{% elif p.healthy %}<span class="badge">healthy</span>{% else %}<span class="badge warn">unhealthy</span>{% endif %}</td>
+      <td>{{ p.started | ts }}</td>
+      <td class="muted">{{ p.data_dir or "" }}</td>
+      <td class="muted">{{ p.log or "" }}</td>
+      <td>{% if not p.name.startswith("web:") %}<button class="small" hx-post="/procs/{{ p.name }}/stop" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop {{ p.name }}?">Stop</button>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted">No managed processes are running.</p>
+  {% endif %}
+  {% if orphans %}
+  <p class="small error-text">Unregistered processes of ours hold these ports (started before the registry, or their record was lost).
+    Stop them with <code>treeeeeeeeeeeello procs stop --orphans</code>.</p>
+  <table class="grid small">
+    <tr><th>port</th><th>pid</th><th>command</th></tr>
+    {% for o in orphans %}<tr><td>{{ o.port }}</td><td>{{ o.pid }}</td><td><code>{{ o.command }}</code></td></tr>{% endfor %}
+  </table>
+  {% endif %}
+  <p class="small muted">Registry: <code>{{ registry }}</code> · CLI: <code>treeeeeeeeeeeello procs list | stop | logs</code></p>
+</div>

@@ -90,7 +90,27 @@ uv run treeeeeeeeeeeello export --out snapshot.json        # nested boards → l
 uv run treeeeeeeeeeeello serve                  # http://127.0.0.1:8421
 uv run treeeeeeeeeeeello serve --reload         # development: reload on code changes
 uv run treeeeeeeeeeeello serve --read-only      # audit mode: the server refuses every change
+uv run treeeeeeeeeeeello serve --background     # managed background process (waits until healthy)
 ```
+
+**Processes.** Every server this project starts (the web UI, and each
+embedding model's `llama-server`) is recorded in one process registry per user
+(`~/.local/state/treeeeeeeeeeeello/procs`), whichever data dir it serves, with
+its pid, process group, port, owner, log file and start time. Nothing is
+launched and forgotten:
+
+```sh
+uv run treeeeeeeeeeeello procs list             # what is running, healthy, since when, owned by whom
+uv run treeeeeeeeeeeello procs logs web:8421    # tail a process's log
+uv run treeeeeeeeeeeello procs stop web:8421    # or --all, --owner NAME, --owner-gone, --orphans
+```
+
+A server refuses a port held by a process it did not start (and names it)
+instead of killing it. A process that never becomes healthy is stopped again
+and its log tail reported. Embedding servers the web UI starts on demand are
+owned by it and stopped when it exits. `procs list` also reports *orphans*:
+unregistered servers of ours on our ports. The same table is on the `/jobs`
+page.
 
 - **Boards:** Trello-style columns with drag-and-drop cards, plus a live filter
   by text, label, member, and status (open, archived, all, or changed locally).
@@ -323,3 +343,14 @@ from treeeeeeeeeeeello import query
 conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
+
+## Tests
+
+```sh
+uv run pytest
+```
+
+Tests start real processes (the web server via `serve --background`, on a free
+port against a fresh store in a temp dir) through the same process registry,
+isolated per test session. Whatever a test leaves running is stopped when the
+session ends, and the run fails if anything had to be cleaned up that way.

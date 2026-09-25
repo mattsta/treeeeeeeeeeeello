@@ -9,5 +9,9 @@
     (the terminal running <code>treeeeeeeeeeeello serve</code>, and <code>data/logs/server.log</code>). This page keeps
     the most recent 200 jobs since the server started; their results (vectors, model calls, sweeps, builds) are in the store.</p>
   {% include "_jobs_table.html" %}
+  <h2>Processes</h2>
+  <p class="muted">Every server this project started (web UI, embedding models), whichever data dir it serves.
+    Processes a web server starts are owned by it and stopped when it exits.</p>
+  <div hx-get="/procs" hx-trigger="load" hx-swap="outerHTML"><p class="muted">loading…</p></div>
 </div>
 {% endblock %}

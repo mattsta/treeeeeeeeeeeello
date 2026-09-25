@@ -413,31 +413,167 @@ def serve(
     port: int = 8421,
     reload: Annotated[bool, typer.Option(help="Auto-reload on code changes (development).")] = False,
     read_only: Annotated[bool, typer.Option("--read-only", help="Audit mode: the server refuses every change.")] = False,
+    background: Annotated[bool, typer.Option("--background", help="Run as a managed background process "
+                                             "(see `procs list`; stop with `procs stop web:PORT`).")] = False,
 ) -> None:
-    """Run the local web UI (boards, card panel, local edits, audit)."""
+    """Run the local web UI (boards, card panel, local edits, audit).
+
+    The server is recorded in the process registry as web:PORT. Processes it
+    starts itself (embedding servers) are owned by it and stopped when it exits."""
+    import os
+    import signal
+    import sys
+
     import uvicorn
 
+    from . import procs
     from .web import create_app
 
+    name = f"web:{port}"
+    health = f"http://{host}:{port}/healthz"
+    config = state.config()
+    if background:
+        args = [sys.executable, "-m", "treeeeeeeeeeeello"]
+        if state.config_path:
+            args += ["--config", str(state.config_path)]
+        args += ["--data-dir", str(config.data_dir.resolve()), "serve", "--host", host, "--port", str(port)]
+        args += ["--reload"] if reload else []
+        args += ["--read-only"] if read_only else []
+        try:
+            proc = procs.spawn(name, "web", args, log_path=config.data_dir / "logs" / f"web-{port}.log", port=port,
+                               health_url=health, match="treeeeeeeeeeeello", data_dir=config.data_dir, wait_s=60)
+        except procs.ProcError as exc:
+            fail(str(exc))
+            return
+        console.print(f"{name}: pid {proc.pid} at http://{host}:{port} (log {proc.log})")
+        return
     try:
-        web_app = create_app(state.config(), state.env_file, read_only=read_only)
+        web_app = create_app(config, state.env_file, read_only=read_only)
     except (FileNotFoundError, ConfigError, SchemaOutdated) as exc:
         fail(str(exc))
         return
-    err.print(f"treeeeeeeeeeeello UI on http://{host}:{port}" + (" (read-only)" if read_only else ""))
-    if reload:
-        # Reload needs an import string; hand the resolved paths to devserver via the environment.
-        import os
+    existing = procs.get(name)
+    if existing is not None and existing.pid != os.getpid():
+        fail(f"{name} is already running (pid {existing.pid}, owner {existing.owner}); "
+             f"stop it with `treeeeeeeeeeeello procs stop {name}`")
+        return
+    if existing is None:
+        procs.register_self(name, "web", port=port, health_url=health, data_dir=config.data_dir,
+                            log_path=config.data_dir / "logs" / "server.log")
+    os.environ[procs.OWNER_ENV] = name  # what this server starts, it owns (and stops on exit)
 
-        if state.config_path:
-            os.environ["TREEEEEEEEEEEELLO_CONFIG"] = str(state.config_path)
-        if state.data_dir:
-            os.environ["TREEEEEEEEEEEELLO_DATA_DIR"] = str(state.data_dir)
-        os.environ["TREEEEEEEEEEEELLO_READ_ONLY"] = "1" if read_only else ""
-        uvicorn.run("treeeeeeeeeeeello.web.devserver:app", host=host, port=port, reload=True,
-                    reload_dirs=[str(Path(__file__).parent)])
-    else:
-        uvicorn.run(web_app, host=host, port=port)
+    def exit_on_sigterm(signum: int, frame: object) -> None:
+        raise SystemExit(128 + signum)
+
+    # uvicorn shuts down gracefully on SIGTERM, then re-raises it to the handler that
+    # was installed before it; the default one would kill us before `finally` runs.
+    signal.signal(signal.SIGTERM, exit_on_sigterm)
+    err.print(f"treeeeeeeeeeeello UI on http://{host}:{port}" + (" (read-only)" if read_only else ""))
+    try:
+        if reload:
+            # Reload needs an import string; hand the resolved paths to devserver via the environment.
+            if state.config_path:
+                os.environ["TREEEEEEEEEEEELLO_CONFIG"] = str(state.config_path)
+            if state.data_dir:
+                os.environ["TREEEEEEEEEEEELLO_DATA_DIR"] = str(state.data_dir)
+            os.environ["TREEEEEEEEEEEELLO_READ_ONLY"] = "1" if read_only else ""
+            uvicorn.run("treeeeeeeeeeeello.web.devserver:app", host=host, port=port, reload=True,
+                        reload_dirs=[str(Path(__file__).parent)])
+        else:
+            uvicorn.run(web_app, host=host, port=port)
+    finally:
+        stopped = procs.stop_many(procs.all_procs(owner=name))
+        if stopped:
+            err.print(f"stopped what this server started: {', '.join(stopped)}")
+        procs.forget(name)
+
+
+# --- managed processes ------------------------------------------------------------
+
+procs_app = typer.Typer(no_args_is_help=True, help="Managed processes (web and embedding servers): list, stop, logs.")
+app.add_typer(procs_app, name="procs")
+
+DEFAULT_WEB_PORT = 8421
+
+
+def known_ports() -> list[int]:
+    """Ports this project's servers use by default: the web UI and every embedding profile."""
+    from .embedding.profiles import from_config
+
+    try:
+        _, profiles = from_config(state.config())
+    except ConfigError:
+        profiles = {}
+    return [DEFAULT_WEB_PORT, *(p.port for p in profiles.values())]
+
+
+def human_uptime(seconds: int) -> str:
+    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
+        if seconds >= size:
+            return f"{seconds // size}{unit}"
+    return f"{seconds}s"
+
+
+@procs_app.command("list")
+def procs_list(as_json: JsonOpt = False) -> None:
+    """Every process this project started (any data dir), and unregistered ones of ours."""
+    from . import procs
+
+    rows, strays = procs.summary(known_ports())
+    if as_json:
+        emit({"registered": rows, "orphans": strays}, True)
+        return
+    emit([{**r, "uptime": human_uptime(r["uptime_s"]),
+           "owner": r["owner"] + (" (gone)" if r["owner_gone"] else "")} for r in rows], False,
+         title=f"Managed processes ({procs.registry_dir()})",
+         columns=("name", "pid", "port", "owner", "healthy", "uptime", "data_dir", "log"))
+    if strays:
+        emit(strays, False, title="Orphans: ours by the look of them, but unregistered "
+                                  "(`procs stop --orphans` to stop them)")
+
+
+@procs_app.command("stop")
+def procs_stop(
+    names: Annotated[list[str] | None, typer.Argument(help="Process names from `procs list` (e.g. web:8421).")] = None,
+    all_: Annotated[bool, typer.Option("--all", help="Stop every registered process.")] = False,
+    owner: Annotated[str | None, typer.Option(help="Stop everything this owner started.")] = None,
+    owner_gone: Annotated[bool, typer.Option("--owner-gone", help="Stop processes whose owner has exited.")] = False,
+    orphans: Annotated[bool, typer.Option("--orphans", help="Also stop unregistered listeners of ours.")] = False,
+) -> None:
+    """Stop managed processes (SIGTERM to the process group, SIGKILL after 10 s)."""
+    from . import procs
+
+    live = procs.all_procs()
+    live_names = {p.name for p in live}
+    chosen = [p for p in live if all_ or p.name in (names or ()) or (owner and p.owner == owner)
+              or (owner_gone and procs.owner_gone(p, live_names))]
+    unknown = sorted(set(names or ()) - live_names)
+    if not (chosen or orphans or unknown):
+        fail("nothing chosen: name processes, or use --all / --owner / --owner-gone / --orphans")
+    for name in unknown:
+        console.print(f"{name}: not running")
+    for name in procs.stop_many(chosen):
+        console.print(f"{name}: stopped")
+    if orphans:
+        for port, pid, cmd in procs.orphans(known_ports(), procs.looks_ours):
+            procs.kill_pid(pid)
+            console.print(f"orphan pid {pid} on port {port}: stopped ({cmd[:80]})")
+
+
+@procs_app.command("logs")
+def procs_logs(name: str, lines: Annotated[int, typer.Option("-n", help="Lines from the end.")] = 40) -> None:
+    """The last lines of a managed process's log."""
+    from . import procs
+
+    proc = procs.get(name)
+    if proc is None:
+        fail(f"{name}: not running (see `procs list`)")
+        return
+    if not proc.log:
+        fail(f"{name}: has no log file")
+        return
+    console.print(f"[dim]{proc.log}[/dim]")
+    print(proc.log_tail(lines))
 
 
 # --- local edit layer ------------------------------------------------------------

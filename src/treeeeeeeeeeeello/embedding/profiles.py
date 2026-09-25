@@ -27,7 +27,7 @@ class EmbeddingProfile:
     pooling: str | None = None  # None = the GGUF's own default
     prompts: dict[str, str] = field(default_factory=dict)  # purpose -> prefix
     server_args: tuple[str, ...] = ()  # extra llama-server flags (e.g. workarounds), recorded in the log
-    data_dir: Path | None = None  # where the server keeps pid/log files (set from config)
+    data_dir: Path | None = None  # where the server writes its log (set from config)
 
     @property
     def base_url(self) -> str:
