@@ -1,0 +1,13 @@
+<div id="curation-history" hx-get="/s/{{ name | urlencode }}/history" hx-trigger="curated from:body" hx-swap="outerHTML">
+  <ol class="curation-history small">
+    {% for h in history %}
+    <li>
+      <span class="muted">{{ h.at | ts }}</span>
+      {% if loop.first %}<span class="badge">current</span>
+      {% elif not read_only %}<button class="link small" hx-post="/s/{{ name | urlencode }}/restore/{{ h.id }}"
+          hx-confirm="Go back to this version? (It is stored as a new version, so this can be undone too.)">restore</button>{% endif %}
+      <ul>{% for c in h.changes %}<li>{{ c }}</li>{% endfor %}</ul>
+    </li>
+    {% endfor %}
+  </ol>
+</div>

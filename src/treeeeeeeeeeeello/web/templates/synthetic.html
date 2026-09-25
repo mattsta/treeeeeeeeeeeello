@@ -7,6 +7,8 @@
   <h1>{{ definition.name }}</h1>
   {% if origin and origin.mode == "live" %}<span class="badge" title="Defined by explorer settings: re-clusters when your cards change, so clusters and names may shift">live clustering</span>{% endif %}
   {% if origin and origin.mode == "snapshot" %}<span class="badge" title="Frozen readout: {{ origin.snapshot.settings if origin.snapshot else "" }} · {{ origin.snapshot.profile if origin.snapshot else "" }} · {{ origin.snapshot.template if origin.snapshot else "" }}">snapshot {{ origin.snapshot.taken_at if origin.snapshot else "" }}</span>{% endif %}
+  {% set curating = origin and origin.mode == "snapshot" and not read_only %}
+  {% if origin and origin.mode == "snapshot" %}<a class="button" href="/s/{{ definition.name | urlencode }}/compare" title="What changed since the snapshot: topics growing or going quiet, cards gone, new cards and the topic each is nearest to">Compare with now</a>{% endif %}
   {% if origin and origin.explore %}<a class="button" href="{{ origin.explore }}" title="The explorer view this board was saved from: the same model and settings">Open in explorer</a>{% endif %}
   {% if build %}
   <span class="muted">build {{ build.id }} · {{ build.built_at | ts }} · {{ build.cards_placed }} of {{ build.cards_in }} cards</span>
@@ -29,17 +31,44 @@
     <summary class="muted">definition</summary>
     <pre>{{ definition.toml }}</pre>
   </details>
+  {% if origin and origin.mode == "snapshot" %}
+  <details class="definition">
+    <summary class="muted">history</summary>
+    <div hx-get="/s/{{ definition.name | urlencode }}/history" hx-trigger="toggle once from:closest details" hx-swap="outerHTML">loading…</div>
+  </details>
+  {% endif %}
 </div>
-<div id="columns" class="columns synthetic">
+{% if curating %}
+<p class="curate-help small">Curating this snapshot: drag cards between topics, or onto <b>+ New topic</b> to split one off;
+  ✎ renames a topic, ⇢ merges it into another. Every step is kept (see <i>history</i>) and can be restored.</p>
+{% endif %}
+<div id="columns" class="columns synthetic{{ ' curating' if curating }}" data-board="{{ definition.name }}">
   {% for lst in columns %}
   <section class="column">
-    <header class="column-head"><h3>{{ lst.name }}</h3><span class="count">{{ lst.cards | length }}</span></header>
-    <div class="cards static" data-list-id="{{ lst.id }}">
+    <header class="column-head"><h3>{{ lst.name }}</h3><span class="count">{{ lst.cards | length }}</span>
+      {% if curating and not lst.name.startswith("(") %}
+      <span class="curate-tools">
+        <button class="icon small" title="Rename this topic" data-rename="{{ lst.name }}">✎</button>
+        <select class="small" title="Merge this topic into another" data-merge="{{ lst.name }}">
+          <option value="">⇢</option>
+          {% for other in columns if other.name != lst.name and not other.name.startswith("(") %}<option>{{ other.name }}</option>{% endfor %}
+        </select>
+      </span>
+      {% endif %}
+    </header>
+    <div class="cards static{{ ' curate' if curating }}" data-list-id="{{ lst.id }}" data-group="{{ lst.name }}">
       {% for card in lst.cards %}{% include "_card_tile.html" %}{% endfor %}
     </div>
   </section>
   {% else %}
   <p class="empty">{{ "No cards matched these rules." if build else "Press Rebuild (or run `synth build`) to materialize this workspace." }}</p>
   {% endfor %}
+  {% if curating and columns %}
+  <section class="column new-topic">
+    <header class="column-head"><h3>+ New topic</h3></header>
+    <div class="cards static curate" data-group=""></div>
+  </section>
+  {% endif %}
 </div>
+{% if curating %}<script src="/static/curate.js"></script>{% endif %}
 {% endblock %}

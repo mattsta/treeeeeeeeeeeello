@@ -39,7 +39,7 @@ from ..local import LocalError, LocalLayer
 from ..models import ModelError
 from ..models import calls as model_calls
 from ..plugins import cards as plugin_cards
-from ..plugins import evaluation, explore, subdocs, sweep
+from ..plugins import curation, evaluation, explore, subdocs, sweep
 from ..plugins import runner as plugin_runner
 from ..plugins import semantic
 from ..plugins import synthetic as plugin_synthetic
@@ -440,6 +440,69 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def synthetic_rebuild(ctx: DB, name: str):
         job = submit_build(ctx.conn, name, force=True)
         return Response(status_code=204, headers={"HX-Redirect": f"/s/{quote(name)}"})
+
+    # --- curating snapshot boards ---------------------------------------------------------
+
+    @app.post("/s/{name}/curate")
+    def synthetic_curate(ctx: DB, name: str, op: Annotated[str, Form()],
+                         group: Annotated[str | None, Form()] = None, into: Annotated[str | None, Form()] = None,
+                         card: Annotated[str | None, Form()] = None, to: Annotated[str | None, Form()] = None,
+                         index: Annotated[int | None, Form()] = None,
+                         cards: Annotated[list[str] | None, Form()] = None,
+                         new_name: Annotated[str | None, Form(alias="name")] = None):
+        """One curation step (rename, merge, split, move) = a new definition version.
+        Moves keep the page as it is (the tile already moved); the others reload it."""
+        args = {k: v for k, v in (("group", group), ("into", into), ("card", card), ("to", to), ("index", index),
+                                  ("cards", cards), ("name", new_name)) if v is not None}
+        try:
+            version = curation.apply(ctx.conn, name, op, **args)
+        except (curation.CurationError, PluginError, KeyError) as exc:
+            raise HTTPException(400, f"{exc}") from exc
+        log.info("curated %r: %s %s → version %d", name, op, args, version)
+        headers = {"HX-Trigger": "curated"} if op == "move" else {"HX-Refresh": "true"}
+        return Response(status_code=204, headers=headers)
+
+    @app.post("/s/{name}/restore/{definition_id}")
+    def synthetic_restore(ctx: DB, name: str, definition_id: int):
+        try:
+            curation.restore(ctx.conn, name, definition_id)
+        except curation.CurationError as exc:
+            raise HTTPException(404, str(exc)) from exc
+        return Response(status_code=204, headers={"HX-Refresh": "true"})
+
+    @app.get("/s/{name}/history", response_class=HTMLResponse)
+    def synthetic_history(request: Request, ctx: DB, name: str):
+        return render(request, "_curation_history.html", name=name, history=curation.history(ctx.conn, name))
+
+    @app.get("/s/{name}/compare", response_class=HTMLResponse)
+    def synthetic_compare(request: Request, ctx: DB, name: str):
+        try:
+            result = curation.compare(ctx.conn, name)
+        except (curation.CurationError, PluginError) as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return render(request, "synthetic_compare.html", c=result, name=name)
+
+    @app.post("/s/{name}/compare/embed", response_class=HTMLResponse)
+    def synthetic_compare_embed(request: Request, ctx: DB, name: str):
+        """Compute the missing vectors of cards new since the snapshot (a visible job)."""
+        result = curation.compare(ctx.conn, name)
+        profile = profiles_by_name().get(result["profile"])
+        if profile is None:
+            raise HTTPException(404, f"no embedding profile {result['profile']!r}")
+        missing = result["without_vector"]
+        template = result["template"]
+
+        def work(jc):
+            cards = plugin_cards.load_by_ids(jc.conn, missing)
+            from ..plugins.vectors import Embedder
+            ids = Embedder(profile, jc.conn, label=f"compare {name}", progress=jc.progress).embed_cards(
+                cards, template, "clustering", skip_over_length=True)
+            return {"embedded": len(ids)}
+
+        job = jobs.submit("embed", f"compare-embed|{name}|{len(missing)}|{snapshot(ctx.conn)}",
+                          f"vectors for {len(missing)} new cards on {name!r} ({profile.name} {template})", work,
+                          {"board": name, "cards": len(missing)})
+        return render(request, "_job_poll.html", job=job.view(), ahead=jobs.ahead_of(job), reload=True)
 
     @app.get("/b/{board_id}", response_class=HTMLResponse)
     def board(request: Request, ctx: DB, board_id: str, q: str = "", label: str = "", member: str = "",

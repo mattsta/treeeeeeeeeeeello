@@ -145,6 +145,14 @@ page.
   stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   list like the explorer workbench: ↑/↓ or j/k step through it with the card
   panel following, and you can filter, sort, download CSV or copy refs.
+- **Curating snapshot boards:** on a board saved from the explorer as a
+  snapshot, drag cards between topics or onto **+ New topic** (split), rename
+  (✎) and merge (⇢) topics. Every step is stored as a new version of the
+  board, and **history** lists each step in words, with restore.
+  **Compare with now** shows, per topic, the cards still there, gone, and
+  active since the snapshot (growing / quiet / shrinking). It also lists
+  cards that appeared since, each with its nearest topics from stored vectors
+  (a suggestion only, applied when you move the card).
 - **Live boards:** everyone on the same board sees, as it happens:
   - who else is there (avatars in the top bar; click your own to change your
     name) and which card each person has open;

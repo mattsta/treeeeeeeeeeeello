@@ -1,0 +1,74 @@
+{% extends "base.html" %}
+{% block title %}{{ name }} · compare · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+{% from "_crumbs.html" import crumbs %}
+<div class="page compare-page">
+  <p class="small"><a href="/s/{{ name | urlencode }}">← {{ name }}</a></p>
+  <h1>Snapshot vs now <span class="muted small">· {{ name }}</span></h1>
+  <p class="muted">Snapshot taken {{ c.taken_at | ts }} with {{ c.profile }} · {{ c.template }}. Compared with the board's cards as of
+    its last build ({{ c.built_at | ts }}). “Active” means any change since the snapshot. Suggestions for new cards come from
+    stored vectors (similarity to each topic's centre); they only take effect when you move a card.</p>
+
+  <section class="section">
+    <h2>Topics</h2>
+    <table class="grid small compare-topics">
+      <tr><th>topic</th><th class="num">in snapshot</th><th class="num">still here</th><th class="num">gone</th>
+        <th class="num" title="Changed since the snapshot">active since</th><th class="num" title="New cards nearest to this topic">new, nearest</th><th>trend</th></tr>
+      {% for t in c.topics %}
+      {% set grow = t.joining | length %}{% set lost = t.gone | length %}
+      <tr>
+        <td><b>{{ t.name }}</b></td>
+        <td class="num">{{ t.cards }}</td>
+        <td class="num">{{ t.here }}</td>
+        <td class="num">{% if lost %}<details><summary>{{ lost }}</summary>{% for id in t.gone %}<div class="muted">{{ c.names.get(id) or id }}</div>{% endfor %}</details>{% else %}<span class="muted">0</span>{% endif %}</td>
+        <td class="num">{% if t.active %}<details><summary>{{ t.active | length }}</summary>{% for id in t.active %}<div><a href="#" class="open-card" data-card="{{ id }}">{{ c.names.get(id) or id }}</a></div>{% endfor %}</details>{% else %}<span class="muted">0</span>{% endif %}</td>
+        <td class="num">{{ grow or "" }}</td>
+        <td>{% if grow > lost and (grow or t.active) %}<span class="badge">growing</span>
+          {% elif not t.active and not grow %}<span class="badge muted-badge">quiet</span>
+          {% elif lost > grow %}<span class="badge">shrinking</span>{% else %}<span class="muted">steady</span>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </section>
+
+  <section class="section">
+    <h2>New since the snapshot <span class="muted small">{{ c.new | length }} cards in scope, in no topic</span></h2>
+    {% if c.without_vector and not read_only %}
+    <p class="small">{{ c.without_vector | length }} of them have no stored vector yet, so there is no suggestion for them.
+      <button hx-post="/s/{{ name | urlencode }}/compare/embed" hx-target="#compare-job" hx-swap="innerHTML">Compute their vectors</button></p>
+    <div id="compare-job"></div>
+    {% endif %}
+    {% if c.new %}
+    <table class="grid small compare-new">
+      <tr><th>card</th><th>where</th><th>nearest topics (similarity)</th><th></th></tr>
+      {% for n in c.new %}
+      <tr id="new-{{ n.id }}">
+        <td><a href="#" class="open-card" data-card="{{ n.id }}">{{ n.name }}</a></td>
+        <td>{{ crumbs(n.board_id, n.board, None, n.list, cls="crumbs inline") }}</td>
+        <td>{% for s in n.suggest %}<span class="{{ '' if loop.first else 'muted' }}">{{ s.topic }} {{ s.similarity }}</span>{{ " · " if not loop.last }}{% else %}<span class="muted">no vector yet</span>{% endfor %}</td>
+        <td>{% if not read_only %}
+          <form class="row" hx-post="/s/{{ name | urlencode }}/curate" hx-swap="none"
+                hx-on::after-request="if (event.detail.successful) this.closest('tr').classList.add('placed')">
+            <input type="hidden" name="op" value="move"><input type="hidden" name="card" value="{{ n.id }}">
+            <select name="to">
+              {% for t in c.topics %}<option {{ 'selected' if n.suggest and n.suggest[0].topic == t.name }}>{{ t.name }}</option>{% endfor %}
+            </select>
+            <button type="submit">Move</button>
+          </form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">None: every card in scope is in a topic.</p>
+    {% endif %}
+  </section>
+</div>
+<script>
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest("a.open-card");
+    if (!a) return;
+    e.preventDefault();
+    htmx.ajax("GET", "/c/" + a.dataset.card, { target: "#panel", swap: "innerHTML" });
+  });
+</script>
+{% endblock %}

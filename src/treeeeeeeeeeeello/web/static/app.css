@@ -602,3 +602,16 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 .eval-judge .pool-item[data-graded="1"] .pool-name::before { content: "✓ "; color: var(--ok); }
 .eval-judge .pool-item[data-graded="0"] .pool-name { opacity: .6; }
 kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2); }
+
+/* Curating snapshot boards; comparing a snapshot with now. */
+.curate-help { margin: 0 16px; color: #fff; opacity: .85; }
+.curate-tools { display: inline-flex; gap: 4px; margin-left: auto; }
+.curate-tools select { width: 36px; padding: 0 2px; }
+.columns.curating .column-head { gap: 6px; }
+.columns.curating .tile { cursor: grab; }
+.column.new-topic { background: transparent; border: 2px dashed rgba(255, 255, 255, .5); }
+.column.new-topic .cards { min-height: 80px; }
+.curation-history { margin: 6px 0; padding-left: 18px; max-height: 320px; overflow: auto; }
+.curation-history ul { margin: 2px 0 8px; padding-left: 16px; }
+.compare-new tr.placed td { opacity: .45; }
+.badge.muted-badge { opacity: .7; }
