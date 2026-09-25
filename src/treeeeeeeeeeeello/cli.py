@@ -598,7 +598,7 @@ def tix_import(
     except interchange.InvalidDocument as exc:
         _print_problems(exc.problems)
         raise typer.Exit(1) from None
-    except SyncBusy as exc:
+    except (SyncBusy, OSError, ValueError) as exc:  # includes AdapterError (a ValueError): named, not a traceback
         fail(str(exc))
         return
     if as_json:
@@ -649,6 +649,50 @@ def tix_export(
         out.write_text(text + "\n")
         cards = sum(len(b["cards"]) for b in doc["boards"])
         err.print(f"wrote {out}: {len(doc['boards'])} board(s), {cards} card(s)")
+
+
+@tix_app.command("adapters")
+def tix_adapters(as_json: JsonOpt = False) -> None:
+    """Translators available to --from (built in, and from [interchange] adapters directories)."""
+    from .interchange import adapters
+
+    found = adapters.all_adapters(state.config())
+    emit([{"name": a.name, "system": a.system, "input": a.input_help, "description": a.description,
+           "options": ", ".join(f"{k}: {v}" for k, v in a.options.items()),
+           "from": "built in" if a.__module__.startswith("treeeeeeeeeeeello.") else a.__module__}
+          for a in found.values()], as_json, title="TIX adapters", columns=("name", "input", "description", "options"))
+
+
+@tix_app.command("convert")
+def tix_convert(
+    path: Annotated[Path, typer.Argument(help="The adapter's input: a file or a folder.")],
+    from_: Annotated[str, typer.Option("--from", help="Adapter (see `interchange adapters`).")],
+    option: Annotated[list[str] | None, typer.Option("--option", "-o", help="Adapter option key=value (repeatable).")] = None,
+    out: Annotated[Path, typer.Option("--out", help="Output file ('-' for stdout).")] = Path("-"),
+) -> None:
+    """Translate a source into a TIX document (validated before it is written)."""
+    from . import interchange
+    from .interchange.adapters import AdapterError
+
+    try:
+        doc, base_dir = _document(path, from_, option)
+        problems = interchange.check(doc, base_dir)
+    except (AdapterError, OSError, ValueError) as exc:
+        fail(f"{from_}: {exc}")
+        return
+    _print_problems(problems)
+    if any(p.level == "error" for p in problems):
+        fail("the adapter produced an invalid document (a bug in the adapter): nothing written")
+        return
+    text = json.dumps(doc, indent=1, ensure_ascii=False)
+    if str(out) == "-":
+        print(text)
+    else:
+        out.write_text(text + "\n")
+        cards = sum(len(b.get("cards", [])) for b in doc["boards"])
+        err.print(f"wrote {out}: {len(doc['boards'])} board(s), {cards} card(s) from {from_}")
+    for warning in (doc.get("source", {}).get("x") or {}).get("warnings", []):
+        err.print(f"[yellow]warning[/yellow] {warning}")
 
 
 def _document(path: Path, adapter_name: str | None, options: list[str] | None) -> tuple[dict, Path]:

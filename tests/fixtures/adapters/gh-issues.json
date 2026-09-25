@@ -1,0 +1,16 @@
+[
+  {"number": 12, "title": "Login fails on Safari", "body": "Steps to reproduce…", "state": "OPEN",
+   "labels": [{"name": "bug", "color": "d73a4a"}, {"name": "status: in progress", "color": "0e8a16"}],
+   "assignees": [{"login": "octocat", "name": "Mona Lisa"}], "author": {"login": "hubot"},
+   "createdAt": "2026-09-01T10:00:00Z", "updatedAt": "2026-09-20T08:00:00Z", "closedAt": null,
+   "url": "https://github.com/acme/web/issues/12", "milestone": {"title": "v2.1"},
+   "comments": [{"id": "IC_1", "author": {"login": "octocat"}, "body": "Confirmed on Safari 19.", "createdAt": "2026-09-02T10:00:00Z"}]},
+  {"number": 9, "title": "Add a sitemap", "body": "", "state": "CLOSED",
+   "labels": [{"name": "enhancement", "color": "a2eeef"}], "assignees": [], "author": {"login": "octocat"},
+   "createdAt": "2026-08-01T10:00:00Z", "updatedAt": "2026-08-15T10:00:00Z", "closedAt": "2026-08-15T10:00:00Z",
+   "url": "https://github.com/acme/web/issues/9", "milestone": null, "comments": []},
+  {"number": 15, "title": "Dark mode colours are too faint", "body": null, "state": "OPEN",
+   "labels": [{"name": "ux", "color": "7057ff"}], "assignees": [], "author": {"login": "hubot"},
+   "createdAt": "2026-09-10T10:00:00Z", "updatedAt": "2026-09-10T10:00:00Z", "closedAt": null,
+   "url": "https://github.com/acme/web/issues/15", "milestone": null, "comments": []}
+]

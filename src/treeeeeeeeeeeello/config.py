@@ -118,6 +118,8 @@ class AppConfig:
     embedding: dict = field(default_factory=dict)
     """[server] tuning: threads, live_tick_ms, lease_ttl_s, slow_request_ms (defaults in SERVER_DEFAULTS)."""
     server: dict = field(default_factory=dict)
+    """[interchange]: `adapters` = directories with your own TIX adapters (*.py), relative to the config."""
+    adapter_dirs: tuple[Path, ...] = ()
 
     def server_setting(self, key: str) -> float:
         return self.server.get(key, SERVER_DEFAULTS[key])
@@ -171,10 +173,14 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
             raise ConfigError(f"[models] unknown keys {sorted(unknown)}")
         models = ModelConfig(**m)
     server = doc.get("server", {})
+    interchange = doc.get("interchange", {})
+    if unknown := set(interchange) - {"adapters"}:
+        raise ConfigError(f"[interchange] unknown keys {sorted(unknown)}; known: ['adapters']")
+    adapter_dirs = tuple((base / d).resolve() for d in interchange.get("adapters", []))
     if unknown := set(server) - set(SERVER_DEFAULTS):
         raise ConfigError(f"[server] unknown keys {sorted(unknown)}; known: {sorted(SERVER_DEFAULTS)}")
     for key, value in server.items():
         if not isinstance(value, (int, float)) or value <= 0:
             raise ConfigError(f"[server] {key} must be a positive number, not {value!r}")
     return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces, models=models,
-                     embedding=doc.get("embedding", {}), server=server)
+                     embedding=doc.get("embedding", {}), server=server, adapter_dirs=adapter_dirs)

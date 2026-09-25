@@ -1,0 +1,34 @@
+{
+  "id": "5f0000000000000000000001", "name": "Side project", "desc": "Weekend work", "closed": false,
+  "url": "https://trello.com/b/AbCdEfGh/side-project", "dateLastActivity": "2026-09-01T10:00:00.000Z",
+  "members": [{"id": "5f00000000000000000000aa", "username": "sam", "fullName": "Sam Jones"}],
+  "labels": [{"id": "5f0000000000000000000100", "name": "idea", "color": "sky"}],
+  "customFields": [{"id": "5f0000000000000000000200", "name": "Effort", "type": "number"}],
+  "lists": [{"id": "5f0000000000000000000010", "name": "Ideas", "closed": false, "pos": 1024},
+            {"id": "5f0000000000000000000011", "name": "Building", "closed": false, "pos": 2048}],
+  "cards": [
+    {"id": "5f0000000000000000000020", "name": "A tiny CLI for notes", "desc": "Plain text, **fast**.", "closed": false,
+     "idList": "5f0000000000000000000011", "pos": 16384, "due": null, "dueComplete": false,
+     "url": "https://trello.com/c/Card0001/1-a-tiny-cli", "shortLink": "Card0001", "idLabels": ["5f0000000000000000000100"],
+     "idMembers": ["5f00000000000000000000aa"], "dateLastActivity": "2026-09-01T10:00:00.000Z",
+     "customFieldItems": [{"id": "x1", "idCustomField": "5f0000000000000000000200", "value": {"number": "3"}}],
+     "attachments": [{"id": "5f0000000000000000000300", "name": "sketch.png", "url": "https://trello.com/1/cards/…/sketch.png",
+                      "mimeType": "image/png", "bytes": 1234, "date": "2026-08-20T10:00:00.000Z"}]},
+    {"id": "5f0000000000000000000021", "name": "Weather in the menu bar", "desc": "", "closed": true,
+     "idList": "5f0000000000000000000010", "pos": 16384, "shortLink": "Card0002", "idLabels": [], "idMembers": []}
+  ],
+  "checklists": [{"id": "5f0000000000000000000400", "idCard": "5f0000000000000000000020", "name": "MVP",
+                  "checkItems": [{"id": "5f0000000000000000000401", "name": "parse args", "state": "complete", "pos": 1},
+                                 {"id": "5f0000000000000000000402", "name": "save notes", "state": "incomplete", "pos": 2}]}],
+  "actions": [
+    {"id": "5f0000000000000000000500", "type": "createCard", "date": "2026-08-01T10:00:00.000Z",
+     "idMemberCreator": "5f00000000000000000000aa", "data": {"card": {"id": "5f0000000000000000000020"}}},
+    {"id": "5f0000000000000000000501", "type": "updateCard", "date": "2026-08-10T10:00:00.000Z",
+     "idMemberCreator": "5f00000000000000000000aa",
+     "data": {"card": {"id": "5f0000000000000000000020"}, "listBefore": {"id": "5f0000000000000000000010"},
+              "listAfter": {"id": "5f0000000000000000000011"}}},
+    {"id": "5f0000000000000000000502", "type": "commentCard", "date": "2026-08-11T10:00:00.000Z",
+     "idMemberCreator": "5f00000000000000000000aa",
+     "data": {"card": {"id": "5f0000000000000000000020"}, "text": "Started on the parser."}}
+  ]
+}

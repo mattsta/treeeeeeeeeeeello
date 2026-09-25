@@ -1,0 +1,2 @@
+- [ ] Finish "The Mythical Man-Month"
+- [ ] Read the SQLite WAL docs {#wal}

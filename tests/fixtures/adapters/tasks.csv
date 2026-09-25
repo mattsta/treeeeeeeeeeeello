@@ -1,0 +1,5 @@
+Task ID,Project,Status,Task Name,Notes,Tags,Assignee,Due Date,Completed
+T-1,Website,To do,Write the launch post,"Draft in the shared doc; ask legal about claims",writing; launch,Ada Lovelace,10/15/2026,no
+T-2,Website,In progress,Fix the pricing table,,bug,Bo Chen,2026-10-01,no
+T-3,Website,Done,Pick a hosting provider,,,Ada Lovelace,,yes
+T-4,Mobile,To do,Crash on login (Android 15),Stack trace attached in #42,bug; android,Bo Chen,someday,no
