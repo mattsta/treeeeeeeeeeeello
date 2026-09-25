@@ -30,7 +30,8 @@
     var state = table._bulk = { selected: new Set(), last: null };
     var bar = el("div", "bulk-bar");
     bar.hidden = true;
-    table.parentNode.insertBefore(bar, table);
+    var anchor = table.closest(".table-wrap") || table;  // outside a horizontal scroller, so it can stick
+    anchor.parentNode.insertBefore(bar, anchor);
 
     var head = table.querySelector("thead tr") || table.querySelector("tr");
     var all = el("input");

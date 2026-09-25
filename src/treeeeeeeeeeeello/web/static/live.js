@@ -425,9 +425,21 @@
   // ------------------------------------------------------------ rendering
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function initials(name) { return (name || "?").split(/\s+/).map(function (w) { return w[0]; }).join("").slice(0, 2).toUpperCase(); }
+  // Initials in whichever of near-black or white contrasts more with the person's colour.
+  function inkFor(hex) {
+    var m = /^#([0-9a-f]{6})$/i.exec(hex || "");
+    if (!m) return "#fff";
+    var lin = [0, 2, 4].map(function (i) {
+      var c = parseInt(m[1].slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+    });
+    var lum = 0.2126 * lin[0] + 0.7152 * lin[1] + 0.0722 * lin[2];
+    return (1.05 / (lum + 0.05)) >= ((lum + 0.05) / 0.0556) ? "#fff" : "#111";  // vs white; vs #111 (L 0.0056 + 0.05)
+  }
   function avatar(p, extra) {
     var a = el("span", "live-avatar" + (extra ? " " + extra : ""), initials(p.name));
     a.style.background = p.colour;
+    a.style.color = inkFor(p.colour);
     a.title = p.name + (p.card ? " · has a card open" : "");
     return a;
   }

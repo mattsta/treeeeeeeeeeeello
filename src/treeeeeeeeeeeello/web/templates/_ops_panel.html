@@ -14,14 +14,14 @@
   <div class="report-grid">
     <section class="section">
       <h2>Requests <span class="muted small">by route · latency over the last {{ 2000 }} of each · busiest-slowest first</span></h2>
-      <table class="grid small ops-routes">
+      <div class="table-wrap"><table class="grid small ops-routes">
         <tr><th>route</th><th class="num">total</th><th class="num">/min</th><th class="num">p50</th><th class="num">p95</th><th class="num">p99</th><th class="num">max</th><th class="num">4xx</th><th class="num">5xx</th></tr>
         {% for x in r.routes[:25] %}
         <tr class="{{ 'ops-slow' if (x.p95 or 0) > 500 }}"><td><code>{{ x.route }}</code></td><td class="num">{{ x.count }}</td><td class="num">{{ x.per_min }}</td>
           <td class="num">{{ x.p50 }}</td><td class="num">{{ x.p95 }}</td><td class="num">{{ x.p99 }}</td><td class="num">{{ x.max }}</td>
           <td class="num">{{ x["4xx"] or "" }}</td><td class="num {{ 'error-text' if x['5xx'] }}">{{ x["5xx"] or "" }}</td></tr>
         {% else %}<tr><td colspan="9" class="muted">no requests yet</td></tr>{% endfor %}
-      </table>
+      </table></div>
       <p class="muted small">Milliseconds. Requests over 500 ms are also written to the server log as “slow request”.</p>
     </section>
     <section class="section">

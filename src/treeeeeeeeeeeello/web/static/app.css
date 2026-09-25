@@ -10,11 +10,12 @@
   --border: #dfe1e6;
   --accent: #0c66e4;
   --accent-text: #ffffff;
-  --local: #8f4fd6;
+  --local: #7a3cc4;
   --local-soft: #f3ecfd;
   --warn: #c25100;
   --warn-soft: #fff1e6;
   --ok: #1f845a;
+  --on-ok: #ffffff;
   --shadow: 0 1px 1px rgba(9, 30, 66, .2), 0 0 1px rgba(9, 30, 66, .2);
   --radius: 8px;
   --topbar-h: 48px;
@@ -33,11 +34,12 @@
     --border: #38414a;
     --accent: #579dff;
     --accent-text: #1d2125;
-    --local: #b98cff;
+    --local: #c9a6ff;
     --local-soft: #2b2140;
     --warn: #fea362;
     --warn-soft: #3a2616;
     --ok: #4bce97;
+    --on-ok: #0b2a1c;
     --shadow: 0 1px 1px rgba(0, 0, 0, .5);
   }
 }
@@ -176,16 +178,18 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
   white-space: nowrap;
 }
 .badge.local { background: var(--local-soft); color: var(--local); font-weight: 600; }
-.badge.done { background: var(--ok); color: #fff; }
+.badge.done { background: var(--ok); color: var(--on-ok); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
 
 /* --- card panel ------------------------------------------------------------- */
 .panel {
   position: fixed; top: var(--topbar-h); right: 0; bottom: 0; width: min(560px, 100vw);
   background: var(--surface); box-shadow: -8px 0 24px rgba(0, 0, 0, .18); overflow-y: auto;
-  transform: translateX(100%); transition: transform .18s ease; z-index: 20;
+  transform: translateX(100%); transition: transform .18s ease, visibility 0s linear .18s; z-index: 20;
+  visibility: hidden;  /* closed: not focusable or read out, and (with the clip below) no sideways page */
 }
-.panel.open { transform: none; }
+.panel.open { transform: none; visibility: visible; transition: transform .18s ease; }
+html { overflow-x: clip; }
 .panel-static { background: var(--surface); border-radius: var(--radius); box-shadow: var(--shadow); }
 .panel-inner { padding: 16px 20px 32px; display: flex; flex-direction: column; gap: 14px; }
 .panel-head { display: flex; justify-content: space-between; align-items: center; }
@@ -600,7 +604,7 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 .eval-judge .pool-item.current { outline: 2px solid var(--accent); outline-offset: 4px; }
 .eval-judge .pool-item[data-graded="2"] .pool-name::before { content: "✓✓ "; color: var(--ok); }
 .eval-judge .pool-item[data-graded="1"] .pool-name::before { content: "✓ "; color: var(--ok); }
-.eval-judge .pool-item[data-graded="0"] .pool-name { opacity: .6; }
+.eval-judge .pool-item[data-graded="0"] .pool-name { color: var(--muted); }  /* receded, still readable */
 kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2); }
 
 /* Curating snapshot boards; comparing a snapshot with now. */
@@ -649,3 +653,22 @@ tr.bulk-selected td { background: var(--local-soft) !important; }
 .shortcuts dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 14px; margin: 0; }
 .shortcuts dd { margin: 0; }
 .bulk-bar[hidden], .live-banner[hidden] { display: none; }
+.column-head h2 { margin: 0; font-size: 14px; }  /* list titles: h2 under the board's h1 (heading order) */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+a.open-card, .crumbs a, .report-page td a { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+/* Links inside running text are underlined: colour alone is not enough to tell them apart. */
+p a:not(.button), li a:not(.button), dd a, .muted a:not(.button) { text-decoration: underline; text-underline-offset: 2px; text-decoration-thickness: 1px; }
+h2.h-small { font-size: 14px; margin: 0; }
+h2.h-card { font-size: 14px; margin: 0; }
+/* The explorer reserves room for what arrives while a map job runs, so nothing below jumps. */
+#explore-job[hidden] { display: block; visibility: hidden; }
+#explore-status { min-height: 2.9em; }
+/* Phones: the top bar's links scroll sideways inside the bar instead of widening the page. */
+@media (max-width: 700px) {
+  .topbar { gap: 8px; }
+  .topbar nav { min-width: 0; flex: 1 1 auto; overflow-x: auto; white-space: nowrap; scrollbar-width: none; }
+  .topbar nav::-webkit-scrollbar { display: none; }
+  .topbar .brand { font-size: 13px; }
+  .sync { flex: none; }
+  .live .live-avatar:not(.me) { display: none; }
+}

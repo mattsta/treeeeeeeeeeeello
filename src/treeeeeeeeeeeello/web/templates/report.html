@@ -47,7 +47,7 @@
     {% set recent = (r.activity.periods | reverse | list)[:24 if grain == "month" else 100] %}
     <details class="section" {{ 'open' if grain == 'year' }}>
       <summary>Table: {{ recent | length }} most recent {{ grain }}s by kind</summary>
-      <table class="grid small report-activity">
+      <div class="table-wrap"><table class="grid small report-activity">
         <tr><th>{{ grain }}</th><th title="Cards created (from card ids)">created</th><th title="Distinct cards with any action">cards active</th>
           {% for k in r.activity.kinds if k != "created" %}<th title="Actions of this kind">{{ k }}</th>{% endfor %}</tr>
         {% for p in recent %}
@@ -57,7 +57,7 @@
           {% for k in r.activity.kinds if k != "created" %}<td>{{ drill("activity:" ~ p.period ~ ":" ~ k, p.kinds[k]) }}</td>{% endfor %}
         </tr>
         {% endfor %}
-      </table>
+      </table></div>
     </details>
   </section>
 
@@ -65,6 +65,7 @@
     <section class="section">
       <h2>Open cards by last activity</h2>
       <table class="grid small report-bars">
+        <tr><th>last active</th><th class="num">cards</th><th class="bar-cell"><span class="sr-only">share of open cards</span></th></tr>
         {% for s in r.stale %}
         <tr><td>{{ s.label }}</td><td class="num">{{ drill(s.key, s.count) }}</td><td class="bar-cell">{{ bar(s.count, t.open) }}</td></tr>
         {% endfor %}
@@ -73,11 +74,13 @@
     <section class="section">
       <h2>Due dates <span class="small muted">open cards</span></h2>
       <table class="grid small report-bars">
+        <tr><th>due</th><th class="num">cards</th></tr>
         {% for d in r.due %}<tr><td>{{ d.label }}</td><td class="num">{{ drill(d.key, d.count) }}</td></tr>{% endfor %}
       </table>
       {% if r.checklists.top %}
       <h2>Most unchecked items</h2>
       <table class="grid small">
+        <tr><th class="num">unchecked</th><th>card</th></tr>
         {% for c in r.checklists.top %}
         <tr><td class="num">{{ c.open_items }}/{{ c.total_items }}</td>
           <td><a href="#" data-card="{{ c.id }}" class="open-card">{{ c.name }}</a> <span class="muted">{{ c.board }} › {{ c.list }}</span></td></tr>
@@ -90,10 +93,10 @@
   {% if not sc.board %}
   <section class="section">
     <h2>Boards</h2>
-    <table class="grid small report-boards">
-      <tr><th>board</th><th class="num">open</th><th class="num" title="No activity for {{ r.stale_days }}+ days">quiet</th><th></th>
+    <div class="table-wrap"><table class="grid small report-boards">
+      <tr><th>board</th><th class="num">open</th><th class="num" title="No activity for {{ r.stale_days }}+ days">quiet</th><th class="bar-cell"><span class="sr-only">quiet share</span></th>
         <th class="num" title="Open cards with activity in the last 30 days">active 30d</th><th class="num">created 30d</th>
-        <th class="num">archived</th><th>last activity</th><th></th></tr>
+        <th class="num">archived</th><th>last activity</th><th><span class="sr-only">board report</span></th></tr>
       {% for b in r.boards %}
       {% set bq = "board=" ~ b.id %}
       <tr>
@@ -108,7 +111,7 @@
         <td><a href="/report?{{ bq }}" class="small">report</a></td>
       </tr>
       {% endfor %}
-    </table>
+    </table></div>
   </section>
   {% endif %}
 

@@ -28,6 +28,7 @@ from urllib.parse import quote, unquote
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
@@ -110,6 +111,17 @@ def get_ctx(request: Request) -> Iterator[Ctx]:
 DB = Annotated[Ctx, Depends(get_ctx)]
 
 
+class VersionedStatic(StaticFiles):
+    """Static files; a request carrying ?v=<content hash> (see static() in templates)
+    is cached for a year as immutable: a changed file gets a new URL instead."""
+
+    def file_response(self, full_path: Any, stat_result: Any, scope: Any, status_code: int = 200) -> Response:
+        response = super().file_response(full_path, stat_result, scope, status_code)
+        if b"v=" in scope.get("query_string", b""):
+            response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+        return response
+
+
 def live_client(request: Request) -> str | None:
     """The live client id of the page making a request (see web/live.py), if any."""
     return request.headers.get("x-live-client", "")[:64] or None
@@ -186,7 +198,9 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             hub.poke()  # anything written to the op log goes out to live pages now, not at the next poll
         return response
 
-    app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+    app.mount("/static", VersionedStatic(directory=HERE / "static"), name="static")
+    # Pages and JSON compress well (a 655-card board: 264 kB of HTML). Sockets are not HTTP: untouched.
+    app.add_middleware(GZipMiddleware, minimum_size=1024, compresslevel=5)
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.globals.update(label_class=label_class, pretty=views.pretty, kind_icon=kind_icon,
                                  read_only=read_only)

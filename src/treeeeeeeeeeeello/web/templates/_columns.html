@@ -4,7 +4,7 @@
   {% for lst in columns %}
   <section class="column" id="list-{{ lst.id }}">
     <header class="column-head">
-      <h3>{{ lst.name }}</h3>
+      <h2>{{ lst.name }}</h2>
       <span class="count">{{ lst.cards | length }}</span>
     </header>
     <div class="cards" data-list-id="{{ lst.id }}">

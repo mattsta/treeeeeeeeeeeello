@@ -45,7 +45,7 @@
 <div id="columns" class="columns synthetic{{ ' curating' if curating }}" data-board="{{ definition.name }}">
   {% for lst in columns %}
   <section class="column">
-    <header class="column-head"><h3>{{ lst.name }}</h3><span class="count">{{ lst.cards | length }}</span>
+    <header class="column-head"><h2>{{ lst.name }}</h2><span class="count">{{ lst.cards | length }}</span>
       {% if curating and not lst.name.startswith("(") %}
       <span class="curate-tools">
         <button class="icon small" title="Rename this topic" data-rename="{{ lst.name }}">✎</button>
@@ -65,7 +65,7 @@
   {% endfor %}
   {% if curating and columns %}
   <section class="column new-topic">
-    <header class="column-head"><h3>+ New topic</h3></header>
+    <header class="column-head"><h2>+ New topic</h2></header>
     <div class="cards static curate" data-group=""></div>
   </section>
   {% endif %}

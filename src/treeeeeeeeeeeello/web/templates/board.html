@@ -7,20 +7,20 @@
   {% if board.url %}<a class="muted" href="{{ board.url }}" target="_blank" rel="noopener">open in Trello ↗</a>{% endif %}
   <form class="filters" hx-get="/b/{{ board.id }}/columns" hx-target="#columns" hx-swap="outerHTML"
         hx-trigger="input changed delay:250ms from:find input, change from:find select">
-    <input type="search" name="q" value="{{ filters.q }}" placeholder="Filter cards…">
-    <select name="label">
+    <input type="search" name="q" value="{{ filters.q }}" placeholder="Filter cards…" aria-label="Filter cards by text">
+    <select name="label" aria-label="Filter by label">
       <option value="">Any label</option>
       {% for l in board.labels %}
       <option value="{{ l.id }}" {{ 'selected' if filters.label == l.id }}>{{ l.name or l.color }}</option>
       {% endfor %}
     </select>
-    <select name="member">
+    <select name="member" aria-label="Filter by member">
       <option value="">Anyone</option>
       {% for m in board.members %}
       <option value="{{ m.id }}" {{ 'selected' if filters.member == m.id }}>{{ m.username }}</option>
       {% endfor %}
     </select>
-    <select name="status">
+    <select name="status" aria-label="Filter by status">
       {% for value, text in [("open", "Open"), ("archived", "Archived"), ("all", "All"), ("local", "Changed locally")] %}
       <option value="{{ value }}" {{ 'selected' if filters.status == value }}>{{ text }}</option>
       {% endfor %}

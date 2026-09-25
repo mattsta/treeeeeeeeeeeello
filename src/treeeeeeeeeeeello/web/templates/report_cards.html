@@ -14,7 +14,7 @@
     <span class="muted">↑/↓ or j/k: step through the cards (the panel follows)</span>
   </div>
   {% if cards %}
-  <table class="grid small report-card-list" id="rc-table">
+  <div class="table-wrap"><table class="grid small report-card-list" id="rc-table">
     <thead><tr>
       <th data-sort="name">card</th><th data-sort="where">where</th><th data-sort="activity" title="Last activity">last activity</th>
       <th data-sort="created">created</th><th data-sort="due">due</th><th data-sort="items" class="num" title="Unchecked checklist items">open items</th><th>ref</th>
@@ -34,7 +34,7 @@
     </tr>
     {% endfor %}
     </tbody>
-  </table>
+  </table></div>
   {% else %}
   <p class="empty">No cards.</p>
   {% endif %}
