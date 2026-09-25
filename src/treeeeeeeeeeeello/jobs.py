@@ -1,11 +1,16 @@
-"""Background jobs: heavy work runs here, one at a time, visibly.
+"""Background jobs: heavy work runs here, in lanes, visibly.
 
 Anything that can take more than a moment (embedding cards, chunking, UMAP +
 HDBSCAN, sweeps, topic-board builds) is submitted as a job instead of running
-inside a web request. One worker thread runs jobs in submission order, so:
+inside a web request. Jobs run in lanes, each lane one worker thread in
+submission order, so model work (embedding, search, similar cards, eval)
+never waits behind a long clustering run, and neither waits behind operator
+actions:
 
-- there is only ever one heavy writer to SQLite (no "database is locked");
-- numba (UMAP) is never entered from two threads (it aborts the process);
+- within a lane there is one writer at a time; across lanes, writes are short
+  transactions with a busy timeout (no "database is locked");
+- numba (UMAP) is never entered from two threads: topics._NUMBA serialises it
+  whichever lane runs it (numba aborts the process otherwise);
 - identical requests share one job (same key → same job);
 - every job reports what it is doing: a current step, done/total and percent,
   a timestamped step log, its duration, and its result or error with the full
@@ -43,6 +48,14 @@ MAX_RESULTS = 24      # of those, how many keep their result in memory
 MAX_STEPS = 400       # step lines kept per job
 LOG_EVERY_S = 2.0     # at most one progress line per job per interval in the server log
 
+# Which lane a job kind runs in (anything else: "compute").
+LANES = ("model", "compute", "ops")
+LANE_OF = {"similar": "model", "search": "model", "eval": "model", "embed": "model", "ops": "ops"}
+
+
+def lane_of(kind: str) -> str:
+    return LANE_OF.get(kind, "compute")
+
 
 @dataclass
 class Job:
@@ -68,6 +81,10 @@ class Job:
     _logged: float = 0.0
 
     @property
+    def lane(self) -> str:
+        return lane_of(self.kind)
+
+    @property
     def percent(self) -> float | None:
         if self.done is None or not self.total:
             return None
@@ -79,7 +96,7 @@ class Job:
 
     def view(self, steps: bool = False) -> dict[str, Any]:
         """JSON-safe summary (never the result)."""
-        out = {k: getattr(self, k) for k in ("id", "kind", "key", "title", "params", "status", "created_at",
+        out = {k: getattr(self, k) for k in ("id", "kind", "lane", "key", "title", "params", "status", "created_at",
                                             "started_at", "finished_at", "seconds", "message", "done", "total",
                                             "error")}
         out["percent"] = self.percent
@@ -105,8 +122,9 @@ class JobQueue:
         self._fns: dict[int, Callable[[JobContext], Any]] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
-        self._queue: queue.Queue[int] = queue.Queue()
-        threading.Thread(target=self._work, daemon=True, name="jobs").start()
+        self._queues: dict[str, queue.Queue[int]] = {lane: queue.Queue() for lane in LANES}
+        for lane in LANES:
+            threading.Thread(target=self._work, args=(lane,), daemon=True, name=f"jobs-{lane}").start()
 
     # ------------------------------------------------------------------ submit
     def submit(self, kind: str, key: str, title: str, fn: Callable[[JobContext], Any],
@@ -122,10 +140,10 @@ class JobQueue:
             self._jobs[job.id] = job
             self._fns[job.id] = fn
             self._trim()
-        position = self._queue.qsize()
-        log.info("job #%d queued: %s%s", job.id, title, f" (behind {position})" if position else "")
-        job.steps.append((utcnow(), f"queued{f' behind {position} job(s)' if position else ''}"))
-        self._queue.put(job.id)
+        position = self.ahead_of(job)
+        log.info("job #%d queued in %s lane: %s%s", job.id, job.lane, title, f" (behind {position})" if position else "")
+        job.steps.append((utcnow(), f"queued in the {job.lane} lane{f' behind {position} job(s)' if position else ''}"))
+        self._queues[job.lane].put(job.id)
         return job
 
     def _trim(self) -> None:
@@ -155,7 +173,18 @@ class JobQueue:
         return [j for j in self._jobs.values() if not j.finished]
 
     def ahead_of(self, job: Job) -> int:
-        return sum(1 for j in self._jobs.values() if not j.finished and j.id < job.id)
+        """Unfinished jobs submitted earlier in the same lane (only those delay it)."""
+        return sum(1 for j in list(self._jobs.values()) if not j.finished and j.id < job.id and j.lane == job.lane)
+
+    def lanes(self) -> dict[str, dict[str, Any]]:
+        """Per lane: queued, running (title), for /ops."""
+        out: dict[str, dict[str, Any]] = {lane: {"queued": 0, "running": None} for lane in LANES}
+        for j in list(self._jobs.values()):
+            if j.status == "queued":
+                out[j.lane]["queued"] += 1
+            elif j.status == "running":
+                out[j.lane]["running"] = j.title
+        return out
 
     # ------------------------------------------------------------------ worker
     def cancel(self, job_id: int, why: str = "cancelled") -> Job | None:
@@ -179,9 +208,9 @@ class JobQueue:
         job.steps.append((job.finished_at, job.message))
         log.info("job #%d cancelled (%s): %s", job.id, why, job.title)
 
-    def _work(self) -> None:
+    def _work(self, lane: str) -> None:
         while True:
-            job_id = self._queue.get()
+            job_id = self._queues[lane].get()
             job, fn = self._jobs.get(job_id), self._fns.pop(job_id, None)
             if job is None or fn is None or job.finished:
                 continue

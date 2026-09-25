@@ -3,6 +3,11 @@
 <p class="muted small">{{ reason }}</p>
 {% elif r %}
 {% set n = r.profiles | length %}
+{% if cached_at is defined and card_id is defined %}
+<p class="muted small">Computed {{ cached_at | ts }} · recomputed when this card changes or after an hour ·
+  <button class="link small" hx-get="/c/{{ card_id }}/similar?refresh=1" hx-target="closest .lazy" hx-swap="innerHTML"
+          title="Ask every model again now (a job in the model lane)">Refresh</button></p>
+{% endif %}
 {% if not compact %}
 <p class="muted small">Every embedding model ranked all {{ r.cards_searched }} open cards (<code>{{ r.template }}</code>: {{ r.strategy }}).
   Each model embeds the query with its own published query prompt and compares it with its document vectors.

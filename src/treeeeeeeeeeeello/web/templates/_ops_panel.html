@@ -9,6 +9,8 @@
     <div class="stat {{ 'ops-bad' if r.errors }}"><b>{{ r.errors | length }}</b><span>server errors since start</span></div>
   </section>
 
+  <p class="small ops-lanes">Job lanes (each runs its own jobs one at a time, independently of the others):
+    {% for lane, v in j.lanes.items() %}<span class="badge">{{ lane }}</span> {{ v.queued }} queued{% if v.running %}, running “{{ v.running[:50] }}”{% endif %}{{ " · " if not loop.last }}{% endfor %}</p>
   <div class="report-grid">
     <section class="section">
       <h2>Requests <span class="muted small">by route · latency over the last {{ 2000 }} of each · busiest-slowest first</span></h2>

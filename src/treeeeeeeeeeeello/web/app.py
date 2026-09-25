@@ -7,15 +7,17 @@ Trello except the explicit, read-only "Sync now" action.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 import logging
 import sqlite3
+import threading
 import time
 import traceback
 import uuid
-from collections import Counter
+from collections import Counter, OrderedDict
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -112,6 +114,8 @@ def live_client(request: Request) -> str | None:
     """The live client id of the page making a request (see web/live.py), if any."""
     return request.headers.get("x-live-client", "")[:64] or None
 
+SIMILAR_TTL_S = 3600  # similar cards are recomputed after this, or when the card itself changes
+SIMILAR_KEPT = 5000  # cards whose similar-cards result is remembered
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CANCEL_PATH = re.compile(r"/jobs/\d+/cancel")  # changes nothing in the store: allowed read-only
 READ_ONLY_DETAIL = "read-only mode: this server does not change anything (restart without --read-only to edit)"
@@ -285,6 +289,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         return {"queued": by_status.get("queued", 0), "running": by_status.get("running", 0),
                 "failed_recent": by_status.get("failed", 0), "done_recent": by_status.get("done", 0),
                 "running_title": running.title if running else None,
+                **{f"queued_{lane}": v["queued"] for lane, v in jobs.lanes().items()},
+                "lanes": jobs.lanes(),
                 "running_for_s": round(time.time() - datetime.fromisoformat(running.started_at.replace("Z", "+00:00"))
                                        .timestamp()) if running and running.started_at else None}
 
@@ -1093,17 +1099,48 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         """Recorded parameter sweeps (`cluster sweep`), newest per profile × template × scope."""
         return JSONResponse(sweep.latest(ctx.conn, template))
 
+    similar_cache: OrderedDict[tuple[str, str], dict[str, Any]] = OrderedDict()
+    similar_lock = threading.Lock()
+
+    def card_text_hash(conn: sqlite3.Connection, card_id: str) -> str:
+        row = conn.execute("SELECT name, description FROM eff_cards WHERE id = ?", (card_id,)).fetchone()
+        return hashlib.sha1(json.dumps(tuple(row) if row else None).encode()).hexdigest()
+
     @app.get("/c/{card_id}/similar", response_class=HTMLResponse)
-    def card_similar(request: Request, ctx: DB, card_id: str, template: str = DEFAULT_TEMPLATE):
+    def card_similar(request: Request, ctx: DB, card_id: str, template: str = DEFAULT_TEMPLATE,
+                     refresh: bool = False):
+        """Similar cards, remembered per card: opening a panel shows the last result
+        at once (with its age) unless the card's own text changed or it is older
+        than SIMILAR_TTL_S. Only then (or on Refresh) are the models asked again,
+        so opening panels never floods the model lane."""
         if read_only:
             return render(request, "_semantic_results.html", r=None, q=None, reason=(
                 "Similar cards are off in read-only mode: every model call is recorded, which needs writes."))
+        key, text = (card_id, template), card_text_hash(ctx.conn, card_id)
+        with similar_lock:
+            cached = similar_cache.get(key)
+        fresh = cached is not None and cached["text"] == text and time.time() - cached["at"] < SIMILAR_TTL_S
+        if fresh and not refresh:
+            return render(request, "_semantic_results.html", r=cached["r"], q=None, reason=None, compact=True,
+                          cached_at=datetime.fromtimestamp(cached["at"], UTC).strftime("%Y-%m-%dT%H:%M:%SZ"), card_id=card_id)
         profiles = all_profiles()
-        job = jobs.submit("similar", f"similar|{card_id}|{template}|{snapshot(ctx.conn)}",
-                          f"similar cards to {card_id[-8:]} · {template} · {len(profiles)} models",
-                          lambda jc: {"r": semantic.similar_to(jc.conn, profiles, card_id, template,
-                                                               progress=jc.progress)},
+
+        def work(jc):
+            r = semantic.similar_to(jc.conn, profiles, card_id, template, progress=jc.progress)
+            with similar_lock:
+                similar_cache[key] = {"r": r, "text": text, "at": time.time()}
+                similar_cache.move_to_end(key)
+                while len(similar_cache) > SIMILAR_KEPT:
+                    similar_cache.popitem(last=False)
+            return {"r": r}
+
+        job = jobs.submit("similar", f"similar|{card_id}|{template}|{text}|{time.time() if refresh else ''}",
+                          f"similar cards to {card_id[-8:]} · {template} · {len(profiles)} models", work,
                           {"card": card_id, "template": template})
-        return job_partial(request, job, "_semantic_results.html", q=None, reason=None, compact=True)
+        if job.status == "done":  # a job that ran before the cache was filled (or was evicted)
+            return render(request, "_semantic_results.html", **job.result, q=None, reason=None, compact=True,
+                          cached_at=utcnow_minus(0), card_id=card_id)
+        return render(request, "_job_wait.html", job=job.view(), ahead=jobs.ahead_of(job),
+                      url=str(request.url.remove_query_params("refresh")))
 
     return app
