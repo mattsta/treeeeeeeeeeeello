@@ -99,6 +99,15 @@ class ModelConfig:
     timeout_s: float = 120.0
 
 
+# [server] tuning (measured with `treeeeeeeeeeeello loadtest`; see docs/LIVE.md).
+SERVER_DEFAULTS: dict[str, float] = {
+    "threads": 64,            # worker threads for sync routes
+    "live_tick_ms": 100,      # cursors and presence batched per room this often
+    "lease_ttl_s": 15,        # an editing lease lives this long after its last renewal
+    "slow_request_ms": 500,   # requests slower than this are logged
+}
+
+
 @dataclass(frozen=True)
 class AppConfig:
     path: Path | None
@@ -107,6 +116,11 @@ class AppConfig:
     models: ModelConfig | None = None
     """Raw [embedding] section; parsed by treeeeeeeeeeeello.embedding.profiles.from_config."""
     embedding: dict = field(default_factory=dict)
+    """[server] tuning: threads, live_tick_ms, lease_ttl_s, slow_request_ms (defaults in SERVER_DEFAULTS)."""
+    server: dict = field(default_factory=dict)
+
+    def server_setting(self, key: str) -> float:
+        return self.server.get(key, SERVER_DEFAULTS[key])
 
     @property
     def db_path(self) -> Path:
@@ -156,5 +170,11 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
         if unknown:
             raise ConfigError(f"[models] unknown keys {sorted(unknown)}")
         models = ModelConfig(**m)
+    server = doc.get("server", {})
+    if unknown := set(server) - set(SERVER_DEFAULTS):
+        raise ConfigError(f"[server] unknown keys {sorted(unknown)}; known: {sorted(SERVER_DEFAULTS)}")
+    for key, value in server.items():
+        if not isinstance(value, (int, float)) or value <= 0:
+            raise ConfigError(f"[server] {key} must be a positive number, not {value!r}")
     return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces, models=models,
-                     embedding=doc.get("embedding", {}))
+                     embedding=doc.get("embedding", {}), server=server)

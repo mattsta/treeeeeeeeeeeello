@@ -280,9 +280,8 @@ class LocalLayer:
                 "INSERT INTO local_patches (kind, id, board_id, patch, is_new, last_op_id) VALUES (?, ?, ?, ?, ?, ?)",
                 (kind, object_id, entry["board_id"], json.dumps(entry["patch"]), entry["is_new"], entry["last"]))
 
-    def _refold(self) -> None:
-        """Rebuild all of local_patches from the op log (a full check: equals the sum
-        of _refold_one over every object)."""
+    def _fold_all(self) -> list[tuple]:
+        """Every patch row as the whole op log folds it (the reference for local_patches)."""
         reverted = self._reverted()
         patches: dict[tuple[str, str], Record] = {}
         for r in self.conn.execute(
@@ -298,8 +297,31 @@ class LocalLayer:
             entry["patch"].update(json.loads(r["payload"]))
             entry["last"] = r["id"]
         # A patched existing object whose op set reverted to nothing drops out naturally.
+        return [(k, i, e["board_id"], json.dumps(e["patch"]), e["is_new"], e["last"]) for (k, i), e in patches.items()]
+
+    def _refold(self) -> None:
+        """Rebuild all of local_patches from the op log (a full check: equals the sum
+        of _refold_one over every object)."""
+        rows = self._fold_all()
         self.conn.execute("DELETE FROM local_patches")
         self.conn.executemany(
-            "INSERT INTO local_patches (kind, id, board_id, patch, is_new, last_op_id) VALUES (?, ?, ?, ?, ?, ?)",
-            [(k, i, e["board_id"], json.dumps(e["patch"]), e["is_new"], e["last"]) for (k, i), e in patches.items()],
-        )
+            "INSERT INTO local_patches (kind, id, board_id, patch, is_new, last_op_id) VALUES (?, ?, ?, ?, ?, ?)", rows)
+
+    def verify(self) -> list[str]:
+        """Differences between local_patches and a full fold of the op log (none expected).
+        Read-only; `repair()` rewrites the table from the log."""
+        want = {(r[0], r[1]): r for r in self._fold_all()}
+        have = {(r[0], r[1]): tuple(r) for r in self.conn.execute(
+            "SELECT kind, id, board_id, patch, is_new, last_op_id FROM local_patches")}
+        out = [f"{k[0]} {k[1]}: missing" for k in want.keys() - have.keys()]
+        out += [f"{k[0]} {k[1]}: not in the op log" for k in have.keys() - want.keys()]
+        out += [f"{k[0]} {k[1]}: differs" for k in want.keys() & have.keys()
+                if json.loads(want[k][3]) != json.loads(have[k][3]) or want[k][4:] != have[k][4:]]
+        return sorted(out)
+
+    def repair(self) -> int:
+        """Rewrite local_patches from the op log; returns how many rows differed."""
+        differences = len(self.verify())
+        with self._tx():
+            self._refold()
+        return differences

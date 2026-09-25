@@ -201,21 +201,12 @@ def backup(
     attachments: Annotated[bool, typer.Option("--attachments/--no-attachments")] = True,
 ) -> None:
     """Consistent copy of the local store (and attachment files) into another data dir."""
-    import shutil
+    from .store import backup_to
 
     config = state.config()
     if dest.resolve() == config.data_dir.resolve():
         fail("destination is the live data dir")
-    dest.mkdir(parents=True, exist_ok=True)
-    target = dest / config.db_path.name
-    for suffix in ("", "-wal", "-shm"):
-        Path(f"{target}{suffix}").unlink(missing_ok=True)
-    with query.connect_readonly(config.db_path) as src, sqlite3.connect(target) as out:
-        src.backup(out)  # online backup: includes committed WAL content
-    copied = 0
-    if attachments and config.attachments_dir.exists():
-        shutil.copytree(config.attachments_dir, dest / "attachments", dirs_exist_ok=True)
-        copied = sum(1 for p in (dest / "attachments").rglob("*") if p.is_file())
+    target, copied = backup_to(config.db_path, config.attachments_dir if attachments else None, dest)
     err.print(f"backed up {config.db_path} → {target} ({copied} attachment files)")
 
 
@@ -228,6 +219,26 @@ def rebuild() -> None:
 
 
 # --- audit & observability ------------------------------------------------------
+
+
+@app.command()
+def doctor(deep: Annotated[bool, typer.Option("--deep", help="Full integrity_check instead of quick_check (slower).")] = False,
+           as_json: JsonOpt = False) -> None:
+    """Check the installation: store, local edits, sync, disk, processes, models (exit 1 if anything fails)."""
+    from . import doctor as doc
+
+    checks = doc.run(state.config(), deep=deep, ports=known_ports())
+    worst = doc.worst(checks)
+    if as_json:
+        emit({"status": worst, "checks": doc.as_dicts(checks)}, True)
+    else:
+        marks = {"ok": "[green]  ok[/green]", "info": "[cyan]info[/cyan]", "warn": "[yellow]warn[/yellow]",
+                 "fail": "[red]FAIL[/red]"}
+        for c in checks:
+            console.print(f"{marks[c.status]}  {c.name}: {c.detail}" + (f"\n      → {c.fix}" if c.fix else ""))
+        console.print(f"\noverall: {marks[worst]}")
+    if worst == "fail":
+        raise typer.Exit(1)
 
 
 @app.command()
@@ -830,6 +841,17 @@ def local_revert(op_id: int) -> None:
             console.print(f"reverted op {op_id} with op {layer.revert(op_id)}")
         except LocalError as exc:
             fail(str(exc))
+
+
+@local_app.command("repair")
+def local_repair() -> None:
+    """Rewrite the local patch table from the op log (when `doctor` says they disagree)."""
+    store, layer = local_layer()
+    try:
+        differed = layer.repair()
+    finally:
+        store.close()
+    console.print(f"local patches rewritten from the op log ({differed} row(s) differed)")
 
 
 @local_app.command("reset")

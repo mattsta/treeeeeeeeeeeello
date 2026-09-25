@@ -388,6 +388,21 @@ overdue = query.cards(conn, status="overdue")
 
   `/ops.json` has the same data as JSON, and `/metrics` exposes it for
   Prometheus. Requests over 500 ms are logged as slow.
+- **`treeeeeeeeeeeello doctor`** checks, and says how to fix anything off:
+  - config, schema, store integrity (`--deep` for a full `integrity_check`);
+  - WAL size, and the op log's append-only triggers;
+  - local patches against the op log (`local repair` rewrites them);
+  - last sync, missing attachment files, free disk;
+  - processes (unhealthy, owner gone, orphans), and embedding model files
+    and servers.
+
+  It exits 1 if anything fails. The same checks run from `/ops`, which also
+  has buttons to checkpoint the WAL, take a backup (`data/backups/<time>`),
+  rebuild every synthetic board, and start or stop each embedding server.
+  Each of these runs as a job.
+- **`[server]`** in the config tunes `threads` (64), `live_tick_ms` (100),
+  `lease_ttl_s` (15) and `slow_request_ms` (500). Unknown keys and
+  non-positive values are refused at startup.
 - **`treeeeeeeeeeeello smoke`** opens every kind of page (following links and htmx
   fragments, a few of each kind) and fails on any HTTP error, error page or
   template error. The test suite runs it against a seeded store.

@@ -618,3 +618,7 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .ops-page .ops-routes td code { font-size: 11px; }
 .ops-page tr.ops-slow td { background: var(--warn-soft); }
 .ops-page .stat.ops-bad b { color: var(--warn); }
+.ops-actions { gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 8px; }
+tr.doctor-warn td { background: var(--warn-soft); }
+tr.doctor-fail td { background: var(--warn-soft); color: var(--warn); }
+.doctor-fail, .doctor-warn { color: var(--warn); }

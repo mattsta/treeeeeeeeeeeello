@@ -327,3 +327,26 @@ class Store:
             (attachment_id, card_id, local_path, size, sha256, utcnow(), run_id),
         )
         self.conn.commit()
+
+
+def backup_to(db_path: Path, attachments_dir: Path | None, dest: Path) -> tuple[Path, int]:
+    """Consistent online copy of the store (committed WAL content included) and,
+    if given, the attachment files into `dest`. Returns (store copy, files copied)."""
+    import shutil
+
+    dest.mkdir(parents=True, exist_ok=True)
+    target = dest / db_path.name
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{target}{suffix}").unlink(missing_ok=True)
+    src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    out = sqlite3.connect(target)
+    try:
+        src.backup(out)
+    finally:
+        src.close()
+        out.close()
+    copied = 0
+    if attachments_dir is not None and attachments_dir.exists():
+        shutil.copytree(attachments_dir, dest / "attachments", dirs_exist_ok=True)
+        copied = sum(1 for p in (dest / "attachments").rglob("*") if p.is_file())
+    return target, copied

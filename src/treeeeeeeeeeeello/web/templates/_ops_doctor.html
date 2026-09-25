@@ -1,0 +1,13 @@
+<div id="ops-doctor" hx-get="/ops/doctor" hx-trigger="every 5s" hx-swap="outerHTML">
+  {% if doctor %}
+  <p class="small">Last run {{ doctor.at | ts }}: <b class="doctor-{{ doctor.status }}">{{ doctor.status }}</b></p>
+  <table class="grid small">
+    {% for c in doctor.checks %}
+    <tr class="doctor-{{ c.status }}"><td><span class="badge">{{ c.status }}</span></td><td>{{ c.name }}</td>
+      <td>{{ c.detail }}{% if c.fix %}<div class="muted">→ {{ c.fix }}</div>{% endif %}</td></tr>
+    {% endfor %}
+  </table>
+  {% else %}
+  <p class="muted small">Not run since the server started. <code>treeeeeeeeeeeello doctor</code> runs the same checks from the terminal.</p>
+  {% endif %}
+</div>

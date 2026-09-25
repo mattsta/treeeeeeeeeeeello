@@ -101,9 +101,10 @@ class Lease:
 
 
 class Hub:
-    def __init__(self, db_path: Path, describe: Describe):
+    def __init__(self, db_path: Path, describe: Describe, tick_s: float = TICK_S, lease_ttl_s: float = LEASE_TTL_S):
         self.db_path = db_path
         self.describe = describe
+        self.tick_s, self.lease_ttl_s = tick_s, lease_ttl_s
         self.lock = threading.Lock()
         self.clients: dict[str, Client] = {}
         self.rooms: dict[str, set[Client]] = {}
@@ -220,7 +221,7 @@ class Hub:
                     denied = {"type": "denied", "key": key, "holder": self.clients[held_by].who()}
                 else:
                     changed = held_by is None
-                    self.leases[key] = Lease(key, client.id, now + LEASE_TTL_S)
+                    self.leases[key] = Lease(key, client.id, now + self.lease_ttl_s)
             elif held_by == client.id:  # release
                 del self.leases[key]
                 changed = True
@@ -411,7 +412,7 @@ class Hub:
             with self.lock:
                 lease = self.leases.get(key)
                 if lease is not None and lease.client == client.id:
-                    lease.expires = time.monotonic() + LEASE_TTL_S
+                    lease.expires = time.monotonic() + self.lease_ttl_s
         else:
             with self.lock:
                 self.drags.pop(client.id, None)
@@ -491,7 +492,7 @@ class Hub:
 
     async def _tick(self) -> None:
         while True:
-            await asyncio.sleep(TICK_S)
+            await asyncio.sleep(self.tick_s)
             try:
                 self._flush()
             except Exception:

@@ -16,7 +16,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 WINDOW = 2000  # latency samples kept per route
-SLOW_MS = 500.0  # requests slower than this are logged
 ERRORS_KEPT = 50
 
 

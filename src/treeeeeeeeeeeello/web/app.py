@@ -48,7 +48,7 @@ from ..plugins.base import PluginError
 from ..plugins.vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import live, runner, timefmt, views
-from .metrics import SLOW_MS, Metrics, prometheus
+from .metrics import Metrics, prometheus
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
@@ -112,7 +112,6 @@ def live_client(request: Request) -> str | None:
     """The live client id of the page making a request (see web/live.py), if any."""
     return request.headers.get("x-live-client", "")[:64] or None
 
-WEB_THREADS = 64  # worker threads for sync routes (measured with `treeeeeeeeeeeello loadtest`)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CANCEL_PATH = re.compile(r"/jobs/\d+/cancel")  # changes nothing in the store: allowed read-only
 READ_ONLY_DETAIL = "read-only mode: this server does not change anything (restart without --read-only to edit)"
@@ -136,7 +135,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             LocalLayer(store.conn)
             plugin_synthetic.seed_starters(store.conn)  # only if none exist yet
 
-    hub = live.Hub(config.db_path, describe=lambda conn, row: describe_op(conn, row))
+    hub = live.Hub(config.db_path, describe=lambda conn, row: describe_op(conn, row),
+                   tick_s=config.server_setting("live_tick_ms") / 1000, lease_ttl_s=config.server_setting("lease_ttl_s"))
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -144,7 +144,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         # more than AnyIO's default 40, so a burst of page loads doesn't queue.
         import anyio.to_thread
 
-        anyio.to_thread.current_default_thread_limiter().total_tokens = WEB_THREADS
+        anyio.to_thread.current_default_thread_limiter().total_tokens = int(config.server_setting("threads"))
         await hub.start()
         try:
             yield
@@ -176,7 +176,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             route = getattr(request.scope.get("route"), "path", None) or (
                 "/static/…" if request.url.path.startswith("/static/") else "(no route)")
             metrics.record(request.method, route, status, ms)
-            if ms > SLOW_MS:
+            if ms > config.server_setting("slow_request_ms"):
                 log.warning("slow request: %s %s took %.0f ms (status %d)", request.method, request.url.path, ms, status)
         if request.method not in SAFE_METHODS:
             hub.poke()  # anything written to the op log goes out to live pages now, not at the next poll
@@ -290,12 +290,72 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     def ops_view(conn: sqlite3.Connection) -> dict[str, Any]:
         return {"requests": metrics.view(), "live": hub.metrics(), "db": db_stats(conn), "jobs": jobs_stats(),
-                "read_only": read_only, "pid": os.getpid(), "threads": WEB_THREADS}
+                "read_only": read_only, "pid": os.getpid(), "threads": int(config.server_setting("threads"))}
 
     @app.get("/ops", response_class=HTMLResponse)
     def ops_page(request: Request, ctx: DB):
         page = "_ops_panel.html" if is_htmx(request) else "ops.html"
-        return render(request, page, ops=ops_view(ctx.conn))
+        return render(request, page, ops=ops_view(ctx.conn), profiles=sorted(profiles_by_name()))
+
+    def ops_action_job(action: str) -> Job:
+        """The work behind one /ops button, as a visible, logged job."""
+        from .. import doctor
+        from ..embedding import server as embed_server
+        from ..store import backup_to
+
+        profiles = profiles_by_name()
+        if action == "doctor":
+            def run_doctor(jc):
+                jc.progress("checking store, local edits, sync, disk, processes, models")
+                checks = doctor.run(config, ports=[*(p.port for p in profiles.values())])
+                app.state.last_doctor = {"at": utcnow_minus(0), "status": doctor.worst(checks),
+                                         "checks": doctor.as_dicts(checks)}
+                return {"status": app.state.last_doctor["status"]}
+            return jobs.submit("ops", f"ops|doctor|{time.time()}", "health checks (doctor)", run_doctor, {})
+        if action == "checkpoint":
+            def checkpoint(_jc):
+                conn = connect(config.db_path, check_same_thread=False)
+                try:
+                    busy, frames, done = conn.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchone()
+                finally:
+                    conn.close()
+                return {"busy": busy, "wal_frames": frames, "checkpointed": done}
+            return jobs.submit("ops", f"ops|checkpoint|{time.time()}", "checkpoint the write-ahead log", checkpoint, {})
+        if action == "backup":
+            dest = config.data_dir / "backups" / utcnow_minus(0).replace(":", "")
+            def backup(jc):
+                jc.progress(f"copying the store and attachments to {dest}")
+                target, files = backup_to(config.db_path, config.attachments_dir, dest)
+                return {"store": str(target), "attachment_files": files}
+            return jobs.submit("ops", f"ops|backup|{dest}", f"backup to {dest}", backup, {"dest": str(dest)})
+        if action == "rebuild":
+            def rebuild(jc):
+                names = [d["name"] for d in plugin_synthetic.definitions(jc.conn)]
+                for i, name in enumerate(names):
+                    jc.progress(f"building {name!r}", i, len(names))
+                    plugin_synthetic.build(jc.conn, name, embedding=default_profile(config),
+                                           profiles=profiles, progress=jc.progress)
+                return {"boards": len(names)}
+            return jobs.submit("ops", f"ops|rebuild|{time.time()}", "rebuild every synthetic board", rebuild, {})
+        kind, _, name = action.partition(":")
+        if kind in ("embed-start", "embed-stop") and name in profiles:
+            profile = profiles[name]
+            if kind == "embed-start":
+                return jobs.submit("ops", f"ops|{action}|{time.time()}", f"start embedding server {name}",
+                                   lambda jc: {"pid": embed_server.start(config.data_dir, profile)}, {})
+            return jobs.submit("ops", f"ops|{action}|{time.time()}", f"stop embedding server {name}",
+                               lambda jc: {"stopped": embed_server.stop(config.data_dir, profile)}, {})
+        raise HTTPException(404, f"no ops action {action!r}")
+
+    @app.post("/ops/{action}", response_class=HTMLResponse)
+    def ops_action(request: Request, action: str):
+        job = ops_action_job(action)
+        log.info("ops action %s started from the web UI (job #%d)", action, job.id)
+        return render(request, "_job_poll.html", job=job.view(), ahead=jobs.ahead_of(job), reload=False)
+
+    @app.get("/ops/doctor", response_class=HTMLResponse)
+    def ops_doctor(request: Request):
+        return render(request, "_ops_doctor.html", doctor=getattr(app.state, "last_doctor", None))
 
     @app.get("/ops.json")
     def ops_json(ctx: DB):
