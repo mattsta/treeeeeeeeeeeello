@@ -695,6 +695,130 @@ def tix_convert(
         err.print(f"[yellow]warning[/yellow] {warning}")
 
 
+@tix_app.command("check")
+def tix_check(
+    adapter_name: Annotated[str, typer.Argument(help="Adapter to check (see `interchange adapters`).")],
+    path: Annotated[Path, typer.Argument(help="A real input for it.")],
+    option: Annotated[list[str] | None, typer.Option("--option", "-o", help="Adapter option key=value (repeatable).")] = None,
+    pages: Annotated[bool, typer.Option("--pages/--no-pages", help="Also crawl every page of a server on the result.")] = True,
+    as_json: JsonOpt = False,
+) -> None:
+    """Conformance: convert, validate, deterministic, import, idempotent, rebuild, round trip, pages (exit 1 on failure)."""
+    from . import smoke as smoke_mod
+    from .interchange import adapters, conformance
+
+    try:
+        adapter = adapters.get(adapter_name, state.config())
+    except ValueError as exc:
+        fail(str(exc))
+        return
+    parsed = dict(o.split("=", 1) for o in option or [] if "=" in o)
+
+    def crawl(data_dir: Path) -> list[str]:
+        with managed_server(None, owner="interchange-check", data_dir=data_dir) as (url, _pid):
+            summary = smoke_mod.crawl(url, max_pages=150).summary()
+        return [f"{f['url']}: {f['problem']}" for f in summary["failures"]]
+
+    result = conformance.run(adapter, path, parsed, pages=crawl if pages else None)
+    if as_json:
+        emit({"ok": result.ok, "steps": [s.__dict__ for s in result.steps], "warnings": result.warnings}, True)
+    else:
+        for s in result.steps:
+            console.print(f"{'[green]✓[/green]' if s.ok else '[red]✗[/red]'} {s.name:<14} {s.detail}")
+        for w in result.warnings:
+            console.print(f"[yellow]warning[/yellow] {w}")
+        console.print(f"\n{adapter_name}: " + ("[green]conforms[/green]" if result.ok else "[red]does not conform[/red]"))
+    if not result.ok:
+        raise typer.Exit(1)
+
+
+ADAPTER_TEMPLATE = '''"""{title}: a TIX adapter (docs/INTERCHANGE.md).
+
+Input: {input_help}. This starting point reads a JSON file shaped like
+{name}.sample.json; change `convert` to read your source. Keep it deterministic
+(ids from the source, never from row numbers or the clock) and side-effect free.
+
+    treeeeeeeeeeeello interchange check {name} {sample}
+"""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+from typing import Any
+
+from treeeeeeeeeeeello.interchange.adapters import Adapter, AdapterError, iso_time, palette_color, slugify
+
+
+class {cls}(Adapter):
+    name = "{name}"
+    system = "{name}"
+    description = "{title} (edit me)"
+    input_help = "{input_help}"
+    options = {{"key": "source key (default: {name})"}}
+
+    def convert(self, path: Path, options: dict[str, str]) -> dict[str, Any]:
+        self.check_options(options, self.options)
+        data = json.loads(path.read_text())
+        items = data.get("items")
+        if not isinstance(items, list):
+            raise AdapterError("expected an object with an 'items' list")
+        statuses = list(dict.fromkeys(item.get("status") or "Open" for item in items))
+        return {{
+            "format": "tix/1",
+            "source": self.source(options.get("key") or "{name}", "{name}", data.get("name") or "{title}"),
+            "complete": True,
+            "boards": [{{
+                "id": data.get("id") or "main",
+                "name": data.get("name") or "{title}",
+                "lists": [{{"id": slugify(s), "name": s}} for s in statuses],
+                "cards": [{{
+                    "id": str(item["id"]),
+                    "ref": str(item["id"]),
+                    "name": item["title"],
+                    "list": slugify(item.get("status") or "Open"),
+                    **({{"description": item["notes"]}} if item.get("notes") else {{}}),
+                    **({{"due": iso_time(item["due"])}} if iso_time(item.get("due")) else {{}}),
+                }} for item in items],
+            }}],
+        }}
+'''
+
+ADAPTER_SAMPLE = {"id": "example", "name": "Example source", "items": [
+    {"id": 1, "title": "Write the adapter", "status": "Doing", "notes": "Start from the scaffold."},
+    {"id": 2, "title": "Run the conformance check", "status": "To do", "due": "2026-12-01"},
+    {"id": 3, "title": "Import for real", "status": "To do"}]}
+
+
+@tix_app.command("new-adapter")
+def tix_new_adapter(
+    name: Annotated[str, typer.Argument(help="Adapter name, e.g. linear, jira-cloud.")],
+    directory: Annotated[Path, typer.Option("--dir", help="Where your adapters live (add it to [interchange] adapters).")] = Path("adapters"),
+    input_help: Annotated[str, typer.Option("--input", help="What the adapter reads, for --help texts.")] = "a JSON export",
+) -> None:
+    """Scaffold a working adapter plus a sample input it converts (then: interchange check)."""
+    import re as _re
+
+    if not _re.fullmatch(r"[a-z][a-z0-9-]*", name):
+        fail("names are lowercase letters, digits and dashes, starting with a letter")
+        return
+    module = directory / f"{name.replace('-', '_')}.py"
+    sample = directory / f"{name}.sample.json"
+    if module.exists() or sample.exists():
+        fail(f"{module} or {sample} already exists: not overwriting")
+        return
+    directory.mkdir(parents=True, exist_ok=True)
+    title = name.replace("-", " ").title()
+    cls = "".join(part.title() for part in name.split("-")) + "Adapter"
+    module.write_text(ADAPTER_TEMPLATE.format(name=name, title=title, cls=cls, input_help=input_help, sample=sample))
+    sample.write_text(json.dumps(ADAPTER_SAMPLE, indent=2) + "\n")
+    registered = directory.resolve() in state.config().adapter_dirs
+    console.print(f"wrote {module} and {sample}")
+    if not registered:
+        console.print(f"next: add it to your config so --from {name} finds it:\n\n  [interchange]\n  adapters = [\"{directory}\"]\n")
+    console.print(f"then: treeeeeeeeeeeello interchange check {name} {sample}")
+
+
 def _document(path: Path, adapter_name: str | None, options: list[str] | None) -> tuple[dict, Path]:
     """(TIX document, folder its relative file paths resolve against)."""
     from . import interchange
@@ -797,9 +921,10 @@ def procs_logs(name: str, lines: Annotated[int, typer.Option("-n", help="Lines f
 
 
 @contextmanager
-def managed_server(url: str | None, owner: str) -> Iterator[tuple[str, int | None]]:
+def managed_server(url: str | None, owner: str, data_dir: Path | None = None) -> Iterator[tuple[str, int | None]]:
     """(url, pid) of the server a command should talk to: `url` as given, or a
-    managed server started for this command on a free port and stopped after it."""
+    managed server started for this command on a free port and stopped after it
+    (serving `data_dir` when given, e.g. a throwaway store)."""
     if url is not None:
         yield url, None
         return
@@ -808,7 +933,7 @@ def managed_server(url: str | None, owner: str) -> Iterator[tuple[str, int | Non
 
     from . import procs
 
-    config = state.config()
+    config = state.config() if data_dir is None else load_config(state.config_path, data_dir)
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]

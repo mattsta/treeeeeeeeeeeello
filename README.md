@@ -404,6 +404,9 @@ uv run treeeeeeeeeeeello interchange validate docs/examples/acme.tix.json   # sc
 uv run treeeeeeeeeeeello interchange import docs/examples/acme.tix.json --dry-run
 uv run treeeeeeeeeeeello interchange import docs/examples/acme.tix.json     # idempotent; one audited run
 uv run treeeeeeeeeeeello interchange export --board "Kitchen Redo" -o kitchen.tix.json   # any board, any source
+uv run treeeeeeeeeeeello interchange import --from github issues.json    # built-in translators: csv, markdown, github, trello-json
+uv run treeeeeeeeeeeello interchange new-adapter linear                # your own translator, scaffolded
+uv run treeeeeeeeeeeello interchange check linear adapters/linear.sample.json   # conformance: valid, deterministic, idempotent, round trip, pages
 ```
 
 Imports can't collide: ids are namespaced by the source's key and made

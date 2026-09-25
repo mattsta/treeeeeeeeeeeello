@@ -183,14 +183,31 @@ Your own adapters live in any directory listed under
 Tooling:
 
 ```sh
-treeeeeeeeeeeello interchange validate board.tix.json         # schema + references, with JSON pointers
-treeeeeeeeeeeello interchange convert --from github issues.json -o acme.tix.json
-treeeeeeeeeeeello import acme.tix.json --dry-run                # what would be added, changed, removed
-treeeeeeeeeeeello import acme.tix.json                          # or: import --from github issues.json
-treeeeeeeeeeeello export --board "acme/web" -o web.tix.json     # any board, any source, back to TIX
-treeeeeeeeeeeello interchange new-adapter linear                # scaffold a new translator
-treeeeeeeeeeeello interchange check linear sample.json          # conformance: convert, validate, import, re-import, crawl
+treeeeeeeeeeeello interchange adapters                                  # what --from accepts, with options
+treeeeeeeeeeeello interchange validate board.tix.json                   # schema + references, with JSON pointers
+treeeeeeeeeeeello interchange convert --from github issues.json --out acme.tix.json
+treeeeeeeeeeeello interchange import acme.tix.json --dry-run            # what would be added, changed, removed
+treeeeeeeeeeeello interchange import acme.tix.json                      # or: import --from github issues.json
+treeeeeeeeeeeello interchange export --board "acme/web" -o web.tix.json # any board, any source, back to TIX
+treeeeeeeeeeeello interchange new-adapter linear                        # scaffold a working translator + sample
+treeeeeeeeeeeello interchange check linear adapters/linear.sample.json  # conformance (below)
 ```
+
+`interchange check` runs everything an adapter must get right against a real
+input, in a throwaway store:
+
+| step | fails when |
+|---|---|
+| convert | the adapter raises |
+| valid | the document breaks the schema or a reference doesn't resolve |
+| deterministic | converting twice gives different documents (ids from row numbers, clocks, dict order) |
+| import | it doesn't import into an empty store |
+| idempotent | importing it again writes new versions |
+| rebuild | rebuilding from the ledger doesn't reproduce the tables |
+| round trip | export → import into another store loses boards, lists or cards |
+| pages | any page of a server on the result fails to render (`--no-pages` skips) |
+
+Built-in examples of the adapter inputs are in `tests/fixtures/adapters/`.
 
 ## Write-back (not implemented; the shape it would take)
 
