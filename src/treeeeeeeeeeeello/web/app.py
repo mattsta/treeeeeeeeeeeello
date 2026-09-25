@@ -586,6 +586,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def eval_home(request: Request, ctx: DB):
         run = evaluation.latest_run(ctx.conn)
         return render(request, "eval.html", run=run, queries=evaluation.queries(ctx.conn),
+                      progress=evaluation.progress(ctx.conn, run["id"]) if run else {},
+                      next_todo=evaluation.next_to_judge(ctx.conn, run["id"]) if run else None,
                       metrics=evaluation.metrics(ctx.conn, run["id"]) if run else [],
                       coverage=json.loads(run["coverage"] or "{}") if run else {},
                       strategies=evaluation.DEFAULT_TEMPLATES)
@@ -608,7 +610,8 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         if run is None or q is None:
             raise HTTPException(404, "no eval run or unknown query")
         return render(request, "eval_query.html", run=run, q=q, pool=evaluation.pool(ctx.conn, run["id"], query_id),
-                      strategies=json.loads(run["strategies"]), queries=evaluation.queries(ctx.conn))
+                      strategies=json.loads(run["strategies"]), queries=evaluation.queries(ctx.conn),
+                      next_todo=evaluation.next_to_judge(ctx.conn, run["id"], after=query_id))
 
     @app.post("/eval/{query_id}/judge", response_class=HTMLResponse)
     def eval_judge(request: Request, ctx: DB, query_id: int, card_id: Annotated[str, Form()],

@@ -2,22 +2,26 @@
 {% block title %}Judge: {{ q.text }} · treeeeeeeeeeeello{% endblock %}
 {% block main %}
 {% from "_crumbs.html" import card_crumbs %}
-<div class="page narrow eval-judge">
+<div class="page narrow eval-judge" data-next="{{ next_todo if next_todo and next_todo != q.id else '' }}">
   <p><a href="/eval">← all queries</a>
-    {% set ids = queries | map(attribute="id") | list %}{% set i = ids.index(q.id) %}
-    {% if i + 1 < ids | length %} · <a href="/eval/{{ ids[i + 1] }}">next query →</a>{% endif %}</p>
+    {% if next_todo and next_todo != q.id %} · <a href="/eval/{{ next_todo }}">next query to judge →</a>{% endif %}</p>
   <h1>“{{ q.text }}”</h1>
   <p class="muted">{{ pool | length }} candidate cards pooled from {{ strategies | length }} strategies, shown blind.
     Grade each: would you want this card when searching for this?</p>
+  <p class="row small eval-keys">
+    <span id="eval-progress" class="badge"></span>
+    <span class="muted"><kbd>j</kbd>/<kbd>k</kbd> move · <kbd>2</kbd> relevant · <kbd>1</kbd> partly · <kbd>0</kbd> not
+      (then on to the next ungraded) · <kbd>o</kbd> read the whole card in the panel</span>
+  </p>
   <label class="row small"><input type="checkbox" onchange="document.body.classList.toggle('eval-debug', this.checked)">
     Debug: show which strategies returned each card (rank · score)</label>
 
   <ol class="pool">
     {% for item in pool %}
     {% set c = item.card %}
-    <li class="pool-item">
+    <li class="pool-item" data-card="{{ c.id }}" data-graded="{{ '' if item.grade is none else item.grade }}">
       <div class="pool-head">
-        <a href="/b/{{ c.board_id }}#card={{ c.id }}" target="_blank" rel="noopener" class="pool-name">{{ c.name }}</a>
+        <a href="/b/{{ c.board_id }}#card={{ c.id }}" class="pool-name" data-open="{{ c.id }}">{{ c.name }}</a>
         <span class="muted small">{{ card_crumbs(c, cls="crumbs inline") }}</span>
       </div>
       {% if c.description %}<div class="muted small pool-desc">{{ c.description[:280] }}{% if c.description | length > 280 %}…{% endif %}</div>{% endif %}
@@ -28,5 +32,9 @@
     </li>
     {% endfor %}
   </ol>
+  <div id="eval-done" class="empty" hidden>Every card for this query is graded.
+    {% if next_todo and next_todo != q.id %}<a class="button primary" href="/eval/{{ next_todo }}">Next query →</a>
+    {% else %}<a class="button" href="/eval">See the metrics →</a>{% endif %}</div>
 </div>
+<script src="/static/eval.js"></script>
 {% endblock %}

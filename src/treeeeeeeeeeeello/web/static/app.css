@@ -596,3 +596,9 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
   .live-cursor { transition: none; }
 }
 .description-view.live-readonly { pointer-events: none; opacity: .75; }
+.eval-judge .pool-item { scroll-margin: 80px; border-radius: 8px; }
+.eval-judge .pool-item.current { outline: 2px solid var(--accent); outline-offset: 4px; }
+.eval-judge .pool-item[data-graded="2"] .pool-name::before { content: "✓✓ "; color: var(--ok); }
+.eval-judge .pool-item[data-graded="1"] .pool-name::before { content: "✓ "; color: var(--ok); }
+.eval-judge .pool-item[data-graded="0"] .pool-name { opacity: .6; }
+kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-2); }

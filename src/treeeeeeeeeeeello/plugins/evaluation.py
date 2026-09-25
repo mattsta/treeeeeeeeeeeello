@@ -179,6 +179,27 @@ def pool(conn: sqlite3.Connection, run_id: int, query_id: int) -> list[dict[str,
     return out
 
 
+def progress(conn: sqlite3.Connection, run_id: int) -> dict[int, dict[str, int]]:
+    """Per query: how many cards were pooled, and how many of those are graded."""
+    out: dict[int, dict[str, int]] = {}
+    for r in conn.execute("""
+            SELECT p.query_id, count(*) AS pooled,
+                   sum(EXISTS (SELECT 1 FROM eval_judgments j WHERE j.query_id = p.query_id AND j.card_id = p.card_id))
+                     AS judged
+            FROM (SELECT DISTINCT query_id, card_id FROM eval_results WHERE run_id = ?) p
+            GROUP BY p.query_id""", (run_id,)):
+        out[r["query_id"]] = {"pooled": r["pooled"], "judged": r["judged"]}
+    return out
+
+
+def next_to_judge(conn: sqlite3.Connection, run_id: int, after: int | None = None) -> int | None:
+    """The next query (after `after`, wrapping around) that still has ungraded pooled cards."""
+    todo = sorted(q for q, p in progress(conn, run_id).items() if p["judged"] < p["pooled"])
+    if not todo:
+        return None
+    return next((q for q in todo if after is None or q > after), todo[0])
+
+
 def metrics(conn: sqlite3.Connection, run_id: int, k: int = 10) -> list[dict[str, Any]]:
     run_row = conn.execute("SELECT strategies, coverage FROM eval_runs WHERE id = ?", (run_id,)).fetchone()
     strategies = json.loads(run_row["strategies"])

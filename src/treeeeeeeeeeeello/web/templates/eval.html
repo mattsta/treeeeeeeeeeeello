@@ -12,13 +12,19 @@
   {% else %}
   <section class="section">
     <h2>Queries <span class="muted small">run #{{ run.id }} · {{ run.started_at | ts }} · depth {{ run.depth }}</span></h2>
+    {% set total = progress.values() | sum(attribute="pooled") %}{% set done = progress.values() | sum(attribute="judged") %}
+    <p class="row">{% if next_todo %}<a class="button primary" href="/eval/{{ next_todo }}">Start judging →</a>{% endif %}
+      <span class="muted">{{ done }} of {{ total }} pooled cards graded{% if not next_todo and total %}: everything is graded{% endif %}.
+        On a query page: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>2</kbd> relevant · <kbd>1</kbd> partly · <kbd>0</kbd> not · <kbd>o</kbd> read the card.</span></p>
     <div class="table-wrap">
       <table class="grid small">
-        <tr><th>#</th><th>query</th><th>judged cards</th><th></th></tr>
+        <tr><th>#</th><th>query</th><th>graded</th><th class="bar-cell"></th><th></th></tr>
         {% for q in queries %}
+        {% set p = progress.get(q.id, {"pooled": 0, "judged": 0}) %}
         <tr><td>{{ q.id }}</td><td><a href="/eval/{{ q.id }}">{{ q.text }}</a></td>
-          <td>{{ q.judged }}{% if not q.judged %} <span class="badge">todo</span>{% endif %}</td>
-          <td><a class="button" href="/eval/{{ q.id }}">judge →</a></td></tr>
+          <td class="num">{{ p.judged }}/{{ p.pooled }}</td>
+          <td class="bar-cell"><span class="report-bar"><span style="width: {{ (100 * p.judged / p.pooled) | round(1) if p.pooled else 0 }}%"></span></span></td>
+          <td>{% if p.pooled and p.judged == p.pooled %}<span class="badge done">✓ done</span>{% else %}<a class="button" href="/eval/{{ q.id }}">judge →</a>{% endif %}</td></tr>
         {% endfor %}
       </table>
     </div>
