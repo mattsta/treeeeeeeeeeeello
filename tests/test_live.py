@@ -156,14 +156,16 @@ def test_late_joiners_see_drags_and_leases_in_progress(peers) -> None:
 
 def test_presence_and_open_card(peers) -> None:
     ada = peers("t-ada", "Ada")
+    assert [p["name"] for p in ada.expect("peers")["peers"]] == ["Ada"]  # the full list, on joining
     bo = peers("t-bo", "Bo")
-    both = ada.expect("peers", lambda m: len(m["peers"]) == 2)
-    assert {p["name"] for p in both["peers"]} == {"Ada", "Bo"}
+    assert {p["name"] for p in bo.expect("peers")["peers"]} == {"Ada", "Bo"}
+    joined = ada.expect("peers_delta", lambda m: any(p["name"] == "Bo" for p in m["set"]))  # others: a delta
+    assert joined["gone"] == []
     bo.send(type="view", card="c1")
-    viewing = ada.expect("peers", lambda m: any(p["card"] == "c1" for p in m["peers"]))
-    assert next(p for p in viewing["peers"] if p["card"] == "c1")["name"] == "Bo"
+    viewing = ada.expect("peers_delta", lambda m: any(p["card"] == "c1" for p in m["set"]))
+    assert viewing["set"] == [next(p for p in viewing["set"] if p["card"] == "c1")] and viewing["set"][0]["name"] == "Bo"
     bo.close()
-    assert ada.expect("peers", lambda m: len(m["peers"]) == 1)
+    assert ada.expect("peers_delta", lambda m: m["gone"] == ["t-bo"])
 
 
 def test_reconnect_replays_what_was_missed(peers) -> None:
@@ -181,11 +183,21 @@ def test_reconnect_replays_what_was_missed(peers) -> None:
 def test_cursors_and_rooms_are_scoped(peers) -> None:
     ada, bo = peers("t-ada", "Ada"), peers("t-bo", "Bo")
     elsewhere = peers("t-cy", "Cy", rooms=["board:b2"])
-    ada.send(type="cursor", room="board:b1", x=0.25, y=0.5)
-    cursor = bo.expect("cursor")
-    assert (cursor["x"], cursor["y"], cursor["by"]["name"]) == (0.25, 0.5, "Ada")
+    for x in (0.1, 0.2, 0.25):  # several moves within one tick: one batched message, latest position
+        ada.send(type="cursor", room="board:b1", x=x, y=0.5)
+    batch = bo.expect("cursors")
+    assert [(c["x"], c["y"], c["by"]["name"]) for c in batch["moves"]] == [(0.25, 0.5, "Ada")]
     with pytest.raises(AssertionError):
-        elsewhere.expect("cursor", timeout=0.5)
+        elsewhere.expect("cursors", timeout=0.5)
+
+
+def test_one_op_reaches_a_page_once_even_in_two_rooms(peers) -> None:
+    ada = peers("t-ada", "Ada", rooms=["board:b1", "card:c2"])
+    bo = peers("t-bo", "Bo")
+    bo.post("/c/c2/move", list_id="l2", prev_id="", next_id="")
+    first = ada.expect("op", lambda m: m["card"] == "c2")
+    with pytest.raises(AssertionError):
+        ada.expect("op", lambda m: m["seq"] == first["seq"], timeout=1)
 
 
 def test_status_endpoint(peers, board: WebServer) -> None:

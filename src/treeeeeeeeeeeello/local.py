@@ -168,7 +168,12 @@ class LocalLayer:
                 (utcnow(), self.actor, op, kind, target_id, board_id, json.dumps(payload), json.dumps(base),
                  self.session),
             )
-            self._refold()
+            if op == "revert":  # the patch that changes is the reverted op's object
+                original = self.conn.execute("SELECT kind, target_id FROM local_ops WHERE id = ?",
+                                             (payload["op_id"],)).fetchone()
+                self._refold_one(original["kind"], original["target_id"])
+            elif op != "note":  # notes are not patches
+                self._refold_one(kind, target_id)
         return int(cur.lastrowid or 0)
 
     def update(self, kind: str, object_id: str, **fields: Any) -> int:
@@ -250,8 +255,34 @@ class LocalLayer:
 
     # --- fold --------------------------------------------------------------------
 
+    def _refold_one(self, kind: str, object_id: str) -> None:
+        """Rebuild one object's patch from its own ops (indexed by kind + target):
+        a write costs the same however long the op log grows. Same fold as _refold."""
+        ops = self.conn.execute(
+            "SELECT id, op, board_id, payload FROM local_ops"
+            " WHERE kind = ? AND target_id = ? AND op IN ('create_card', 'update') ORDER BY id",
+            (kind, object_id)).fetchall()
+        reverted = {int(r[0]) for r in self.conn.execute(
+            f"SELECT target_id FROM local_ops WHERE kind = 'op' AND op = 'revert'"
+            f" AND target_id IN ({', '.join('?' for _ in ops)})", [str(r['id']) for r in ops])} if ops else set()
+        entry: Record | None = None
+        for r in ops:
+            if r["id"] in reverted:
+                continue
+            entry = entry or {"board_id": r["board_id"], "is_new": 0, "patch": {}, "last": 0}
+            if r["op"] == "create_card":
+                entry["is_new"] = 1
+            entry["patch"].update(json.loads(r["payload"]))
+            entry["last"] = r["id"]
+        self.conn.execute("DELETE FROM local_patches WHERE kind = ? AND id = ?", (kind, object_id))
+        if entry is not None:
+            self.conn.execute(
+                "INSERT INTO local_patches (kind, id, board_id, patch, is_new, last_op_id) VALUES (?, ?, ?, ?, ?, ?)",
+                (kind, object_id, entry["board_id"], json.dumps(entry["patch"]), entry["is_new"], entry["last"]))
+
     def _refold(self) -> None:
-        """Rebuild local_patches from the op log (cheap: the log is small)."""
+        """Rebuild all of local_patches from the op log (a full check: equals the sum
+        of _refold_one over every object)."""
         reverted = self._reverted()
         patches: dict[tuple[str, str], Record] = {}
         for r in self.conn.execute(

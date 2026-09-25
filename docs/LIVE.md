@@ -68,12 +68,13 @@ Server → client:
 | type | fields | meaning |
 |---|---|---|
 | `welcome` | client, seq, colour | connected; live from `seq` on |
-| `peers` | room, peers[{client, user, name, colour, card, editing[]}] | presence of a room, sent on every change |
+| `peers` | room, peers[{client, user, name, colour, card, editing[]}] | everyone in a room, sent to you when you join it |
+| `peers_delta` | room, set[peer], gone[client] | who changed (joined, opened a card, started editing, renamed) or left, batched per tick |
+| `cursors` | room, moves[{by, x, y \| null}] | the room's cursor moves since the last tick (latest per person, at most 30) |
 | `op` | seq, what, card, board, list, after, visible, tile (HTML), by | a committed change (after = the card it now follows) |
 | `lease` | key, holder \| null | a lease was taken or released |
 | `denied` | key, holder | your acquire failed: someone else holds it |
 | `drag` | by, card, phase, list, index | someone is dragging `card` |
-| `cursor` | by, x, y \| null | someone's pointer on this board |
 | `resync` | room, why | refetch the view (gap too large, or a Trello sync changed the mirror) |
 
 ## Leases: who may edit what
@@ -160,11 +161,41 @@ client in the room:
 
 ## Performance
 
-- One tile render per op, whatever the number of watchers.
+- One tile render and one JSON encoding per op, whatever the number of
+  watchers. A page in several rooms (board and open card) gets each op once.
+- Cursors and presence changes are collected per room and sent as one
+  batched message per room every 100 ms. Their cost grows with rooms and
+  active people, not people squared. A person joining gets the full presence
+  list once; everyone else gets deltas.
 - Per-connection bounded queues. If a slow client's queue fills, its volatile
-  messages (cursor, drag) are dropped first. If ops would be dropped, the
-  queue is cleared and replaced by one `resync`.
-- Cursors are sent at most every 50 ms and only when they move. Drag
+  messages (cursors, drags, presence deltas) are dropped first. If ops would
+  be dropped, the queue is cleared and replaced by one `resync`.
+- Browsers send cursors at most every 50 ms and only when they move. Drag
   messages are sent only when the slot changes.
 - Everything runs in the one server process. Scaling out would replace the
   hub's fan-out with Redis pub/sub; the message protocol stays the same.
+
+### Measured capacity
+
+`treeeeeeeeeeeello loadtest` simulates people on one board over the live socket
+and HTTP. The run below: 655-card board, 20 s, cursors at 10 Hz for half the
+people, each person opening a card panel every ~20 s and moving a card every
+~10 s. One laptop ran both the load generator and the server. Latencies are
+p95 in ms.
+
+| people | board page | card panel | move (write) | op delivery to others | server CPU (100% = one core) |
+|---|---|---|---|---|---|
+| 100 | 18 | 41 | 7 | 15 | 29% |
+| 200 | 22 | 75 | 10 | 27 | 70% |
+| 300 | 51 | 200 | 26 | 72 | 156% |
+
+Before the batching and query work, the same run at 100 people took 26 s
+for a board page and 19 s to deliver an op.
+
+Limits that remain:
+- Model-backed features (semantic search, similar cards, the explorer) run
+  as jobs one at a time behind the local embedding models. They queue under
+  load and are the first thing to add capacity for.
+- One process means one event loop for all sockets. Beyond a few hundred
+  people, run the hub's fan-out on Redis or Postgres LISTEN/NOTIFY across
+  processes.

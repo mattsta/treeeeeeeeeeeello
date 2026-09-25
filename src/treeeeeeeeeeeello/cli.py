@@ -616,6 +616,76 @@ def procs_logs(name: str, lines: Annotated[int, typer.Option("-n", help="Lines f
     print(proc.log_tail(lines))
 
 
+@app.command()
+def loadtest(
+    users: Annotated[int, typer.Option(help="Simulated people on the board at once.")] = 50,
+    seconds: Annotated[float, typer.Option(help="How long everyone stays (after the ramp-up).")] = 30,
+    board: BoardOpt = None,
+    url: Annotated[str | None, typer.Option(help="A running server (default: start a managed one for this run).")] = None,
+    cursor_hz: Annotated[float, typer.Option(help="Cursor updates per second while a person is active.")] = 10,
+    active: Annotated[float, typer.Option(help="Share of people moving their cursor at any time.")] = 0.5,
+    view_every: Annotated[float, typer.Option(help="Seconds between opening card panels, per person.")] = 20,
+    write_every: Annotated[float, typer.Option(help="Seconds between card moves per person (0: no writes). "
+                                               "Writes change the store: use a copy (--data-dir).")] = 0,
+    as_json: JsonOpt = False,
+) -> None:
+    """Simulate many people on one board (live socket + HTTP) and report latency, message rates and server load."""
+    import socket
+    import sys
+
+    from . import loadtest as lt
+    from . import procs
+
+    config = state.config()
+    if write_every and state.data_dir is None and url is None:
+        fail("writes change the store: point --data-dir at a copy (e.g. data/repro), or pass --url")
+        return
+    conn = open_readonly()
+    board_ids = query.board_scope(conn, board) if board else [conn.execute(
+        "SELECT board_id FROM cards WHERE closed = 0 AND deleted = 0 GROUP BY board_id"
+        " ORDER BY count(*) DESC LIMIT 1").fetchone()[0]]
+    board_id = board_ids[0]
+    cards = [r[0] for r in conn.execute("SELECT id FROM eff_cards WHERE board_id = ? AND closed = 0", (board_id,))]
+    lists = [r[0] for r in conn.execute("SELECT id FROM lists WHERE board_id = ? AND closed = 0", (board_id,))]
+    started = None
+    pid = None
+    if url is None:
+        with socket.socket() as s:
+            s.bind(("127.0.0.1", 0))
+            port = s.getsockname()[1]
+        args = [sys.executable, "-m", "treeeeeeeeeeeello"]
+        if state.config_path:
+            args += ["--config", str(state.config_path)]
+        args += ["--data-dir", str(config.data_dir.resolve()), "serve", "--port", str(port)]
+        try:
+            started = procs.spawn(f"web:{port}", "web", args, log_path=config.data_dir / "logs" / f"web-{port}.log",
+                                  port=port, health_url=f"http://127.0.0.1:{port}/healthz", match="treeeeeeeeeeeello",
+                                  data_dir=config.data_dir, owner="loadtest", wait_s=60)
+        except procs.ProcError as exc:
+            fail(str(exc))
+            return
+        url, pid = f"http://127.0.0.1:{port}", started.pid
+    err.print(f"load test: {users} people on board {board_id} ({len(cards)} cards) at {url} for {seconds:.0f}s"
+              + (f", a move every ~{write_every:.0f}s each" if write_every else ", read-only"))
+    try:
+        result = lt.run(lt.Plan(url=url, board=board_id, cards=cards, lists=lists, users=users, seconds=seconds,
+                                cursor_hz=cursor_hz, active=active, view_every=view_every, write_every=write_every,
+                                server_pid=pid))
+    finally:
+        if started is not None:
+            procs.stop(started.name)
+    if as_json:
+        emit(result, True)
+        return
+    rows = [{"measure": f"HTTP {k}", **v} for k, v in result["http_ms"].items()]
+    rows += [{"measure": "socket connect", **result["ws_connect_ms"]},
+             {"measure": "op delivery (POST → others)", **result["op_delivery_ms"]}]
+    emit(rows, False, title=f"Latency (ms) · {users} people · {seconds:.0f}s")
+    emit({"messages / person / s": result["received_per_person_s"], "KB / person / s": result["kb_per_person_s"],
+          "received by type": result["received"], "server CPU %": result["server_cpu_pct"],
+          "server RSS MB": result["server_rss_mb"], "errors": result["errors"] or "none"}, False, title="Load")
+
+
 # --- local edit layer ------------------------------------------------------------
 
 

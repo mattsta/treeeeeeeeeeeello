@@ -378,6 +378,20 @@ conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
 
+## Capacity
+
+```sh
+uv run treeeeeeeeeeeello --data-dir data/repro loadtest --users 200 --seconds 20 --write-every 10
+```
+
+This simulates people on one board (live socket and HTTP) and reports latency
+percentiles, message rates and the server's CPU and memory. By default it
+starts its own managed server and stops it afterwards. `--write-every` moves
+cards, so point `--data-dir` at a copy; it refuses to write to your default
+store. On one laptop, 200 people see p95 22 ms board pages and changes from
+others within 27 ms (details and limits in [docs/LIVE.md](docs/LIVE.md)).
+`/debug/threads` shows what every server thread is doing right now.
+
 ## Tests
 
 ```sh

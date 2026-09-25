@@ -110,6 +110,7 @@ def live_client(request: Request) -> str | None:
     """The live client id of the page making a request (see web/live.py), if any."""
     return request.headers.get("x-live-client", "")[:64] or None
 
+WEB_THREADS = 64  # worker threads for sync routes (measured with `treeeeeeeeeeeello loadtest`)
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CANCEL_PATH = re.compile(r"/jobs/\d+/cancel")  # changes nothing in the store: allowed read-only
 READ_ONLY_DETAIL = "read-only mode: this server does not change anything (restart without --read-only to edit)"
@@ -137,6 +138,11 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
+        # Sync routes run in worker threads, truly in parallel (free-threaded Python):
+        # more than AnyIO's default 40, so a burst of page loads doesn't queue.
+        import anyio.to_thread
+
+        anyio.to_thread.current_default_thread_limiter().total_tokens = WEB_THREADS
         await hub.start()
         try:
             yield
@@ -218,6 +224,23 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.websocket("/live")
     async def live_socket(ws: WebSocket):
         await hub.serve(ws)
+
+    @app.get("/debug/threads", response_class=Response)
+    def debug_threads():
+        """Every thread's current stack, grouped by identical stacks (most common first):
+        what the server is busy with right now."""
+        import sys
+        import threading as th
+        from collections import Counter
+
+        names = {t.ident: t.name for t in th.enumerate()}
+        stacks: Counter = Counter()
+        for ident, frame in sys._current_frames().items():
+            lines = traceback.format_stack(frame, limit=12)
+            short = "".join(line for line in lines if "/treeeeeeeeeeeello/" in line or "sqlite" in line or "jinja" in line)
+            stacks[(names.get(ident, "?").split("_")[0], short or lines[-1])] += 1
+        out = [f"{n} × {name}\n{stack}" for (name, stack), n in stacks.most_common()]
+        return Response("\n".join(out), media_type="text/plain")
 
     @app.get("/live/status.json")
     def live_status():

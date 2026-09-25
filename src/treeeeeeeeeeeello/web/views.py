@@ -81,34 +81,50 @@ def board_header(conn: sqlite3.Connection, board_id: str) -> Record:
 
 
 def _card_tiles(conn: sqlite3.Connection, where: str, params: list[Any]) -> list[Record]:
+    """Tiles with their badge counts. The counts are one grouped, indexed query each
+    for all the cards at once (not a subquery per card): a board page costs the same
+    however long the op log grows, and stays cheap under many concurrent readers."""
     cards = query.rows(
         conn,
         "SELECT c.id, c.board_id, c.list_id, c.name, c.closed, c.pos, c.due, c.due_complete, c.short_link,"
-        " (SELECT name FROM boards WHERE id = c.board_id) AS board_name,"
-        " (SELECT name FROM lists WHERE id = c.list_id) AS list_name,"
-        " c.local_modified, c.local_new, (c.description IS NOT NULL AND c.description != '') AS has_description,"
-        " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id) AS check_total,"
-        " (SELECT count(*) FROM eff_check_items i WHERE i.card_id = c.id AND i.state = 'complete') AS check_done,"
-        " (SELECT count(*) FROM comments cm WHERE cm.card_id = c.id) AS comments,"
-        " (SELECT count(*) FROM attachments a WHERE a.card_id = c.id) AS attachments,"
-        " (SELECT count(*) FROM local_ops o WHERE o.op = 'note' AND o.target_id = c.id"
-        "   AND o.id NOT IN (SELECT json_extract(r.payload, '$.op_id') FROM local_ops r WHERE r.op = 'revert'))"
-        "   AS notes"
-        f" FROM eff_cards c WHERE {where} ORDER BY c.pos",
+        " b.name AS board_name, l.name AS list_name,"
+        " c.local_modified, c.local_new, (c.description IS NOT NULL AND c.description != '') AS has_description"
+        f" FROM eff_cards c LEFT JOIN boards b ON b.id = c.board_id LEFT JOIN lists l ON l.id = c.list_id"
+        f" WHERE {where} ORDER BY c.pos",
         params,
     )
-    if cards:
-        ids = [c["id"] for c in cards]
-        marks = ", ".join("?" for _ in ids)
-        labels: dict[str, list[Record]] = {}
+    if not cards:
+        return cards
+    ids = [c["id"] for c in cards]
+    counts: dict[str, dict[str, int]] = {c: {} for c in ids}
+    labels: dict[str, list[Record]] = {}
+    # SQLite caps bound parameters per statement: count in slices.
+    for start in range(0, len(ids), 500):
+        part = ids[start:start + 500]
+        marks = ", ".join("?" for _ in part)
         for row in conn.execute(
-            f"SELECT cl.card_id, l.name, l.color FROM card_labels cl JOIN labels l ON l.id = cl.label_id"
-            f" WHERE cl.card_id IN ({marks}) AND l.deleted = 0",
-            ids,
-        ):
+                f"SELECT i.card_id, count(*), sum(COALESCE(json_extract(p.patch, '$.state'), i.state) = 'complete')"
+                f" FROM check_items i LEFT JOIN local_patches p ON p.kind = 'check_item' AND p.id = i.id"
+                f" WHERE i.card_id IN ({marks}) GROUP BY i.card_id", part):
+            counts[row[0]].update(check_total=row[1], check_done=row[2])
+        for key, sql in (
+                ("comments", f"SELECT card_id, count(*) FROM actions WHERE card_id IN ({marks})"
+                             f" AND type = 'commentCard' GROUP BY card_id"),
+                ("attachments", f"SELECT card_id, count(*) FROM attachments WHERE card_id IN ({marks}) GROUP BY card_id"),
+                ("notes", f"SELECT target_id, count(*) FROM local_ops WHERE kind = 'card' AND target_id IN ({marks})"
+                          f" AND op = 'note' AND CAST(id AS TEXT) NOT IN"
+                          f" (SELECT target_id FROM local_ops WHERE kind = 'op' AND op = 'revert') GROUP BY target_id")):
+            for row in conn.execute(sql, part):
+                counts[row[0]][key] = row[1]
+        for row in conn.execute(
+                f"SELECT cl.card_id, l.name, l.color FROM card_labels cl JOIN labels l ON l.id = cl.label_id"
+                f" WHERE cl.card_id IN ({marks}) AND l.deleted = 0", part):
             labels.setdefault(row["card_id"], []).append({"name": row["name"], "color": row["color"]})
-        for card in cards:
-            card["labels"] = labels.get(card["id"], [])
+    for card in cards:
+        n = counts[card["id"]]
+        card.update(check_total=n.get("check_total", 0), check_done=n.get("check_done", 0),
+                    comments=n.get("comments", 0), attachments=n.get("attachments", 0), notes=n.get("notes", 0),
+                    labels=labels.get(card["id"], []))
     return cards
 
 

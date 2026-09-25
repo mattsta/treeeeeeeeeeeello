@@ -37,7 +37,7 @@
   var ws = null, backoff = 500, seq = null, connected = false, pingTimer = null;
   var rooms = new Set();
   var viewing = null;               // card id open in this page's panel
-  var peersByRoom = {};             // room → [peer]
+  var peersByRoom = {};             // room → { client → peer }
   var leases = {};                  // key → holder (other people only; mine are in `held`)
   var held = {};                    // key → { lastActive }
   var drags = {};                   // client → { by, card, list, index }
@@ -127,8 +127,15 @@
         if (m.by && m.by.client === me.client) return;  // our own change: already applied from the HTTP response
         applyOp(m);
         break;
-      case "peers":
-        peersByRoom[m.room] = m.peers;
+      case "peers":  // everyone in a room, on joining it
+        peersByRoom[m.room] = {};
+        m.peers.forEach(function (p) { peersByRoom[m.room][p.client] = p; });
+        renderPresence();
+        break;
+      case "peers_delta":  // who changed or left since the last tick
+        var inRoom = peersByRoom[m.room] || (peersByRoom[m.room] = {});
+        m.set.forEach(function (p) { inRoom[p.client] = p; });
+        m.gone.forEach(function (id) { delete inRoom[id]; });
         renderPresence();
         break;
       case "lease":
@@ -148,9 +155,12 @@
         else drags[m.by.client] = { by: m.by, card: m.card, list: m.list, index: m.index, phase: m.phase };
         renderDrags();
         break;
-      case "cursor":
-        if (m.x === null || m.x === undefined) delete cursors[m.by.client];
-        else cursors[m.by.client] = { by: m.by, x: m.x, y: m.y };
+      case "cursors":  // this room's cursor moves since the last tick
+        m.moves.forEach(function (c) {
+          if (c.by.client === me.client) return;
+          if (c.x === null || c.x === undefined) delete cursors[c.by.client];
+          else cursors[c.by.client] = { by: c.by, x: c.x, y: c.y };
+        });
         renderCursors();
         break;
       case "resync":
@@ -372,7 +382,7 @@
     bar.appendChild(dot);
     var room = boardRoom() || (panelCard() ? "card:" + panelCard() : null);
     var seen = {};
-    (peersByRoom[room] || []).forEach(function (p) {
+    Object.values(peersByRoom[room] || {}).forEach(function (p) {
       if (p.client === me.client || seen[p.user] || p.user === me.user) return;
       seen[p.user] = true;
       bar.appendChild(avatar(p));
@@ -386,7 +396,7 @@
 
     // Who has which card open, on the board's tiles.
     document.querySelectorAll(".tile .live-viewers").forEach(function (v) { v.remove(); });
-    (peersByRoom[boardRoom()] || []).forEach(function (p) {
+    Object.values(peersByRoom[boardRoom()] || {}).forEach(function (p) {
       if (!p.card || p.client === me.client) return;
       var tile = document.getElementById("tile-" + p.card);
       if (!tile) return;

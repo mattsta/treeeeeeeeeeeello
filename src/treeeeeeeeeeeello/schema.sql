@@ -239,6 +239,7 @@ CREATE TABLE IF NOT EXISTS check_items (
     raw           TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS check_items_checklist ON check_items(checklist_id, pos);
+CREATE INDEX IF NOT EXISTS check_items_card ON check_items(card_id);
 
 CREATE TABLE IF NOT EXISTS custom_fields (
     id        TEXT PRIMARY KEY,

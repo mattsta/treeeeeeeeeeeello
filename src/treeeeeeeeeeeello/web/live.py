@@ -3,11 +3,16 @@
 rules: docs/LIVE.md.
 
 Threading: the hub's state is touched from the event loop (WebSocket handlers,
-tailer, reaper) and read from route threads (lease checks, poke), with no GIL,
-so it is guarded by one lock and every send goes through the loop
+tailer, ticker, reaper) and read from route threads (lease checks, poke), with
+no GIL, so it is guarded by one lock and every send goes through the loop
 (`call_soon_threadsafe`). Committed changes are never taken from clients: the
 tailer reads new `local_ops` rows (written by routes or the CLI) and describes
 them via a callback that renders each changed tile once.
+
+Cost at scale (measured with `treeeeeeeeeeeello loadtest`): every message is
+JSON-encoded once, however many pages receive it; cursors and presence are
+collected per room and sent as one batched message per room per tick, so their
+cost grows with the number of rooms and active people, not people squared.
 """
 
 from __future__ import annotations
@@ -20,7 +25,7 @@ import sqlite3
 import threading
 import time
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -36,15 +41,22 @@ PEER_TIMEOUT_S = 45.0  # a connection silent for this long is dropped (clients p
 QUEUE_MAX = 512
 REPLAY_MAX = 1000
 TAIL_POLL_S = 1.0  # also catches writers in other processes (CLI)
+TICK_S = 0.1  # cursors and presence changes go out batched, once per room per tick
+MAX_CURSORS = 30  # per room and tick: the most recently moved ones
 
 # Presence colours: distinct in light and dark mode, assigned from the user id.
 COLOURS = ("#2a78d6", "#eb6834", "#1baf7a", "#a35bd6", "#d6a019", "#d64a7a", "#3aa8b8", "#7a8a1f")
 
-VOLATILE = {"cursor", "drag", "peers"}  # dropped first when a client falls behind
+VOLATILE = {"cursors", "drag", "peers_delta"}  # dropped first when a client falls behind
 
 Message = dict[str, Any]
+Frame = tuple[str, str]  # (message type, encoded JSON): encoded once, queued for many
 # describe(conn, op_row) → [(rooms, message)] for one op-log row (None: nothing to show)
 Describe = Callable[[sqlite3.Connection, sqlite3.Row], list[tuple[list[str], Message]]]
+
+
+def encode(message: Message) -> Frame:
+    return message["type"], json.dumps(message, separators=(",", ":"))
 
 
 class Locked(Exception):
@@ -62,7 +74,7 @@ def colour_for(user: str) -> str:
     return COLOURS[int(hashlib.sha1(user.encode()).hexdigest(), 16) % len(COLOURS)]
 
 
-@dataclass
+@dataclass(eq=False)
 class Client:
     id: str
     user: str
@@ -94,9 +106,14 @@ class Hub:
         self.describe = describe
         self.lock = threading.Lock()
         self.clients: dict[str, Client] = {}
+        self.rooms: dict[str, set[Client]] = {}
         self.leases: dict[str, Lease] = {}
         self.drags: dict[str, tuple[str, str]] = {}  # client → (card, room) of an in-progress drag
-        self.replay: deque[tuple[int, list[str], Message]] = deque(maxlen=REPLAY_MAX)
+        self.replay: deque[tuple[int, list[str], Frame]] = deque(maxlen=REPLAY_MAX)
+        # Batched per room until the next tick:
+        self.cursor_moves: dict[str, dict[str, Message]] = {}  # room → client → {by, x, y}
+        self.presence_set: dict[str, set[str]] = {}  # room → clients whose presence changed
+        self.presence_gone: dict[str, set[str]] = {}  # room → clients that left
         self.seq = 0
         self.loop: asyncio.AbstractEventLoop | None = None
         self.wake: asyncio.Event | None = None
@@ -109,6 +126,7 @@ class Hub:
         self.wake = asyncio.Event()
         self.seq = await asyncio.to_thread(self._max_seq)
         self.tasks = [asyncio.create_task(self._tail(), name="live-tail"),
+                      asyncio.create_task(self._tick(), name="live-tick"),
                       asyncio.create_task(self._reap(), name="live-reap")]
         log.info("live hub started at op #%d", self.seq)
 
@@ -121,10 +139,7 @@ class Hub:
     def notify_all(self, message: Message) -> None:
         """Send one message to every connected page (any thread)."""
         def send() -> None:
-            with self.lock:
-                everyone = list(self.clients.values())
-            for c in everyone:
-                self._put(c, message)
+            self._send(self._everyone(), encode(message))
 
         if self.loop is not None:
             self.loop.call_soon_threadsafe(send)
@@ -134,34 +149,40 @@ class Hub:
         if self.loop is not None and self.wake is not None:
             self.loop.call_soon_threadsafe(self.wake.set)
 
-    # --- sending -------------------------------------------------------------------
+    # --- sending (event-loop thread) ------------------------------------------------
 
-    def _put(self, client: Client, message: Message) -> None:
-        """Queue a message (event-loop thread only). A client too slow to keep up
-        loses volatile messages first; if ops would be lost, it gets one resync."""
+    def _put(self, client: Client, frame: Frame) -> None:
+        """Queue one encoded message. A client too slow to keep up loses volatile
+        messages first; if ops would be lost, its queue is replaced by one resync."""
         try:
-            client.queue.put_nowait(message)
+            client.queue.put_nowait(frame)
         except asyncio.QueueFull:
-            if message["type"] in VOLATILE:
+            if frame[0] in VOLATILE:
                 return
             while not client.queue.empty():
                 client.queue.get_nowait()
-            client.queue.put_nowait({"type": "resync", "why": "you fell behind"})
+            client.queue.put_nowait(encode({"type": "resync", "why": "you fell behind"}))
 
-    def _room(self, room: str) -> list[Client]:
-        return [c for c in self.clients.values() if room in c.rooms]
+    def _send(self, clients: Iterable[Client], frame: Frame, exclude: str | None = None) -> None:
+        for c in clients:
+            if c.id != exclude:
+                self._put(c, frame)
+
+    def _members(self, *rooms: str) -> set[Client]:
+        with self.lock:
+            return set().union(*(self.rooms.get(r, set()) for r in rooms)) if rooms else set()
+
+    def _everyone(self) -> list[Client]:
+        with self.lock:
+            return list(self.clients.values())
 
     def broadcast(self, room: str, message: Message, exclude: str | None = None) -> None:
-        with self.lock:
-            targets = [c for c in self._room(room) if c.id != exclude]
-        for c in targets:
-            self._put(c, message)
+        self._send(self._members(room), encode(message), exclude)
 
-    def _send_peers(self, rooms: set[str]) -> None:
-        for room in rooms:
-            with self.lock:
-                peers = [c.public(self.leases) for c in self._room(room)]
-            self.broadcast(room, {"type": "peers", "room": room, "peers": peers})
+    def _presence_changed(self, client: Client, rooms: Iterable[str] | None = None) -> None:
+        with self.lock:
+            for room in rooms if rooms is not None else client.rooms:
+                self.presence_set.setdefault(room, set()).add(client.id)
 
     # --- leases (checked from route threads) ------------------------------------------
 
@@ -197,22 +218,18 @@ class Hub:
                 del self.leases[key]
                 changed = True
         if denied:
-            self._put(client, denied)
+            self._put(client, encode(denied))
             return
         if changed:
-            self._announce_lease(key)
+            self._announce_lease(key, client)
 
-    def _announce_lease(self, key: str) -> None:
-        """Leases change rarely: every page hears about them and ignores cards it
-        does not show. Presence (who edits what) is refreshed in every room."""
+    def _announce_lease(self, key: str, touched: Client | None) -> None:
+        """Leases change rarely: every page hears about them (encoded once) and
+        ignores cards it does not show. Only the holder's presence changes."""
         holder = self.holder(key)
-        message = {"type": "lease", "key": key, "holder": holder.who() if holder else None}
-        with self.lock:
-            everyone = list(self.clients.values())
-            rooms = {r for c in everyone for r in c.rooms}
-        for c in everyone:
-            self._put(c, message)
-        self._send_peers(rooms)
+        self._send(self._everyone(), encode({"type": "lease", "key": key, "holder": holder.who() if holder else None}))
+        if touched is not None:
+            self._presence_changed(touched)
 
     # --- connections -------------------------------------------------------------------
 
@@ -233,10 +250,12 @@ class Hub:
             old = self.clients.get(client.id)
             self.clients[client.id] = client
         if old is not None:  # same page reconnecting over a half-dead socket
-            old.queue.put_nowait({"type": "close"})
+            self._drop(old, replaced=True)
+            old.queue.put_nowait(("close", ""))
         sender = asyncio.create_task(self._pump(ws, client))
         try:
-            self._put(client, {"type": "welcome", "client": client.id, "colour": client.colour, "seq": self.seq})
+            self._put(client, encode({"type": "welcome", "client": client.id, "colour": client.colour,
+                                      "seq": self.seq}))
             rooms = {str(r) for r in hello.get("rooms") or []}
             last = hello.get("last_seq")
             self._join(client, rooms, replay_from=int(last) if isinstance(last, int) else None)
@@ -269,51 +288,63 @@ class Hub:
     async def _pump(self, ws: WebSocket, client: Client) -> None:
         try:
             while True:
-                message = await client.queue.get()
-                if message["type"] == "close":
+                kind, text = await client.queue.get()
+                if kind == "close":
                     await ws.close(code=4000, reason="replaced by a newer connection")
                     return
-                await ws.send_text(json.dumps(message, separators=(",", ":")))
+                await ws.send_text(text)
         except (WebSocketDisconnect, RuntimeError):
             pass
 
     def _join(self, client: Client, rooms: set[str], replay_from: int | None = None) -> None:
+        now = time.monotonic()
         with self.lock:
             client.rooms |= rooms
-            leases = [(k, self.clients.get(lease.client)) for k, lease in self.leases.items()
-                      if lease.expires >= time.monotonic()]
+            for room in rooms:
+                self.rooms.setdefault(room, set()).add(client)
+                self.presence_gone.get(room, set()).discard(client.id)
+            peers = {room: [c.public(self.leases) for c in self.rooms[room]] for room in rooms}
+            leases = [(k, self.clients.get(lease.client)) for k, lease in self.leases.items() if lease.expires >= now]
             drags = [(self.clients.get(cid), card, room) for cid, (card, room) in self.drags.items() if room in rooms]
+        for room, members in peers.items():  # the joiner gets everyone at once; the others a delta next tick
+            self._put(client, encode({"type": "peers", "room": room, "peers": members}))
+        self._presence_changed(client, rooms)
         if replay_from is not None:
             self._replay(client, rooms, replay_from)
         for key, holder in leases:  # current leases, so fields show who holds them
             if holder is not None and holder.id != client.id:
-                self._put(client, {"type": "lease", "key": key, "holder": holder.who()})
+                self._put(client, encode({"type": "lease", "key": key, "holder": holder.who()}))
         for other, card, room in drags:
             if other is not None and other.id != client.id:
-                self._put(client, {"type": "drag", "by": other.who(), "card": card, "phase": "start", "room": room})
-        self._send_peers(rooms)
+                self._put(client, encode({"type": "drag", "by": other.who(), "card": card, "phase": "start",
+                                          "room": room}))
 
     def _replay(self, client: Client, rooms: set[str], after: int) -> None:
         if after >= self.seq:
             return
         oldest = self.replay[0][0] if self.replay else self.seq + 1
         if after < oldest - 1:
-            self._put(client, {"type": "resync", "why": "missed too many changes while away"})
+            self._put(client, encode({"type": "resync", "why": "missed too many changes while away"}))
             return
-        for seq, op_rooms, message in list(self.replay):
+        for seq, op_rooms, frame in list(self.replay):
             if seq > after and rooms & set(op_rooms):
-                self._put(client, message)
+                self._put(client, frame)
 
     def _leave(self, client: Client, rooms: set[str]) -> None:
         with self.lock:
             client.rooms -= rooms
-        self._send_peers(rooms)
+            for room in rooms:
+                self.rooms.get(room, set()).discard(client)
+                self.presence_gone.setdefault(room, set()).add(client.id)
+                self.presence_set.get(room, set()).discard(client.id)
+                self.cursor_moves.setdefault(room, {})[client.id] = {"by": client.who(), "x": None, "y": None}
 
-    def _drop(self, client: Client) -> None:
+    def _drop(self, client: Client, replaced: bool = False) -> None:
         with self.lock:
-            if self.clients.get(client.id) is not client:
-                return  # replaced by a newer connection of the same page
-            del self.clients[client.id]
+            if not replaced and self.clients.get(client.id) is not client:
+                return  # replaced by a newer connection of the same page: already dropped
+            if not replaced:
+                del self.clients[client.id]
             released = [k for k, lease in self.leases.items() if lease.client == client.id]
             for key in released:
                 del self.leases[key]
@@ -321,24 +352,22 @@ class Hub:
         if drag:
             self.broadcast(drag[1], {"type": "drag", "by": client.who(), "card": drag[0], "phase": "end",
                                      "room": drag[1]})
-        for room in client.rooms:
-            self.broadcast(room, {"type": "cursor", "by": client.who(), "x": None, "y": None, "room": room})
+        self._leave(client, set(client.rooms))
         for key in released:
-            self._announce_lease(key)
-        self._send_peers(client.rooms)
+            self._announce_lease(key, None)
         log.info("live: %s (%s) left; released %d lease(s)", client.name, client.id, len(released))
 
     def _handle(self, client: Client, m: Message) -> None:
         kind = m.get("type")
         if kind == "ping":
-            self._put(client, {"type": "pong"})
+            self._put(client, ("pong", '{"type":"pong"}'))
         elif kind == "join":
             self._join(client, {str(m["room"])}, replay_from=m.get("last_seq"))
         elif kind == "leave":
             self._leave(client, {str(m["room"])})
         elif kind == "view":
             client.card = str(m["card"]) if m.get("card") else None
-            self._send_peers(set(client.rooms))
+            self._presence_changed(client)
         elif kind == "lease":
             key = str(m.get("key", ""))
             if key.startswith("card:") and m.get("op") in ("acquire", "renew", "release"):
@@ -348,11 +377,13 @@ class Hub:
         elif kind == "cursor":
             room = str(m.get("room", ""))
             if room in client.rooms:
-                self.broadcast(room, {"type": "cursor", "by": client.who(), "x": m.get("x"), "y": m.get("y"),
-                                      "room": room}, exclude=client.id)
+                with self.lock:
+                    moves = self.cursor_moves.setdefault(room, {})
+                    moves.pop(client.id, None)  # re-insert: most recent last
+                    moves[client.id] = {"by": client.who(), "x": m.get("x"), "y": m.get("y")}
         elif kind == "rename":
             client.name = str(m.get("name") or client.name)[:40]
-            self._send_peers(set(client.rooms))
+            self._presence_changed(client)
 
     def _drag(self, client: Client, m: Message) -> None:
         card, room, phase = str(m.get("card", "")), str(m.get("room", "")), m.get("phase")
@@ -362,7 +393,7 @@ class Hub:
         if phase == "start":
             holder = self.holder(key)
             if holder is not None and holder.id != client.id:
-                self._put(client, {"type": "denied", "key": key, "holder": holder.who()})
+                self._put(client, encode({"type": "denied", "key": key, "holder": holder.who()}))
                 return
             with self.lock:
                 self.drags[client.id] = (card, room)
@@ -379,7 +410,7 @@ class Hub:
         self.broadcast(room, {"type": "drag", "by": client.who(), "card": card, "phase": phase,
                               "list": m.get("list"), "index": m.get("index"), "room": room}, exclude=client.id)
 
-    # --- background: op tailer and reaper ------------------------------------------------
+    # --- background: op tailer, batching ticker, reaper ------------------------------------
 
     def _max_seq(self) -> int:
         conn = connect(self.db_path, read_only=True)
@@ -390,10 +421,10 @@ class Hub:
         finally:
             conn.close()
 
-    def _read_new(self, after: int) -> list[tuple[int, list[str], Message]]:
+    def _read_new(self, after: int) -> list[tuple[int, list[str], Frame | None]]:
         conn = connect(self.db_path, read_only=True)
         try:
-            out = []
+            out: list[tuple[int, list[str], Frame | None]] = []
             for row in conn.execute("SELECT * FROM local_ops WHERE id > ? ORDER BY id LIMIT 500", (after,)):
                 try:
                     described = self.describe(conn, row)
@@ -401,9 +432,9 @@ class Hub:
                     log.exception("live: could not describe op #%d; clients will resync", row["id"])
                     described = [([f"board:{row['board_id']}"], {"type": "resync", "why": f"op #{row['id']}"})]
                 for rooms, message in described:
-                    out.append((row["id"], rooms, {**message, "seq": row["id"]}))
+                    out.append((row["id"], rooms, encode({**message, "seq": row["id"]})))
                 if not described:
-                    out.append((row["id"], [], {"type": "noop", "seq": row["id"]}))
+                    out.append((row["id"], [], None))
             return out
         finally:
             conn.close()
@@ -422,28 +453,55 @@ class Hub:
                 log.exception("live: reading the op log failed; retrying")
                 await asyncio.sleep(TAIL_POLL_S)
                 continue
-            for seq, rooms, message in new:
+            for seq, rooms, frame in new:
                 self.seq = max(self.seq, seq)
-                if message["type"] == "noop":
+                if frame is None:
                     continue
-                self.replay.append((seq, rooms, message))
-                for room in rooms:
-                    self.broadcast(room, message)
+                self.replay.append((seq, rooms, frame))
+                self._send(self._members(*rooms), frame)  # once per page, even if it is in several rooms
+
+    def _flush(self) -> None:
+        """Send what collected since the last tick: per room, one message with the
+        cursor moves and one with the presence changes."""
+        with self.lock:
+            moves, self.cursor_moves = self.cursor_moves, {}
+            changed, self.presence_set = self.presence_set, {}
+            gone, self.presence_gone = self.presence_gone, {}
+            deltas = {}
+            for room in set(changed) | set(gone):
+                peers = [self.clients[c].public(self.leases) for c in changed.get(room, ())
+                         if c in self.clients and room in self.clients[c].rooms]
+                deltas[room] = {"type": "peers_delta", "room": room, "set": peers, "gone": sorted(gone.get(room, ()))}
+        for room, delta in deltas.items():
+            if delta["set"] or delta["gone"]:
+                self._send(self._members(room), encode(delta))
+        for room, by_client in moves.items():
+            recent = list(by_client.values())[-MAX_CURSORS:]
+            self._send(self._members(room), encode({"type": "cursors", "room": room, "moves": recent}))
+
+    async def _tick(self) -> None:
+        while True:
+            await asyncio.sleep(TICK_S)
+            try:
+                self._flush()
+            except Exception:
+                log.exception("live: batching tick failed; continuing")
 
     async def _reap(self) -> None:
         while True:
             await asyncio.sleep(1.0)
             now = time.monotonic()
             with self.lock:
-                expired = [k for k, lease in self.leases.items() if lease.expires < now]
-                for key in expired:
+                expired = [(k, self.clients.get(lease.client)) for k, lease in self.leases.items()
+                           if lease.expires < now]
+                for key, _ in expired:
                     del self.leases[key]
                 silent = [c for c in self.clients.values() if now - c.seen > PEER_TIMEOUT_S]
-            for key in expired:
-                self._announce_lease(key)
+            for key, holder in expired:
+                self._announce_lease(key, holder)
             for client in silent:
                 log.info("live: %s (%s) went silent; dropping", client.name, client.id)
-                self._put(client, {"type": "close"})
+                self._put(client, ("close", ""))
                 self._drop(client)
 
     # --- introspection -------------------------------------------------------------
