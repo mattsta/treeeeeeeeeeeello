@@ -21,7 +21,7 @@
   <div class="row actions">
     <span class="badge">{{ card.list_name }}</span>
     {% if card.closed %}<span class="badge">archived</span>{% endif %}
-    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">Trello ↗</a>{% endif %}
+    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">{{ card.source or "Trello" }} ↗</a>{% endif %}
   </div>
   {% else %}
   <form class="card-edit" hx-post="/c/{{ card.id }}/edit" hx-target="#panel" hx-swap="innerHTML">
@@ -60,7 +60,7 @@
     <button class="danger" hx-post="/c/{{ card.id }}/reset" hx-target="#panel"
             hx-confirm="Revert every local edit on this card?">Reset to Trello</button>
     {% endif %}
-    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">Trello ↗</a>{% endif %}
+    {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">{{ card.source or "Trello" }} ↗</a>{% endif %}
   </div>
   {% endif %}
 

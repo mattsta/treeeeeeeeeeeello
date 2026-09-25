@@ -1,0 +1,48 @@
+{
+  "format": "tix/1",
+  "source": {"key": "acme", "system": "github", "name": "Acme on GitHub", "url": "https://github.com/acme",
+             "exported_at": "2026-09-25T12:00:00Z"},
+  "complete": true,
+  "people": [
+    {"id": "octocat", "name": "Mona Lisa", "handle": "octocat"},
+    {"id": "hubot", "name": "Hubot", "handle": "hubot"}
+  ],
+  "workspaces": [{"id": "acme", "name": "Acme", "url": "https://github.com/acme"}],
+  "boards": [
+    {
+      "id": "acme/web", "workspace": "acme", "name": "acme/web", "url": "https://github.com/acme/web",
+      "description": "The public website", "updated_at": "2026-09-24T09:00:00Z", "people": ["octocat", "hubot"],
+      "labels": [{"id": "bug", "name": "bug", "color": "red"}, {"id": "ux", "name": "ux", "color": "purple"}],
+      "fields": [{"id": "points", "name": "Points", "type": "number"}],
+      "lists": [{"id": "triage", "name": "Triage"}, {"id": "doing", "name": "Doing"}, {"id": "done", "name": "Done"}],
+      "cards": [
+        {
+          "id": "acme/web#12", "ref": "web#12", "list": "doing", "name": "Login fails on Safari",
+          "description": "Steps:\n1. Open the site in Safari\n2. Log in\n\nThe session is lost after a reload.",
+          "created_at": "2026-09-01T10:00:00Z", "updated_at": "2026-09-20T08:00:00Z",
+          "url": "https://github.com/acme/web/issues/12", "labels": ["bug"], "people": ["octocat"],
+          "fields": {"points": 3},
+          "checklists": [{"id": "tasks", "name": "Tasks", "items": [
+            {"id": "t1", "name": "Reproduce", "done": true},
+            {"id": "t2", "name": "Fix the cookie flags", "done": false, "person": "octocat"}]}],
+          "comments": [{"id": "c1", "author": "hubot", "at": "2026-09-02T10:00:00Z", "text": "Confirmed on Safari 19."}],
+          "attachments": [{"id": "spec", "name": "login-spec.md", "file": "files/login-spec.md", "mime_type": "text/markdown"}]
+        },
+        {
+          "id": "acme/web#15", "ref": "web#15", "list": "triage", "name": "Dark mode colours are too faint",
+          "created_at": "2026-09-10T10:00:00Z", "labels": ["ux"], "due": "2026-10-01T00:00:00Z"
+        },
+        {
+          "id": "acme/web#9", "ref": "web#9", "list": "done", "name": "Add a sitemap", "closed": false,
+          "created_at": "2026-08-01T10:00:00Z", "updated_at": "2026-08-15T10:00:00Z"
+        }
+      ],
+      "events": [
+        {"id": "e1", "type": "created", "at": "2026-09-01T10:00:00Z", "card": "acme/web#12", "person": "octocat", "list": "triage"},
+        {"id": "e2", "type": "moved", "at": "2026-09-20T08:00:00Z", "card": "acme/web#12", "person": "octocat",
+         "from_list": "triage", "list": "doing"},
+        {"id": "e3", "type": "created", "at": "2026-09-10T10:00:00Z", "card": "acme/web#15", "person": "hubot"}
+      ]
+    }
+  ]
+}

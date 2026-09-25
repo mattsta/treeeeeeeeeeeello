@@ -20,7 +20,7 @@
   {% if c.cards %}
   <section class="section">
     <h2>Cards whose content was sent ({{ c.cards | length }})</h2>
-    <ul class="plain">{% for card in c.cards %}<li><a href="/r/{{ card.ref or card.card_id }}">{{ card.name }}</a> <code>{{ card.ref }}</code></li>{% endfor %}</ul>
+    <ul class="plain">{% for card in c.cards %}<li><a href="/r/{{ (card.ref or card.card_id) | urlencode }}">{{ card.name }}</a> <code>{{ card.ref }}</code></li>{% endfor %}</ul>
   </section>
   {% endif %}
 

@@ -541,6 +541,129 @@ def serve(
         procs.forget(name)
 
 
+# --- interchange (TIX): boards from any source ---------------------------------------
+
+tix_app = typer.Typer(no_args_is_help=True, help="TIX interchange: bring boards from other systems in (and out). "
+                                                 "See docs/INTERCHANGE.md.")
+app.add_typer(tix_app, name="interchange")
+
+
+def _print_problems(problems: list) -> None:
+    for p in problems:
+        colour = "red" if p.level == "error" else "yellow"
+        console.print(f"[{colour}]{p.level}[/{colour}] {p.pointer or '/'}: {p.message}")
+
+
+@tix_app.command("validate")
+def tix_validate(path: Annotated[Path, typer.Argument(help="A TIX document (*.tix.json).")],
+                 as_json: JsonOpt = False) -> None:
+    """Check a document against the schema and its references (exit 1 on errors)."""
+    from . import interchange
+
+    try:
+        problems = interchange.check(interchange.load(path), path.parent)
+    except interchange.InvalidDocument as exc:
+        problems = exc.problems
+    if as_json:
+        emit([{"level": p.level, "pointer": p.pointer, "message": p.message} for p in problems], True)
+    elif problems:
+        _print_problems(problems)
+    else:
+        console.print(f"{path}: valid {interchange.FORMAT}")
+    if any(p.level == "error" for p in problems):
+        raise typer.Exit(1)
+
+
+@tix_app.command("import")
+def tix_import(
+    path: Annotated[Path, typer.Argument(help="A TIX document, or the input of --from.")],
+    from_: Annotated[str | None, typer.Option("--from", help="Convert with this adapter first (see `interchange adapters`).")] = None,
+    option: Annotated[list[str] | None, typer.Option("--option", "-o", help="Adapter option key=value (repeatable).")] = None,
+    dry_run: Annotated[bool, typer.Option("--dry-run", help="Show what would be added, changed and removed; write nothing.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Import boards into the store: validated, idempotent, one run per import."""
+    from . import interchange
+    from .interchange import importer
+
+    config = state.config()
+    try:
+        doc, base_dir = _document(path, from_, option)
+        with Store(config.db_path) as store:
+            if dry_run:
+                result = importer.import_document(store, doc, config.data_dir, base_dir, dry_run=True)
+            else:
+                with store.sync_lock():
+                    result = importer.import_document(store, doc, config.data_dir, base_dir)
+    except interchange.InvalidDocument as exc:
+        _print_problems(exc.problems)
+        raise typer.Exit(1) from None
+    except SyncBusy as exc:
+        fail(str(exc))
+        return
+    if as_json:
+        emit(result, True)
+        return
+    d = result["diff"]
+    console.print(f"source [bold]{result['source']['key']}[/bold] ({result['source']['system']}): "
+                  f"{result['boards']} board(s)" + (" · dry run, nothing written" if dry_run else f" · run #{result['run']}"))
+    for bucket in ("added", "changed", "removed"):
+        if d[bucket]:
+            console.print(f"  {bucket}: " + ", ".join(f"{n} {k}" for k, n in sorted(d[bucket].items())))
+    console.print(f"  unchanged: {sum(d['unchanged'].values())} object(s)")
+    for w in result["warnings"]:
+        console.print(f"  [yellow]{w}[/yellow]")
+    if not dry_run:
+        console.print(f"  wrote {result['versions_added']} version(s), {result['tombstones']} removal(s), "
+                      f"{result['files_copied']} file(s)")
+
+
+@tix_app.command("export")
+def tix_export(
+    board: Annotated[list[str] | None, typer.Option("--board", help=f"Board to export (repeatable): {REF_HELP}.")] = None,
+    workspace: Annotated[str | None, typer.Option(help="Every open board of this workspace id.")] = None,
+    out: Annotated[Path, typer.Option("-o", "--out", help="Output file ('-' for stdout).")] = Path("-"),
+    key: Annotated[str, typer.Option(help="source.key for the document (namespaces ids when imported).")] = "export",
+    mirror_only: Annotated[bool, typer.Option("--mirror-only", help="Leave out local edits.")] = False,
+    files: Annotated[bool, typer.Option("--files/--no-files", help="Copy stored attachment files next to the document.")] = True,
+) -> None:
+    """Export boards (from any source) as a TIX document."""
+    from .interchange import exporter
+
+    conn = open_readonly()
+    ids: list[str] = []
+    for ref in board or []:
+        ids += query.board_scope(conn, ref) or []
+    if workspace:
+        ids += [r[0] for r in conn.execute("SELECT id FROM boards WHERE workspace_id = ? AND closed = 0 AND deleted = 0",
+                                           (workspace,))]
+    if not ids:
+        fail("choose boards: --board (repeatable) or --workspace")
+        return
+    files_dir = out.parent if files and str(out) != "-" else None
+    doc = exporter.export(conn, list(dict.fromkeys(ids)), key=key, local_edits=not mirror_only, files_dir=files_dir)
+    text = json.dumps(doc, indent=1, ensure_ascii=False)
+    if str(out) == "-":
+        print(text)
+    else:
+        out.write_text(text + "\n")
+        cards = sum(len(b["cards"]) for b in doc["boards"])
+        err.print(f"wrote {out}: {len(doc['boards'])} board(s), {cards} card(s)")
+
+
+def _document(path: Path, adapter_name: str | None, options: list[str] | None) -> tuple[dict, Path]:
+    """(TIX document, folder its relative file paths resolve against)."""
+    from . import interchange
+
+    if adapter_name is None:
+        return interchange.load(path), path.parent
+    from .interchange import adapters
+
+    adapter = adapters.get(adapter_name, state.config())
+    parsed = dict(o.split("=", 1) for o in options or [] if "=" in o)
+    return adapter.convert(path, parsed), (path if path.is_dir() else path.parent)
+
+
 # --- managed processes ------------------------------------------------------------
 
 procs_app = typer.Typer(no_args_is_help=True, help="Managed processes (web and embedding servers): list, stop, logs.")

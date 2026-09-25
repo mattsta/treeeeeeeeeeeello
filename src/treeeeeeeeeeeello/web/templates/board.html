@@ -4,7 +4,7 @@
 {% block main %}
 <div class="board-bar">
   <h1>{{ board.name }}</h1>
-  {% if board.url %}<a class="muted" href="{{ board.url }}" target="_blank" rel="noopener">open in Trello ↗</a>{% endif %}
+  {% if board.url %}<a class="muted" href="{{ board.url }}" target="_blank" rel="noopener">open in {{ board.source }} ↗</a>{% endif %}
   <form class="filters" hx-get="/b/{{ board.id }}/columns" hx-target="#columns" hx-swap="outerHTML"
         hx-trigger="input changed delay:250ms from:find input, change from:find select">
     <input type="search" name="q" value="{{ filters.q }}" placeholder="Filter cards…" aria-label="Filter cards by text">

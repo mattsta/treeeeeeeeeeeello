@@ -1,6 +1,8 @@
 """Project raw Trello objects into the current-state tables.
 
-This is the only place that knows how Trello JSON maps to columns. Because the
+This is the only place that knows how Trello JSON maps to columns (records from
+other sources arrive as TIX and are projected by interchange.project; `apply`
+chooses). Because the
 ledger keeps every raw version, changing this mapping is safe: edit it, then
 run `treeeeeeeeeeeello rebuild` to regenerate every current-state table.
 """
@@ -367,3 +369,14 @@ CURRENT_STATE_TABLES = (
     "attachments",
     "actions",
 )
+
+
+def apply(kind: str, conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> None:
+    """Project one ledger record: Trello JSON here, TIX records (marked "$tix": 1,
+    from any other source) by interchange.project. Both fill the same tables."""
+    if raw.get("$tix") == 1:
+        from .interchange.project import APPLY as TIX_APPLY
+
+        TIX_APPLY[kind](conn, raw, deleted)
+    else:
+        APPLY[kind](conn, raw, deleted)

@@ -24,6 +24,7 @@
       <a class="board-tile" href="/b/{{ b.id }}"
          style="--bg: {{ b.bg or '#3b6fb6' }}; --bg2: {{ b.bg2 or b.bg or '#3b6fb6' }}">
         <span class="board-name">{{ b.name }}</span>
+        {% if b.source %}<span class="badge board-source" title="Imported from {{ b.source }} (docs/INTERCHANGE.md)">{{ b.source }}</span>{% endif %}
         <span class="board-meta">
           {{ b.open_cards }} cards
           {% if b.local_changes %}<span class="badge local">{{ b.local_changes }} local</span>{% endif %}

@@ -244,7 +244,7 @@ class Store:
             " seq = excluded.seq, content_hash = excluded.content_hash, deleted = excluded.deleted",
             (kind, raw["id"], board_id, seq, digest, int(deleted)),
         )
-        normalize.APPLY[kind](self.conn, raw, deleted)
+        normalize.apply(kind, self.conn, raw, deleted)
         return RecordResult(changed=True, seq=seq)
 
     def tombstone_missing(self, board_id: str, kind: str, seen: Iterable[str], run_id: int) -> int:
@@ -282,9 +282,9 @@ class Store:
                         (content_hash(raw), kind, row["id"]),
                     )
                     # A tombstone still gets a row (marked deleted) so history joins work.
-                    normalize.APPLY[kind](conn, raw, False)
+                    normalize.apply(kind, conn, raw, False)
                     if row["deleted"]:
-                        normalize.APPLY[kind](conn, raw, True)
+                        normalize.apply(kind, conn, raw, True)
                     applied += 1
         return applied
 

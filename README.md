@@ -389,6 +389,28 @@ conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
 
+## Other sources (TIX interchange)
+
+Boards from other systems live next to Trello's, with the same boards, live
+editing, reports, explorer, search, curation and audit. A translator turns a
+source into one JSON document in the **TIX** format (spec:
+[docs/INTERCHANGE.md](docs/INTERCHANGE.md); schema:
+`src/treeeeeeeeeeeello/interchange/schema.json`; example:
+[docs/examples/acme.tix.json](docs/examples/acme.tix.json)). The importer
+records it in the same versioned ledger as Trello syncs.
+
+```sh
+uv run treeeeeeeeeeeello interchange validate docs/examples/acme.tix.json   # schema + references, with JSON pointers
+uv run treeeeeeeeeeeello interchange import docs/examples/acme.tix.json --dry-run
+uv run treeeeeeeeeeeello interchange import docs/examples/acme.tix.json     # idempotent; one audited run
+uv run treeeeeeeeeeeello interchange export --board "Kitchen Redo" -o kitchen.tix.json   # any board, any source
+```
+
+Imports can't collide: ids are namespaced by the source's key and made
+URL-safe. Re-importing the same document writes nothing. A `complete`
+document removes what disappeared from its boards (kept in the ledger).
+Imported boards show their source ("open in Acme on GitHub ↗").
+
 ## Operating it
 
 - **`/ops`** (top bar) shows what the server is doing, refreshing every 3 s:

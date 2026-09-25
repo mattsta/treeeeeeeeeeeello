@@ -223,11 +223,11 @@
   // Deep links: /b/<board>#card=<id> reopens that card's panel;
   // /b/<board>#list=<id> scrolls to that list and highlights it.
   function openFromHash() {
-    var m = location.hash.match(/^#card=([\w-]+)$/);
+    var m = location.hash.match(/^#card=([\w:.~-]+)$/);
     if (m && document.getElementById("panel") && document.getElementById("panel").classList.contains("panel")) {
       htmx.ajax("GET", "/c/" + m[1], { target: "#panel", swap: "innerHTML" });
     }
-    var l = location.hash.match(/^#list=([\w-]+)$/);
+    var l = location.hash.match(/^#list=([\w:.~-]+)$/);
     var column = l && document.getElementById("list-" + l[1]);
     if (column) {
       column.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });

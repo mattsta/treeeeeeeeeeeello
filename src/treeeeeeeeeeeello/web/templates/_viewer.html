@@ -5,7 +5,7 @@
       <span class="kind-icon" aria-hidden="true">{{ kind_icon(a.kind) }}</span>
       <div>
         <div class="name">{{ a.name }}</div>
-        <div class="muted small"><a href="/r/{{ v.card_ref }}" title="Open the card">{{ v.card_name }}</a> <code>{{ v.card_ref }}</code> · {{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %} · {{ v.position }}</div>
+        <div class="muted small"><a href="/r/{{ v.card_ref | urlencode }}" title="Open the card">{{ v.card_name }}</a> <code>{{ v.card_ref }}</code> · {{ a.kind }}{% if a.bytes %} · {{ a.bytes | filesizeformat }}{% endif %} · {{ v.position }}</div>
       </div>
     </div>
     <div class="viewer-actions">
@@ -34,7 +34,7 @@
     <div class="viewer-empty">
       <p><b>Can't show this file.</b> {{ v.error }}.</p>
       <p class="muted small">Attachment files are stored by <code>treeeeeeeeeeeello fetch-all --attachments</code>.</p>
-      {% if a.trello_url %}<p><a href="{{ a.trello_url }}" target="_blank" rel="noopener">View on Trello ↗</a></p>{% endif %}
+      {% if a.trello_url %}<p><a href="{{ a.trello_url }}" target="_blank" rel="noopener">Open the original ↗</a></p>{% endif %}
     </div>
     {% elif a.kind == "markdown" %}
     <article class="md doc rendered-view" data-view="rendered">{{ v.html | safe }}</article>

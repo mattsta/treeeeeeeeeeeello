@@ -41,7 +41,8 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
         " (SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.closed = 0) AS open_cards,"
         " (SELECT count(*) FROM local_patches p WHERE p.board_id = b.id) AS local_changes,"
         " json_extract(b.raw, '$.prefs.backgroundColor') AS bg,"
-        " json_extract(b.raw, '$.prefs.backgroundBottomColor') AS bg2"
+        " json_extract(b.raw, '$.prefs.backgroundBottomColor') AS bg2,"
+        " json_extract(b.raw, '$.\"$source\".name') AS source"
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
         " WHERE b.deleted = 0 AND b.closed = 0 ORDER BY b.date_last_activity DESC NULLS LAST",
     )
@@ -67,6 +68,7 @@ def board_header(conn: sqlite3.Connection, board_id: str) -> Record:
     if not rows:
         raise LookupError(f"no board {board_id!r}")
     board = rows[0]
+    board["source"] = source_name(conn, board_id)
     board["labels"] = query.rows(
         conn, "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0 ORDER BY name, color",
         (board_id,),
@@ -194,6 +196,14 @@ def board_columns(conn: sqlite3.Connection, board_id: str, filters: BoardFilters
     return lists
 
 
+def source_name(conn: sqlite3.Connection, board_id: str | None) -> str:
+    """What system a board comes from: Trello, or the name of the source it was
+    imported from (docs/INTERCHANGE.md)."""
+    row = conn.execute("""SELECT json_extract(raw, '$."$source".name') FROM boards WHERE id = ?""",
+                       (board_id,)).fetchone()
+    return (row[0] if row else None) or "Trello"
+
+
 def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Record:
     card = layer.card(card_id)
     card["list_name"] = (query.rows(conn, "SELECT name FROM lists WHERE id = ?", (card["list_id"],)) or [{}])[0].get(
@@ -203,6 +213,7 @@ def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Rec
     card["workspace_id"], card["workspace_name"] = ws.get("id"), ws.get("display_name")
     card["board_name"] = (query.rows(conn, "SELECT name FROM boards WHERE id = ?", (card["board_id"],)) or [{}])[
         0].get("name")
+    card["source"] = source_name(conn, card["board_id"])
     card["lists"] = query.rows(
         conn, "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
         (card["board_id"],),

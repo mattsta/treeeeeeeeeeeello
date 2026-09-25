@@ -1,0 +1,128 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/mattsta/treeeeeeeeeeeello/tix-1.schema.json",
+  "title": "TIX 1: tasks interchange format",
+  "description": "One document of boards, lists and cards from any source. See docs/INTERCHANGE.md.",
+  "type": "object",
+  "required": ["format", "source", "boards"],
+  "additionalProperties": false,
+  "properties": {
+    "format": {"const": "tix/1"},
+    "source": {
+      "type": "object",
+      "required": ["key", "system"],
+      "additionalProperties": false,
+      "properties": {
+        "key": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]{0,31}$",
+                "description": "Short, stable namespace for this source's ids (e.g. gh, jira-acme)."},
+        "system": {"type": "string", "minLength": 1, "description": "What the source is: github, jira, csv, …"},
+        "name": {"type": "string"},
+        "url": {"type": "string"},
+        "exported_at": {"$ref": "#/$defs/time"},
+        "x": {"$ref": "#/$defs/x"}
+      }
+    },
+    "complete": {"type": "boolean", "default": false,
+                 "description": "Every included board is listed in full: missing objects of those boards are removed."},
+    "people": {"type": "array", "items": {"$ref": "#/$defs/person"}},
+    "workspaces": {"type": "array", "items": {"$ref": "#/$defs/workspace"}},
+    "boards": {"type": "array", "items": {"$ref": "#/$defs/board"}},
+    "x": {"$ref": "#/$defs/x"}
+  },
+  "$defs": {
+    "id": {"type": ["string", "integer"], "minLength": 1},
+    "ids": {"type": "array", "items": {"$ref": "#/$defs/id"}},
+    "time": {"type": ["string", "null"],
+             "pattern": "^\\d{4}-\\d{2}-\\d{2}(T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:?\\d{2})?)?$"},
+    "x": {"type": "object", "description": "Source-specific extras: kept, not shown."},
+    "color": {"type": ["string", "null"]},
+    "person": {
+      "type": "object", "required": ["id"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "handle": {"type": "string"},
+                     "x": {"$ref": "#/$defs/x"}}
+    },
+    "workspace": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "url": {"type": "string"},
+                     "x": {"$ref": "#/$defs/x"}}
+    },
+    "label": {
+      "type": "object", "required": ["id"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": ["string", "null"]},
+                     "color": {"$ref": "#/$defs/color"}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "field": {
+      "type": "object", "required": ["id", "name", "type"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"},
+                     "type": {"enum": ["text", "number", "date", "checkbox", "list"]}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "list": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "position": {"type": "number"},
+                     "closed": {"type": "boolean"}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "item": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "done": {"type": "boolean"},
+                     "due": {"$ref": "#/$defs/time"}, "person": {"$ref": "#/$defs/id"},
+                     "position": {"type": "number"}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "checklist": {
+      "type": "object", "required": ["id"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "position": {"type": "number"},
+                     "items": {"type": "array", "items": {"$ref": "#/$defs/item"}}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "comment": {
+      "type": "object", "required": ["id", "text"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "text": {"type": "string"}, "author": {"$ref": "#/$defs/id"},
+                     "at": {"$ref": "#/$defs/time"}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "attachment": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {"id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "url": {"type": "string"},
+                     "file": {"type": "string", "description": "Path relative to the document: copied into the store."},
+                     "mime_type": {"type": "string"}, "bytes": {"type": "integer", "minimum": 0},
+                     "at": {"$ref": "#/$defs/time"}, "x": {"$ref": "#/$defs/x"}}
+    },
+    "card": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "list": {"$ref": "#/$defs/id"},
+        "ref": {"type": "string"}, "description": {"type": ["string", "null"]}, "position": {"type": "number"},
+        "closed": {"type": "boolean"}, "created_at": {"$ref": "#/$defs/time"}, "updated_at": {"$ref": "#/$defs/time"},
+        "start": {"$ref": "#/$defs/time"}, "due": {"$ref": "#/$defs/time"}, "due_done": {"type": "boolean"},
+        "url": {"type": ["string", "null"]}, "labels": {"$ref": "#/$defs/ids"}, "people": {"$ref": "#/$defs/ids"},
+        "fields": {"type": "object"},
+        "checklists": {"type": "array", "items": {"$ref": "#/$defs/checklist"}},
+        "comments": {"type": "array", "items": {"$ref": "#/$defs/comment"}},
+        "attachments": {"type": "array", "items": {"$ref": "#/$defs/attachment"}},
+        "x": {"$ref": "#/$defs/x"}
+      }
+    },
+    "event": {
+      "type": "object", "required": ["id", "type", "at"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "type": {"enum": ["created", "moved", "edited", "archived", "unarchived", "commented", "checked", "other"]},
+        "at": {"$ref": "#/$defs/time"}, "card": {"$ref": "#/$defs/id"}, "person": {"$ref": "#/$defs/id"},
+        "list": {"$ref": "#/$defs/id"}, "from_list": {"$ref": "#/$defs/id"}, "text": {"type": "string"},
+        "x": {"$ref": "#/$defs/x"}
+      }
+    },
+    "board": {
+      "type": "object", "required": ["id", "name"], "additionalProperties": false,
+      "properties": {
+        "id": {"$ref": "#/$defs/id"}, "name": {"type": "string"}, "workspace": {"$ref": "#/$defs/id"},
+        "description": {"type": ["string", "null"]}, "url": {"type": ["string", "null"]}, "closed": {"type": "boolean"},
+        "updated_at": {"$ref": "#/$defs/time"}, "complete": {"type": "boolean"},
+        "people": {"$ref": "#/$defs/ids"},
+        "labels": {"type": "array", "items": {"$ref": "#/$defs/label"}},
+        "fields": {"type": "array", "items": {"$ref": "#/$defs/field"}},
+        "lists": {"type": "array", "items": {"$ref": "#/$defs/list"}},
+        "cards": {"type": "array", "items": {"$ref": "#/$defs/card"}},
+        "events": {"type": "array", "items": {"$ref": "#/$defs/event"}},
+        "x": {"$ref": "#/$defs/x"}
+      }
+    }
+  }
+}

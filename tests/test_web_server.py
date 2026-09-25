@@ -85,10 +85,16 @@ def test_every_kind_of_page_renders(web_server: WebServer) -> None:
     layer = LocalLayer(store.conn, actor="test")
     seed(store.conn)
     layer.update("card", "c1", name="edited locally")  # the audit page has something to show
+    from treeeeeeeeeeeello.interchange import importer, load  # an imported source, next to the Trello-shaped one
+
+    example = Path(__file__).parent.parent / "docs" / "examples" / "acme.tix.json"
+    importer.import_document(store, load(example), web_server.data_dir, example.parent)
     store.conn.close()
-    result = smoke.crawl(web_server.url, max_pages=200)
+    result = smoke.crawl(web_server.url, max_pages=250, per_pattern=4)
     summary = result.summary()
     assert summary["failures"] == [], summary["failures"]
     urls = [c["url"] for c in result.checked]
+    assert any(u.startswith("/b/acme:") for u in urls), "the imported board was not reached"
+    assert any(u.startswith("/c/acme:") for u in urls), "an imported card was not reached"
     for prefix in ("/b/", "/c/", "/report/cards?", "/s/", "/audit", "/jobs", "/ops", "/metrics", "/eval", "/explore"):
         assert any(u.startswith(prefix) for u in urls), f"no {prefix}… page was reached; saw {urls}"
