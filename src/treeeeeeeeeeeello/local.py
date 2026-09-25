@@ -39,11 +39,17 @@ class LocalNotFound(LocalError, LookupError):
 
 
 class LocalLayer:
-    def __init__(self, conn: sqlite3.Connection, actor: str = "local", init_schema: bool = True):
+    def __init__(self, conn: sqlite3.Connection, actor: str = "local", init_schema: bool = True,
+                 session: str | None = None):
         self.conn = conn
         self.actor = actor
+        self.session = session  # live client id of the web page making edits (see web/live.py)
         if init_schema:
             conn.executescript(resources.files(__package__).joinpath("local_schema.sql").read_text())
+            columns = {r[1] for r in conn.execute("PRAGMA table_info(local_ops)")}
+            if "session" not in columns:  # stores created before live boards
+                conn.execute("ALTER TABLE local_ops ADD COLUMN session TEXT")
+                conn.commit()
 
     @contextmanager
     def _tx(self) -> Iterator[None]:
@@ -157,9 +163,10 @@ class LocalLayer:
                 payload: Record, base: Record) -> int:
         with self._tx():
             cur = self.conn.execute(
-                "INSERT INTO local_ops (at, actor, op, kind, target_id, board_id, payload, base)"
-                " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                (utcnow(), self.actor, op, kind, target_id, board_id, json.dumps(payload), json.dumps(base)),
+                "INSERT INTO local_ops (at, actor, op, kind, target_id, board_id, payload, base, session)"
+                " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                (utcnow(), self.actor, op, kind, target_id, board_id, json.dumps(payload), json.dumps(base),
+                 self.session),
             )
             self._refold()
         return int(cur.lastrowid or 0)

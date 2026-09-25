@@ -40,9 +40,18 @@
         touchStartThreshold: DRAG_TOLERANCE_PX,
         delay: DRAG_TOUCH_HOLD_MS,
         delayOnTouchOnly: true,
-        onStart: function () { document.body.classList.add("dragging"); },
+        // A card someone else is moving or editing on a live board cannot be picked up.
+        filter: ".live-locked",
+        preventOnFilter: false,
+        onStart: function (evt) {
+          document.body.classList.add("dragging");
+          liveDrag("start", evt.item);
+        },
+        // Only when the drop slot changes: a few messages per second at most (live boards).
+        onChange: function (evt) { liveDrag("over", evt.item, evt.to.dataset.listId, evt.newIndex); },
         onEnd: function (evt) {
           document.body.classList.remove("dragging");
+          liveDrag("end", evt.item);
           suppressClickUntil = Date.now() + 250; // the drop's trailing click must not open the card
           if (evt.from === evt.to && evt.oldIndex === evt.newIndex) return;
           var tile = evt.item;
@@ -63,12 +72,20 @@
     });
   }
 
+  // Drag phases for live boards (live.js shares them with everyone on this board).
+  function liveDrag(phase, tile, listId, index) {
+    document.dispatchEvent(new CustomEvent("live:drag", {
+      detail: { phase: phase, card: tile.dataset.id, list: listId, index: index },
+    }));
+  }
+
   function updateCounts() {
     document.querySelectorAll(".column").forEach(function (col) {
       var count = col.querySelector(".count");
       if (count) count.textContent = col.querySelectorAll(".cards > .tile").length;
     });
   }
+  window.updateCounts = updateCounts;
 
   window.closePanel = function () {
     var panel = document.getElementById("panel");

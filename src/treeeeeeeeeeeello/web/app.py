@@ -16,13 +16,14 @@ import time
 import traceback
 import uuid
 from collections.abc import Iterator
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 from typing import Annotated, Any
-from urllib.parse import quote
+from urllib.parse import quote, unquote
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Request, WebSocket
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -45,7 +46,7 @@ from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
 from ..plugins.vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE
 from ..store import SchemaOutdated, Store, connect, ensure_schema
-from . import runner, timefmt, views
+from . import live, runner, timefmt, views
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
@@ -94,13 +95,20 @@ def get_ctx(request: Request) -> Iterator[Ctx]:
     mode the connection itself is opened read-only, so SQLite refuses writes."""
     state = request.app.state
     conn = connect(state.config.db_path, check_same_thread=False, read_only=state.read_only)
+    name = unquote(request.headers.get("x-live-name", "")).strip()[:40]
     try:
-        yield Ctx(conn, LocalLayer(conn, actor="web", init_schema=False))
+        yield Ctx(conn, LocalLayer(conn, actor=f"web:{name}" if name else "web", init_schema=False,
+                                   session=live_client(request)))
     finally:
         conn.close()
 
 
 DB = Annotated[Ctx, Depends(get_ctx)]
+
+
+def live_client(request: Request) -> str | None:
+    """The live client id of the page making a request (see web/live.py), if any."""
+    return request.headers.get("x-live-client", "")[:64] or None
 
 SAFE_METHODS = {"GET", "HEAD", "OPTIONS"}
 CANCEL_PATH = re.compile(r"/jobs/\d+/cancel")  # changes nothing in the store: allowed read-only
@@ -125,7 +133,18 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             LocalLayer(store.conn)
             plugin_synthetic.seed_starters(store.conn)  # only if none exist yet
 
-    app = FastAPI(title="treeeeeeeeeeeello", docs_url="/api/docs", redoc_url=None)
+    hub = live.Hub(config.db_path, describe=lambda conn, row: describe_op(conn, row))
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        await hub.start()
+        try:
+            yield
+        finally:
+            await hub.stop()
+
+    app = FastAPI(title="treeeeeeeeeeeello", docs_url="/api/docs", redoc_url=None, lifespan=lifespan)
+    app.state.hub = hub
     app.state.config = config
     app.state.read_only = read_only
 
@@ -134,7 +153,10 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         """Server-side lock: in read-only mode no mutating request reaches a route."""
         if read_only and request.method not in SAFE_METHODS and not CANCEL_PATH.fullmatch(request.url.path):
             return JSONResponse({"detail": READ_ONLY_DETAIL}, status_code=403)
-        return await call_next(request)
+        response = await call_next(request)
+        if request.method not in SAFE_METHODS:
+            hub.poke()  # anything written to the op log goes out to live pages now, not at the next poll
+        return response
 
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
     templates = Jinja2Templates(directory=HERE / "templates")
@@ -144,6 +166,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
     templates.env.filters["trello_md"] = lambda text: Markup(markdown.render(text, trello=True))
     syncer = SyncRunner(config, env_file)
+    syncer.on_finished = lambda: hub.notify_all({"type": "resync", "why": "the Trello mirror was synced"})
     setup_logging(config.data_dir / "logs" / "server.log")
     logging.getLogger("uvicorn.access").addFilter(QuietPolls())
     jobs = JobQueue(config.db_path, read_only)
@@ -191,6 +214,14 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     def jobs_page(request: Request):
         page = "_jobs_table.html" if is_htmx(request) else "jobs.html"
         return render(request, page, jobs=[j.view() for j in jobs.recent()], sync=syncer.status)
+
+    @app.websocket("/live")
+    async def live_socket(ws: WebSocket):
+        await hub.serve(ws)
+
+    @app.get("/live/status.json")
+    def live_status():
+        return hub.status()
 
     @app.get("/procs", response_class=HTMLResponse)
     def procs_fragment(request: Request):
@@ -269,6 +300,61 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
             tile=views.card_tile(ctx.conn, card_id),
             headers={"HX-Trigger": "localChanged, boardChanged" if relayout else "localChanged"},
         )
+
+    def leased(request: Request, card_id: str, *fields: str) -> None:
+        """Refuse an edit (409) touching a field another live page is editing."""
+        try:
+            hub.check([f"card:{card_id}:{f}" for f in fields], live_client(request))
+        except live.Locked as exc:
+            raise HTTPException(409, str(exc)) from exc
+
+    def describe_op(conn: sqlite3.Connection, row: sqlite3.Row) -> list[tuple[list[str], dict]]:
+        """One op-log row → the live message for the card it changed: what happened,
+        where the card now sits (the card it follows), and its re-rendered tile."""
+        op, kind, target = row["op"], row["kind"], row["target_id"]
+        payload = json.loads(row["payload"])
+        what = None
+        if op == "revert":
+            original = conn.execute("SELECT kind, target_id FROM local_ops WHERE id = ?", (payload["op_id"],)).fetchone()
+            if original is None:
+                return []
+            kind, target, what = original["kind"], original["target_id"], "reverted"
+        if kind == "check_item":
+            found = conn.execute("SELECT card_id FROM check_items WHERE id = ?", (target,)).fetchone()
+            if found is None:
+                return []
+            card_id, what = found[0], what or "checked"
+        elif kind == "card":
+            card_id = target
+        else:
+            return []
+        if what is None:
+            fields = set(payload)
+            what = {"create_card": "created", "note": "noted"}.get(op) or (
+                "moved" if fields & {"list_id", "pos"} else
+                ("archived" if payload.get("closed") else "unarchived") if "closed" in fields else "edited")
+        card = conn.execute("SELECT id, board_id, list_id, closed, pos FROM eff_cards WHERE id = ?",
+                            (card_id,)).fetchone()
+        session = row["session"] if "session" in row.keys() else None
+        actor = row["actor"]
+        name = actor.split(":", 1)[1] if actor.startswith("web:") else ("CLI" if actor == "cli" else actor)
+        by = {"client": session, "name": name, "colour": live.colour_for(name)}
+        if session and (client := hub.clients.get(session)) is not None:
+            by = client.who()
+        message: dict[str, Any] = {"type": "op", "what": what, "card": card_id, "by": by, "fields": sorted(payload)
+                                   if op == "update" else [], "board": card["board_id"] if card else row["board_id"]}
+        if card is None:  # a reset local card no longer exists
+            message |= {"visible": False, "tile": None, "list": None, "after": None, "closed": True}
+        else:
+            after = None
+            if not card["closed"]:
+                prev = conn.execute("SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0 AND pos < ?"
+                                    " ORDER BY pos DESC LIMIT 1", (card["list_id"], card["pos"])).fetchone()
+                after = prev[0] if prev else None
+            tile = templates.get_template("_card_tile.html").render(card=views.card_tile(conn, card_id))
+            message |= {"visible": not card["closed"], "closed": bool(card["closed"]), "tile": tile,
+                        "list": card["list_id"], "after": after}
+        return [([f"board:{message['board']}", f"card:{card_id}"], message)]
 
     def guard(fn):  # map domain errors to HTTP errors
         try:
@@ -557,12 +643,14 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         changed = {k: v for k, v in (("name", name.strip()), ("description", description))
                    if v != (current[k] or "")}
         if changed:
+            leased(request, card_id, *changed)
             guard(lambda: ctx.layer.update("card", card_id, **changed))
         return card_update(request, ctx, card_id)
 
     @app.post("/c/{card_id}/archive", response_class=HTMLResponse)
     def archive_card(request: Request, ctx: DB, card_id: str):
         current = guard(lambda: ctx.layer.card(card_id))
+        leased(request, card_id, "position")
         ctx.layer.update("card", card_id, closed=0 if current["closed"] else 1)
         return card_update(request, ctx, card_id, relayout=True)
 
@@ -571,6 +659,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         """Panel move: to the bottom of another list."""
         current = guard(lambda: ctx.layer.card(card_id))
         if list_id != current["list_id"]:
+            leased(request, card_id, "position")
             last = ctx.conn.execute(
                 "SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0 ORDER BY pos DESC LIMIT 1", (list_id,)
             ).fetchone()
@@ -578,8 +667,9 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         return card_update(request, ctx, card_id, relayout=True)
 
     @app.post("/c/{card_id}/move")
-    def move_card(ctx: DB, card_id: str, list_id: Annotated[str, Form()],
+    def move_card(request: Request, ctx: DB, card_id: str, list_id: Annotated[str, Form()],
                   prev_id: Annotated[str, Form()] = "", next_id: Annotated[str, Form()] = ""):
+        leased(request, card_id, "position")
         guard(lambda: ctx.layer.move_card(card_id, list_id, prev_id or None, next_id or None))
         return Response(status_code=204, headers={"HX-Trigger": "localChanged"})
 
@@ -591,6 +681,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
 
     @app.post("/c/{card_id}/reset", response_class=HTMLResponse)
     def reset_card(request: Request, ctx: DB, card_id: str):
+        leased(request, card_id, "name", "description", "position")
         guard(lambda: ctx.layer.reset("card", card_id))
         if card_id.startswith("local-"):  # a reset local card no longer exists
             return HTMLResponse("", headers={"HX-Trigger": "localChanged, boardChanged, closePanel"})

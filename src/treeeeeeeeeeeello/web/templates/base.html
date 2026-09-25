@@ -12,6 +12,7 @@
   <script src="/static/vendor/htmx.min.js" defer></script>
   <script src="/static/vendor/Sortable.min.js" defer></script>
   <script src="/static/app.js" defer></script>
+  <script src="/static/live.js" defer></script>
 </head>
 <body hx-headers='{"X-Requested-With": "htmx"}' {% if read_only %}data-read-only{% endif %} {% block body_attrs %}{% endblock %}>
   <header class="topbar">
@@ -35,6 +36,7 @@
       <input name="q" type="search" placeholder="Search or jump to a card, ref, or file  ·  /"
              autocomplete="off" value="{{ s.q if s is defined else '' }}">
     </form>
+    <div id="live" class="live" hidden aria-label="Who else is here"></div>
     <div id="sync" class="sync">
       {% include "_sync_status.html" %}
     </div>

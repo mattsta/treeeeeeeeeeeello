@@ -542,3 +542,57 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 @media (max-width: 700px) { .bar-cell { display: none; } .report-actions input[type=search] { min-width: 0; flex: 1; } }
 .report-page i.zero { font-style: normal; color: var(--muted); }
 .report-stats .stat b a:hover { text-decoration: underline; }
+
+/* Live boards: presence, leases, remote drags and cursors (docs/LIVE.md).
+   --live-colour is the other person's colour; text stays in text tokens. */
+.live { display: flex; align-items: center; gap: 4px; margin-left: 8px; }
+.live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warn); margin-right: 4px; }
+.live-dot.on { background: var(--ok); }
+.live-avatar {
+  display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+  color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .02em; box-shadow: 0 0 0 2px var(--surface);
+  user-select: none;
+}
+.live-avatar.me { cursor: pointer; outline: 1px dashed var(--muted); outline-offset: 2px; }
+.live-avatar.small { width: 16px; height: 16px; font-size: 8px; box-shadow: 0 0 0 1px var(--surface); }
+.tile { position: relative; }
+.live-viewers { position: absolute; top: -6px; right: -4px; display: flex; gap: 1px; }
+.tile.live-locked, .tile.live-dragged { outline: 2px solid var(--live-colour); outline-offset: 1px; opacity: .6; cursor: not-allowed; }
+.tile.live-editing { outline: 2px dashed var(--live-colour); outline-offset: 1px; }
+.live-tag {
+  position: absolute; bottom: -8px; right: 6px; background: var(--live-colour, var(--accent)); color: #fff;
+  font-size: 10px; padding: 0 6px; border-radius: 6px; white-space: nowrap; pointer-events: none;
+}
+.live-tag.fading { animation: live-fade 2.5s ease-in forwards; }
+@keyframes live-fade { 0%, 70% { opacity: 1; } 100% { opacity: 0; } }
+.tile.live-flash { animation: live-flash 1.4s ease-out; }
+@keyframes live-flash { 0% { box-shadow: 0 0 0 3px var(--live-colour); } 100% { box-shadow: var(--shadow); } }
+.live-ghost {
+  border: 2px dashed var(--live-colour); border-radius: 8px; min-height: 36px; margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: center; font-size: 11px; color: var(--muted);
+  background: color-mix(in srgb, var(--live-colour) 10%, transparent);
+}
+.columns { position: relative; }
+.live-cursor {
+  position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; z-index: 5;
+  transition: transform 80ms linear;
+}
+.live-cursor::before {
+  content: ""; position: absolute; left: -2px; top: -2px; width: 0; height: 0;
+  border-left: 7px solid var(--live-colour); border-top: 7px solid var(--live-colour);
+  border-right: 7px solid transparent; border-bottom: 7px solid transparent; border-radius: 2px;
+}
+.live-cursor-name {
+  position: absolute; left: 10px; top: 10px; background: var(--live-colour); color: #fff; font-size: 10px;
+  padding: 1px 6px; border-radius: 6px; white-space: nowrap;
+}
+.live-held {
+  font-size: 12px; margin: 4px 0; padding: 3px 8px; border-left: 3px solid var(--live-colour);
+  background: var(--surface-2); border-radius: 4px;
+}
+.live-stale { font-size: 12px; margin: 6px 0; padding: 6px 8px; background: var(--warn-soft); border-radius: 6px; }
+@media (prefers-reduced-motion: reduce) {
+  .tile.live-flash, .live-tag.fading { animation: none; }
+  .live-cursor { transition: none; }
+}
+.description-view.live-readonly { pointer-events: none; opacity: .75; }

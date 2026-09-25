@@ -18,7 +18,8 @@ CREATE TABLE IF NOT EXISTS local_ops (
     target_id  TEXT NOT NULL,
     board_id   TEXT,
     payload    TEXT NOT NULL,      -- JSON: fields set, note text, or reverted op id
-    base       TEXT NOT NULL       -- JSON: mirror values of those fields at edit time
+    base       TEXT NOT NULL,      -- JSON: mirror values of those fields at edit time
+    session    TEXT                -- the web page (live client id) that made the edit, if any
 );
 CREATE INDEX IF NOT EXISTS local_ops_target ON local_ops(kind, target_id);
 

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -33,6 +34,7 @@ class SyncRunner:
         self.env_file = env_file
         self.status = SyncStatus()
         self._lock = threading.Lock()
+        self.on_finished: Callable[[], None] = lambda: None  # e.g. live pages refetch the new mirror
 
     def start(self, workspaces: list[str] | None = None, full: bool = False) -> bool:
         with self._lock:
@@ -67,3 +69,4 @@ class SyncRunner:
         finally:
             self.status.running = False
             self.status.finished_at = utcnow()
+            self.on_finished()

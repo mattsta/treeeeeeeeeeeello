@@ -145,6 +145,19 @@ page.
   stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   list like the explorer workbench: ↑/↓ or j/k step through it with the card
   panel following, and you can filter, sort, download CSV or copy refs.
+- **Live boards:** everyone on the same board sees, as it happens:
+  - who else is there (avatars in the top bar; click your own to change your
+    name) and which card each person has open;
+  - a card being dragged: ringed in the mover's colour, with a ghost slot where
+    it would land;
+  - other people's cursors, and every committed change (the tile moves or
+    updates in place, flashing the author's name).
+
+  A field someone is actively editing is leased to them: others see "✎ Ada is
+  editing the description", and the server refuses conflicting writes (409).
+  Going idle for 45 s, saving, or closing the tab releases the field. Edits
+  made from the CLI are broadcast too, and the op log records who made each
+  web edit. Protocol, rules and diagrams: [docs/LIVE.md](docs/LIVE.md).
 - **Sync now** runs a read-only incremental sync in the background.
 - **Jobs:** everything slow (embedding, chunking, clustering, model comparison,
   sweeps, semantic search, synthetic-board builds) runs as a background job,
