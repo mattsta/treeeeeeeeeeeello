@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% block title %}Sources · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page sources-page">
+  <h1>Sources</h1>
+  <p class="muted">Every system boards come from. Trello is synced; the rest are imported as
+    <a href="https://github.com/mattsta/treeeeeeeeeeeello/blob/main/docs/INTERCHANGE.md">TIX</a> documents, directly or through an
+    adapter. All of them get the same boards, live editing, reports, explorer, search and audit.</p>
+
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>source</th><th>system</th><th class="num">boards</th><th class="num">open cards</th><th>last sync or import</th></tr>
+    {% for s in sources %}
+    <tr>
+      <td><b>{{ s.name }}</b> <code>{{ s.key }}</code></td>
+      <td>{{ s.system }}</td>
+      <td class="num"><details><summary>{{ s.boards }}</summary>
+        {% for b in s.board_list[:30] %}<div><a href="/b/{{ b.id }}">{{ b.name }}</a></div>{% endfor %}</details></td>
+      <td class="num">{{ s.open_cards }}</td>
+      <td>{% if s.last_run %}{{ s.last_run.started_at | ts }} · <span class="badge {{ 'warn' if s.last_run.status == 'failed' }}">{{ s.last_run.status }}</span>
+        {% if s.last_run.versions_added is not none %}<span class="muted">{{ s.last_run.versions_added }} version(s)</span>{% endif %}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+
+  {% if not read_only %}
+  <section class="section">
+    <h2>Import</h2>
+    <form class="source-upload" hx-post="/sources/upload" hx-encoding="multipart/form-data" hx-target="#source-result"
+          hx-swap="innerHTML">
+      <label>file <input type="file" name="file" required></label>
+      <label>format
+        <select name="adapter">
+          <option value="tix">TIX document (.tix.json, or a .zip with its files)</option>
+          {% for a in adapters %}<option value="{{ a.name }}">{{ a.name }}: {{ a.description }}</option>{% endfor %}
+        </select></label>
+      <label>options <input name="options" placeholder="key=value, key=value (see the adapter's options)" size="40"></label>
+      <button type="submit" class="primary">Preview</button>
+    </form>
+    <p class="muted small">Nothing is written until you confirm: the preview shows what would be added, changed and removed.
+      Imports are idempotent (the same file twice changes nothing) and appear in the audit as runs.
+      From the terminal: <code>treeeeeeeeeeeello interchange import --from github issues.json</code>.</p>
+    <div id="source-result"></div>
+  </section>
+  {% endif %}
+
+  {% if uploads %}
+  <section class="section">
+    <h2>Recent uploads <span class="muted small">kept in data/imports, so they can be imported again</span></h2>
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>file</th><th>format</th><th>uploaded</th><th></th></tr>
+      {% for u in uploads %}
+      <tr><td>{{ u.file }}</td><td>{{ u.adapter }}{% if u.options %} <span class="muted">{{ u.options }}</span>{% endif %}</td>
+        <td>{{ u.uploaded_at | ts }}</td>
+        <td>{% if not read_only %}<button class="small" hx-get="/sources/preview/{{ u.id }}" hx-target="#source-result"
+              hx-swap="innerHTML">Preview again</button>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+  </section>
+  {% endif %}
+</div>
+{% endblock %}

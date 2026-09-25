@@ -98,3 +98,58 @@ def test_every_kind_of_page_renders(web_server: WebServer) -> None:
     assert any(u.startswith("/c/acme:") for u in urls), "an imported card was not reached"
     for prefix in ("/b/", "/c/", "/report/cards?", "/s/", "/audit", "/jobs", "/ops", "/metrics", "/eval", "/explore"):
         assert any(u.startswith(prefix) for u in urls), f"no {prefix}… page was reached; saw {urls}"
+
+
+RESULT = 'class="source-result"'  # the preview/import result fragment (not the job-wait one)
+
+
+def _poll(web_server: WebServer, url: str, until: str, tries: int = 100) -> str:
+    for _ in range(tries):
+        text = web_server.get(url).text
+        if until in text:
+            return text
+        time.sleep(0.1)
+    raise AssertionError(f"{url} never showed {until!r}: {text[:500]}")
+
+
+def test_import_from_the_sources_page(web_server: WebServer, tmp_path: Path) -> None:
+    import io
+    import re
+    import zipfile
+
+    example = Path(__file__).parent.parent / "docs" / "examples"
+    archive = io.BytesIO()
+    with zipfile.ZipFile(archive, "w") as z:
+        z.write(example / "acme.tix.json", "acme.tix.json")
+        z.write(example / "files" / "login-spec.md", "files/login-spec.md")
+    upload = web_server.post("/sources/upload", files={"file": ("acme.zip", archive.getvalue())}, data={"adapter": "tix"})
+    assert upload.status_code == 200, upload.text
+    upload_id = re.search(r"/sources/preview/([\w.-]+)", upload.text).group(1)
+    preview = _poll(web_server, f"/sources/preview/{upload_id}", RESULT)
+    assert "nothing written yet" in preview and 'hx-post="/sources/import/' in preview
+
+    started = web_server.post(f"/sources/import/{upload_id}")
+    job = re.search(r"/sources/imported/(\d+)", started.text).group(1)
+    done = _poll(web_server, f"/sources/imported/{job}", RESULT)
+    assert "1 file(s)" in done
+    sources = web_server.get("/sources").text
+    assert "Acme on GitHub" in sources and "acme.zip" in sources
+    board = re.search(r'href="/b/(acme:[^"]+)"', sources).group(1)
+    assert "Login fails on Safari" in web_server.get(f"/b/{board}").text
+
+    again = web_server.post("/sources/upload", files={"file": ("acme.zip", archive.getvalue())}, data={"adapter": "tix"})
+    again_id = re.search(r"/sources/preview/([\w.-]+)", again.text).group(1)
+    assert "would change nothing" in _poll(web_server, f"/sources/preview/{again_id}", RESULT)
+
+    csv = web_server.post("/sources/upload", files={"file": ("tasks.csv", (Path(__file__).parent / "fixtures" / "adapters"
+                                                                            / "tasks.csv").read_bytes())},
+                          data={"adapter": "csv", "options": "key=sheet"})
+    csv_id = re.search(r"/sources/preview/([\w.-]+)", csv.text).group(1)
+    assert "row 5: due" in _poll(web_server, f"/sources/preview/{csv_id}", RESULT)
+
+    evil = io.BytesIO()
+    with zipfile.ZipFile(evil, "w") as z:
+        z.writestr("../../escape.txt", "no")
+    refused = web_server.post("/sources/upload", files={"file": ("evil.zip", evil.getvalue())}, data={"adapter": "tix"})
+    assert refused.status_code == 400 and "outside the upload folder" in refused.text
+    assert not (web_server.data_dir / "escape.txt").exists()

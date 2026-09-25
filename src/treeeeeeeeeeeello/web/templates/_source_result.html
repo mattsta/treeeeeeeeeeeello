@@ -1,0 +1,29 @@
+<div class="source-result" id="source-result-body">
+  {% if error %}
+  <div class="error-box" role="alert"><b>Nothing was imported.</b> <span data-error-detail>{{ error }}</span>
+    <div class="muted small">Fix the file (or the adapter options) and upload it again; problems name the exact place in
+      the document. <code>treeeeeeeeeeeello interchange validate FILE</code> shows every one.</div></div>
+  {% else %}
+  {% set p = preview %}{% set d = p.diff %}
+  <p><b>{{ p.source.name }}</b> <code>{{ p.source.key }}</code> · {{ p.boards }} board(s)
+    {% if imported %} · <span class="badge">imported</span> run #{{ p.run }}: {{ p.versions_added }} version(s),
+      {{ p.tombstones }} removal(s), {{ p.files_copied }} file(s){% else %} · <span class="badge">preview</span> nothing written yet{% endif %}</p>
+  <div class="table-wrap"><table class="grid small">
+    <tr><th><span class="sr-only">kind</span></th><th class="num">added</th><th class="num">changed</th><th class="num">removed</th><th class="num">unchanged</th></tr>
+    {% set kinds = (d.added.keys() | list) + (d.changed.keys() | list) + (d.removed.keys() | list) + (d.unchanged.keys() | list) %}
+    {% for k in kinds | unique | sort %}
+    <tr><td>{{ k.replace("_", " ") }}</td><td class="num">{{ d.added.get(k, "") }}</td><td class="num">{{ d.changed.get(k, "") }}</td>
+      <td class="num">{{ d.removed.get(k, "") }}</td><td class="num muted">{{ d.unchanged.get(k, "") }}</td></tr>
+    {% else %}<tr><td colspan="5" class="muted">The document is empty.</td></tr>{% endfor %}
+  </table></div>
+  {% if d.examples %}<details class="small"><summary>examples</summary><pre class="sent">{{ d.examples | join("\n") }}</pre></details>{% endif %}
+  {% for w in p.warnings %}<p class="small doctor-warn">{{ w }}</p>{% endfor %}
+  {% if imported %}
+  <p class="small">Open pages have been told to refresh. <a href="/sources">Back to sources</a> · <a href="/">Boards</a></p>
+  {% elif not d.added and not d.changed and not d.removed %}
+  <p class="small">Everything in this file is already in the store: importing it would change nothing.</p>
+  {% else %}
+  <button class="primary" hx-post="/sources/import/{{ upload_id }}" hx-target="#source-result-body" hx-swap="outerHTML">Import</button>
+  {% endif %}
+  {% endif %}
+</div>

@@ -414,6 +414,11 @@ URL-safe. Re-importing the same document writes nothing. A `complete`
 document removes what disappeared from its boards (kept in the ledger).
 Imported boards show their source ("open in Acme on GitHub ↗").
 
+**Sources** (top bar) lists every source, Trello and each imported one, with its boards and last run. Upload a
+TIX document, a `.zip` of one with its files, or any adapter input; preview what would be added, changed and
+removed; then import it as a job. Open pages refresh when it lands. Uploads are kept in `data/imports`, so
+they can be previewed and imported again.
+
 ## Operating it
 
 - **`/ops`** (top bar) shows what the server is doing, refreshing every 3 s:

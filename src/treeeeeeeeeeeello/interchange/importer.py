@@ -259,8 +259,10 @@ def import_document(store: Store, doc: dict[str, Any], data_dir: Path, base_dir:
     """Validate, plan, and either report the diff (dry run) or apply it."""
     warnings = require_valid(doc, base_dir)
     plan = records(doc, base_dir)
+    adapter_warnings = [f"adapter: {w}" for w in (doc["source"].get("x") or {}).get("warnings", [])]
     result: dict[str, Any] = {"source": plan.source, "boards": len([r for r in plan.records if r.kind == "board"]),
-                              "diff": diff(store, plan).view(), "warnings": [str(w) for w in warnings]}
+                              "diff": diff(store, plan).view(),
+                              "warnings": [str(w) for w in warnings] + adapter_warnings}
     if not dry_run:
         report = apply(store, plan, data_dir)
         result |= {"run": report.run_id, "versions_added": report.versions_added,

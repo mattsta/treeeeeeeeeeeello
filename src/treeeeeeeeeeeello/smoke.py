@@ -19,7 +19,7 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-START = ["/", "/report", "/report?grain=year", "/explore", "/eval", "/jobs", "/audit", "/models", "/runs",
+START = ["/", "/sources", "/report", "/report?grain=year", "/explore", "/eval", "/jobs", "/audit", "/models", "/runs",
          "/search?q=a", "/synthetic/new", "/ops", "/procs", "/live/status.json", "/healthz"]
 SKIP = re.compile(r"^/(static|assets)/|/raw$|/run$|\.csv$|^/api/|/cancel$|/debug/")
 MODEL = re.compile(r"/similar$|^/search/semantic|^/explore/(data|compare)\.json|^/explore/sweeps")
