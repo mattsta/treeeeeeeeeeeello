@@ -24,7 +24,7 @@ import logging
 import sqlite3
 import threading
 import time
-from collections import deque
+from collections import Counter, deque
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -118,6 +118,7 @@ class Hub:
         self.loop: asyncio.AbstractEventLoop | None = None
         self.wake: asyncio.Event | None = None
         self.tasks: list[asyncio.Task] = []
+        self.counters: Counter[str] = Counter()  # event-loop thread only; shown on /ops
 
     # --- lifecycle ---------------------------------------------------------------
 
@@ -156,11 +157,17 @@ class Hub:
         messages first; if ops would be lost, its queue is replaced by one resync."""
         try:
             client.queue.put_nowait(frame)
+            self.counters["frames_queued"] += 1
+            depth = client.queue.qsize()
+            if depth > self.counters["max_queue_depth"]:
+                self.counters["max_queue_depth"] = depth
         except asyncio.QueueFull:
             if frame[0] in VOLATILE:
+                self.counters["dropped_volatile"] += 1
                 return
             while not client.queue.empty():
                 client.queue.get_nowait()
+            self.counters["resyncs_forced"] += 1
             client.queue.put_nowait(encode({"type": "resync", "why": "you fell behind"}))
 
     def _send(self, clients: Iterable[Client], frame: Frame, exclude: str | None = None) -> None:
@@ -293,6 +300,8 @@ class Hub:
                     await ws.close(code=4000, reason="replaced by a newer connection")
                     return
                 await ws.send_text(text)
+                self.counters["frames_sent"] += 1
+                self.counters["bytes_sent"] += len(text)
         except (WebSocketDisconnect, RuntimeError):
             pass
 
@@ -459,6 +468,7 @@ class Hub:
                     continue
                 self.replay.append((seq, rooms, frame))
                 self._send(self._members(*rooms), frame)  # once per page, even if it is in several rooms
+                self.counters["ops_broadcast"] += 1
 
     def _flush(self) -> None:
         """Send what collected since the last tick: per room, one message with the
@@ -505,6 +515,15 @@ class Hub:
                 self._drop(client)
 
     # --- introspection -------------------------------------------------------------
+
+    def metrics(self) -> Message:
+        """Numbers for /ops and /metrics."""
+        with self.lock:
+            queued = [c.queue.qsize() for c in self.clients.values()]
+            gauges = {"clients": len(self.clients), "rooms": sum(1 for r in self.rooms.values() if r),
+                      "leases": len(self.leases), "drags": len(self.drags), "seq": self.seq,
+                      "queued_now": sum(queued), "deepest_queue_now": max(queued, default=0)}
+        return gauges | dict(self.counters)
 
     def status(self) -> Message:
         with self.lock:

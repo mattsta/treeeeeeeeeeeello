@@ -69,3 +69,26 @@ def test_report_pages(web_server: WebServer) -> None:
     assert len(csv.text.strip().splitlines()) == 1 + 5  # header + Alpha's open cards
     assert web_server.get("/report/cards?metric=nope:x").status_code == 400
     assert web_server.get("/report?board=no-such-board").status_code == 404
+
+
+def test_every_kind_of_page_renders(web_server: WebServer) -> None:
+    """The smoke crawl over a seeded store: any HTTP error, server error page or
+    template error anywhere fails the build."""
+    from treeeeeeeeeeeello import smoke
+    from treeeeeeeeeeeello.config import AppConfig
+    from treeeeeeeeeeeello.local import LocalLayer
+    from treeeeeeeeeeeello.store import Store
+
+    from .test_report import seed
+
+    store = Store(AppConfig(path=None, data_dir=web_server.data_dir).db_path)
+    layer = LocalLayer(store.conn, actor="test")
+    seed(store.conn)
+    layer.update("card", "c1", name="edited locally")  # the audit page has something to show
+    store.conn.close()
+    result = smoke.crawl(web_server.url, max_pages=200)
+    summary = result.summary()
+    assert summary["failures"] == [], summary["failures"]
+    urls = [c["url"] for c in result.checked]
+    for prefix in ("/b/", "/c/", "/report/cards?", "/s/", "/audit", "/jobs", "/ops", "/metrics", "/eval", "/explore"):
+        assert any(u.startswith(prefix) for u in urls), f"no {prefix}… page was reached; saw {urls}"

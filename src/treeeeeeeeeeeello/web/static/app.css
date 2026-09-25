@@ -615,3 +615,6 @@ kbd { font: 11px ui-monospace, monospace; padding: 0 4px; border: 1px solid var(
 .curation-history ul { margin: 2px 0 8px; padding-left: 16px; }
 .compare-new tr.placed td { opacity: .45; }
 .badge.muted-badge { opacity: .7; }
+.ops-page .ops-routes td code { font-size: 11px; }
+.ops-page tr.ops-slow td { background: var(--warn-soft); }
+.ops-page .stat.ops-bad b { color: var(--warn); }

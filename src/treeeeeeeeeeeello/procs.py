@@ -327,12 +327,28 @@ def orphans(ports: Iterable[int], looks_ours: Callable[[str], bool]) -> list[tup
     """(port, pid, command) for listeners on our ports that are not registered and
     whose command looks like ours. Reported, never killed implicitly."""
     registered = {p.pid for p in all_procs()}
+    by_port = all_listeners()
     found = []
     for port in sorted(set(ports)):
-        for pid in listeners(port):
+        for pid in sorted(by_port.get(port, ())):
             cmd = command_line(pid) or ""
             if pid not in registered and looks_ours(cmd):
                 found.append((port, pid, cmd))
+    return found
+
+
+def all_listeners() -> dict[int, set[int]]:
+    """{port: pids} for every local TCP listener, from one lsof call."""
+    out = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], capture_output=True, text=True).stdout
+    found: dict[int, set[int]] = {}
+    pid = None
+    for line in out.splitlines():
+        if line.startswith("p"):
+            pid = int(line[1:])
+        elif line.startswith("n") and pid is not None and ":" in line:
+            port = line.rsplit(":", 1)[1]
+            if port.isdigit():
+                found.setdefault(int(port), set()).add(pid)
     return found
 
 

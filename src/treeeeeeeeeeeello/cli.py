@@ -5,6 +5,8 @@ from __future__ import annotations
 import dataclasses
 import json
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Annotated, Any
 
@@ -616,6 +618,65 @@ def procs_logs(name: str, lines: Annotated[int, typer.Option("-n", help="Lines f
     print(proc.log_tail(lines))
 
 
+@contextmanager
+def managed_server(url: str | None, owner: str) -> Iterator[tuple[str, int | None]]:
+    """(url, pid) of the server a command should talk to: `url` as given, or a
+    managed server started for this command on a free port and stopped after it."""
+    if url is not None:
+        yield url, None
+        return
+    import socket
+    import sys
+
+    from . import procs
+
+    config = state.config()
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    args = [sys.executable, "-m", "treeeeeeeeeeeello"]
+    if state.config_path:
+        args += ["--config", str(state.config_path)]
+    args += ["--data-dir", str(config.data_dir.resolve()), "serve", "--port", str(port)]
+    try:
+        started = procs.spawn(f"web:{port}", "web", args, log_path=config.data_dir / "logs" / f"web-{port}.log",
+                              port=port, health_url=f"http://127.0.0.1:{port}/healthz", match="treeeeeeeeeeeello",
+                              data_dir=config.data_dir, owner=owner, wait_s=60)
+    except procs.ProcError as exc:
+        fail(str(exc))
+        return
+    try:
+        yield f"http://127.0.0.1:{port}", started.pid
+    finally:
+        procs.stop(started.name)
+
+
+@app.command()
+def smoke(
+    url: Annotated[str | None, typer.Option(help="A running server (default: start a managed one for this run).")] = None,
+    max_pages: Annotated[int, typer.Option(help="Stop after this many pages.")] = 250,
+    per_pattern: Annotated[int, typer.Option(help="Examples of each kind of page (ids normalised).")] = 3,
+    models: Annotated[bool, typer.Option("--models", help="Also open model-backed endpoints (queues embedding jobs).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Open every kind of page and report anything broken (exit 1 on failures)."""
+    from . import smoke as smoke_mod
+
+    with managed_server(url, owner="smoke") as (base, _pid):
+        result = smoke_mod.crawl(base, max_pages=max_pages, per_pattern=per_pattern, models=models)
+    summary = result.summary()
+    if as_json:
+        emit(summary, True)
+    else:
+        console.print(f"{summary['pages']} pages ({summary['patterns']} kinds) checked; "
+                      f"{len(summary['failures'])} failed; skipped {summary['skipped'] or 'none'}")
+        if summary["failures"]:
+            emit(summary["failures"], False, title="Failures", columns=("url", "problem", "found_on", "excerpt"))
+        emit(summary["slowest"], False, title="Slowest pages", columns=("url", "status", "ms"))
+    if summary["failures"]:
+        raise typer.Exit(1)
+
+
 @app.command()
 def loadtest(
     users: Annotated[int, typer.Option(help="Simulated people on the board at once.")] = 50,
@@ -627,16 +688,13 @@ def loadtest(
     view_every: Annotated[float, typer.Option(help="Seconds between opening card panels, per person.")] = 20,
     write_every: Annotated[float, typer.Option(help="Seconds between card moves per person (0: no writes). "
                                                "Writes change the store: use a copy (--data-dir).")] = 0,
+    max_p95_ms: Annotated[float | None, typer.Option(help="Fail (exit 1) if any request kind or op delivery has a "
+                                                     "p95 above this, or if anything errored.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Simulate many people on one board (live socket + HTTP) and report latency, message rates and server load."""
-    import socket
-    import sys
-
     from . import loadtest as lt
-    from . import procs
 
-    config = state.config()
     if write_every and state.data_dir is None and url is None:
         fail("writes change the store: point --data-dir at a copy (e.g. data/repro), or pass --url")
         return
@@ -647,43 +705,34 @@ def loadtest(
     board_id = board_ids[0]
     cards = [r[0] for r in conn.execute("SELECT id FROM eff_cards WHERE board_id = ? AND closed = 0", (board_id,))]
     lists = [r[0] for r in conn.execute("SELECT id FROM lists WHERE board_id = ? AND closed = 0", (board_id,))]
-    started = None
-    pid = None
-    if url is None:
-        with socket.socket() as s:
-            s.bind(("127.0.0.1", 0))
-            port = s.getsockname()[1]
-        args = [sys.executable, "-m", "treeeeeeeeeeeello"]
-        if state.config_path:
-            args += ["--config", str(state.config_path)]
-        args += ["--data-dir", str(config.data_dir.resolve()), "serve", "--port", str(port)]
-        try:
-            started = procs.spawn(f"web:{port}", "web", args, log_path=config.data_dir / "logs" / f"web-{port}.log",
-                                  port=port, health_url=f"http://127.0.0.1:{port}/healthz", match="treeeeeeeeeeeello",
-                                  data_dir=config.data_dir, owner="loadtest", wait_s=60)
-        except procs.ProcError as exc:
-            fail(str(exc))
-            return
-        url, pid = f"http://127.0.0.1:{port}", started.pid
-    err.print(f"load test: {users} people on board {board_id} ({len(cards)} cards) at {url} for {seconds:.0f}s"
-              + (f", a move every ~{write_every:.0f}s each" if write_every else ", read-only"))
-    try:
+    with managed_server(url, owner="loadtest") as (url, pid):
+        err.print(f"load test: {users} people on board {board_id} ({len(cards)} cards) at {url} for {seconds:.0f}s"
+                  + (f", a move every ~{write_every:.0f}s each" if write_every else ", read-only"))
         result = lt.run(lt.Plan(url=url, board=board_id, cards=cards, lists=lists, users=users, seconds=seconds,
                                 cursor_hz=cursor_hz, active=active, view_every=view_every, write_every=write_every,
                                 server_pid=pid))
-    finally:
-        if started is not None:
-            procs.stop(started.name)
+    breaches = []
+    if max_p95_ms is not None:
+        for kind, p in [*result["http_ms"].items(), ("op delivery", result["op_delivery_ms"])]:
+            if p["p95"] is not None and p["p95"] > max_p95_ms:
+                breaches.append(f"{kind}: p95 {p['p95']} ms > {max_p95_ms} ms")
+    if result["errors"]:
+        breaches.append(f"errors: {result['errors']}")
+    result["breaches"] = breaches
     if as_json:
         emit(result, True)
-        return
-    rows = [{"measure": f"HTTP {k}", **v} for k, v in result["http_ms"].items()]
-    rows += [{"measure": "socket connect", **result["ws_connect_ms"]},
-             {"measure": "op delivery (POST → others)", **result["op_delivery_ms"]}]
-    emit(rows, False, title=f"Latency (ms) · {users} people · {seconds:.0f}s")
-    emit({"messages / person / s": result["received_per_person_s"], "KB / person / s": result["kb_per_person_s"],
-          "received by type": result["received"], "server CPU %": result["server_cpu_pct"],
-          "server RSS MB": result["server_rss_mb"], "errors": result["errors"] or "none"}, False, title="Load")
+    else:
+        rows = [{"measure": f"HTTP {k}", **v} for k, v in result["http_ms"].items()]
+        rows += [{"measure": "socket connect", **result["ws_connect_ms"]},
+                 {"measure": "op delivery (POST → others)", **result["op_delivery_ms"]}]
+        emit(rows, False, title=f"Latency (ms) · {users} people · {seconds:.0f}s")
+        emit({"messages / person / s": result["received_per_person_s"], "KB / person / s": result["kb_per_person_s"],
+              "received by type": result["received"], "server CPU %": result["server_cpu_pct"],
+              "server RSS MB": result["server_rss_mb"], "errors": result["errors"] or "none"}, False, title="Load")
+        for breach in breaches:
+            err.print(f"[red]over threshold[/red] {breach}")
+    if breaches:
+        raise typer.Exit(1)
 
 
 # --- local edit layer ------------------------------------------------------------

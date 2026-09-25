@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}Ops · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page ops-page">
+  <h1>Ops <span class="muted small">what this server is doing, live</span></h1>
+  <p class="muted small">Refreshes every 3 s. Machine-readable: <a href="/ops.json">/ops.json</a> ·
+    Prometheus: <a href="/metrics">/metrics</a> · stacks of every thread now: <a href="/debug/threads">/debug/threads</a> ·
+    CLI: <code>treeeeeeeeeeeello doctor</code>, <code>smoke</code>, <code>loadtest</code>.</p>
+  {% include "_ops_panel.html" %}
+  <h2>Processes</h2>
+  <div hx-get="/procs" hx-trigger="load" hx-swap="outerHTML"><p class="muted">loading…</p></div>
+</div>
+{% endblock %}

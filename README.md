@@ -378,6 +378,22 @@ conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
 
+## Operating it
+
+- **`/ops`** (top bar) shows what the server is doing, refreshing every 3 s:
+  - requests per route (count, rate, p50/p95/p99/max, errors);
+  - live pages, rooms, leases, and the hub's frame, drop and resync counters;
+  - jobs, store size, WAL and op log;
+  - the processes table, and recent server errors with their ids.
+
+  `/ops.json` has the same data as JSON, and `/metrics` exposes it for
+  Prometheus. Requests over 500 ms are logged as slow.
+- **`treeeeeeeeeeeello smoke`** opens every kind of page (following links and htmx
+  fragments, a few of each kind) and fails on any HTTP error, error page or
+  template error. The test suite runs it against a seeded store.
+- **`treeeeeeeeeeeello loadtest --max-p95-ms 150`** exits 1 if any request kind or
+  op delivery has a p95 over the threshold, or if anything errored.
+
 ## Capacity
 
 ```sh

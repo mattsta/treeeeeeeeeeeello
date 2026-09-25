@@ -15,6 +15,7 @@ import sqlite3
 import time
 import traceback
 import uuid
+from collections import Counter
 from collections.abc import Iterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
@@ -47,11 +48,12 @@ from ..plugins.base import PluginError
 from ..plugins.vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import live, runner, timefmt, views
+from .metrics import SLOW_MS, Metrics, prometheus
 from .sync_runner import SyncRunner
 
 HERE = Path(__file__).parent
 log = logging.getLogger("treeeeeeeeeeeello.web")
-QUIET_PATHS = ("/jobs/badge", "/sync/status", "/healthz")
+QUIET_PATHS = ("/jobs/badge", "/sync/status", "/healthz", "/ops", "/metrics", "/procs")
 
 
 class QuietPolls(logging.Filter):
@@ -154,12 +156,28 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     app.state.config = config
     app.state.read_only = read_only
 
+    metrics = Metrics()
+    app.state.metrics = metrics
+
     @app.middleware("http")
     async def read_only_lock(request: Request, call_next):
-        """Server-side lock: in read-only mode no mutating request reaches a route."""
+        """Server-side lock: in read-only mode no mutating request reaches a route.
+        Also times every request by route (for /ops and /metrics) and logs slow ones."""
         if read_only and request.method not in SAFE_METHODS and not CANCEL_PATH.fullmatch(request.url.path):
             return JSONResponse({"detail": READ_ONLY_DETAIL}, status_code=403)
-        response = await call_next(request)
+        metrics.begin()
+        start = time.monotonic()
+        status = 500
+        try:
+            response = await call_next(request)
+            status = response.status_code
+        finally:
+            ms = (time.monotonic() - start) * 1000
+            route = getattr(request.scope.get("route"), "path", None) or (
+                "/static/…" if request.url.path.startswith("/static/") else "(no route)")
+            metrics.record(request.method, route, status, ms)
+            if ms > SLOW_MS:
+                log.warning("slow request: %s %s took %.0f ms (status %d)", request.method, request.url.path, ms, status)
         if request.method not in SAFE_METHODS:
             hub.poke()  # anything written to the op log goes out to live pages now, not at the next poll
         return response
@@ -187,6 +205,7 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
         error_id = uuid.uuid4().hex[:8]
         log.error("error %s on %s %s: %s: %s\n%s", error_id, request.method, request.url.path,
                   type(exc).__name__, exc, "".join(traceback.format_exception(exc)))
+        metrics.error(error_id, request.method, request.url.path, f"{type(exc).__name__}: {exc}")
         detail = f"{type(exc).__name__}: {exc} (error {error_id}; full traceback in the server log)"
         if is_htmx(request) or "text/html" in request.headers.get("accept", "") and "json" not in request.url.path:
             return render(request, "_error.html", status_code=500, detail=detail, error_id=error_id)
@@ -245,6 +264,49 @@ def create_app(config: AppConfig, env_file: Path = Path(".env"), read_only: bool
     @app.get("/live/status.json")
     def live_status():
         return hub.status()
+
+    # --- operator view: /ops and /metrics ---------------------------------------------
+
+    def db_stats(conn: sqlite3.Connection) -> dict[str, Any]:
+        path = config.db_path
+        wal = Path(f"{path}-wal")
+        pages, free, page_size = (conn.execute(f"PRAGMA {p}").fetchone()[0]
+                                  for p in ("page_count", "freelist_count", "page_size"))
+        return {"file_mb": round(path.stat().st_size / 1e6, 1), "wal_mb": round(wal.stat().st_size / 1e6, 1)
+                if wal.exists() else 0.0, "pages": pages, "free_pages": free, "page_size": page_size,
+                "op_log": conn.execute("SELECT count(*) FROM local_ops").fetchone()[0],
+                "local_patches": conn.execute("SELECT count(*) FROM local_patches").fetchone()[0],
+                "cards": conn.execute("SELECT count(*) FROM cards WHERE deleted = 0").fetchone()[0]}
+
+    def jobs_stats() -> dict[str, Any]:
+        recent = jobs.recent(200)
+        by_status = Counter(j.status for j in recent)
+        running = next((j for j in recent if j.status == "running"), None)
+        return {"queued": by_status.get("queued", 0), "running": by_status.get("running", 0),
+                "failed_recent": by_status.get("failed", 0), "done_recent": by_status.get("done", 0),
+                "running_title": running.title if running else None,
+                "running_for_s": round(time.time() - datetime.fromisoformat(running.started_at.replace("Z", "+00:00"))
+                                       .timestamp()) if running and running.started_at else None}
+
+    def ops_view(conn: sqlite3.Connection) -> dict[str, Any]:
+        return {"requests": metrics.view(), "live": hub.metrics(), "db": db_stats(conn), "jobs": jobs_stats(),
+                "read_only": read_only, "pid": os.getpid(), "threads": WEB_THREADS}
+
+    @app.get("/ops", response_class=HTMLResponse)
+    def ops_page(request: Request, ctx: DB):
+        page = "_ops_panel.html" if is_htmx(request) else "ops.html"
+        return render(request, page, ops=ops_view(ctx.conn))
+
+    @app.get("/ops.json")
+    def ops_json(ctx: DB):
+        return ops_view(ctx.conn)
+
+    @app.get("/metrics")
+    def prometheus_metrics(ctx: DB):
+        view = ops_view(ctx.conn)
+        return Response(prometheus(view["requests"], view["live"], view["db"],
+                                   {k: v for k, v in view["jobs"].items() if isinstance(v, int)}),
+                        media_type="text/plain; version=0.0.4")
 
     @app.get("/procs", response_class=HTMLResponse)
     def procs_fragment(request: Request):

@@ -1,0 +1,49 @@
+{% set r = ops.requests %}{% set l = ops.live %}{% set d = ops.db %}{% set j = ops.jobs %}
+<div id="ops-panel" hx-get="/ops" hx-trigger="every 3s" hx-swap="outerHTML">
+  <section class="stats report-stats">
+    <div class="stat"><b>{{ (r.uptime_s // 3600) }}h {{ (r.uptime_s % 3600) // 60 }}m</b><span>up · pid {{ ops.pid }}{{ " · read-only" if ops.read_only }}</span></div>
+    <div class="stat"><b>{{ r.in_flight }}</b><span>requests in flight · {{ ops.threads }} worker threads</span></div>
+    <div class="stat"><b>{{ l.clients }}</b><span>live pages · {{ l.rooms }} rooms · {{ l.leases }} leases</span></div>
+    <div class="stat"><b>{{ j.queued }}</b><span>jobs queued{% if j.running_title %} · running {{ j.running_for_s }}s: {{ j.running_title[:40] }}{% endif %}</span></div>
+    <div class="stat"><b>{{ d.file_mb }} MB</b><span>store · WAL {{ d.wal_mb }} MB · {{ d.op_log }} local ops</span></div>
+    <div class="stat {{ 'ops-bad' if r.errors }}"><b>{{ r.errors | length }}</b><span>server errors since start</span></div>
+  </section>
+
+  <div class="report-grid">
+    <section class="section">
+      <h2>Requests <span class="muted small">by route · latency over the last {{ 2000 }} of each · busiest-slowest first</span></h2>
+      <table class="grid small ops-routes">
+        <tr><th>route</th><th class="num">total</th><th class="num">/min</th><th class="num">p50</th><th class="num">p95</th><th class="num">p99</th><th class="num">max</th><th class="num">4xx</th><th class="num">5xx</th></tr>
+        {% for x in r.routes[:25] %}
+        <tr class="{{ 'ops-slow' if (x.p95 or 0) > 500 }}"><td><code>{{ x.route }}</code></td><td class="num">{{ x.count }}</td><td class="num">{{ x.per_min }}</td>
+          <td class="num">{{ x.p50 }}</td><td class="num">{{ x.p95 }}</td><td class="num">{{ x.p99 }}</td><td class="num">{{ x.max }}</td>
+          <td class="num">{{ x["4xx"] or "" }}</td><td class="num {{ 'error-text' if x['5xx'] }}">{{ x["5xx"] or "" }}</td></tr>
+        {% else %}<tr><td colspan="9" class="muted">no requests yet</td></tr>{% endfor %}
+      </table>
+      <p class="muted small">Milliseconds. Requests over 500 ms are also written to the server log as “slow request”.</p>
+    </section>
+    <section class="section">
+      <h2>Live</h2>
+      <table class="grid small">
+        {% for k, v in l.items() %}<tr><td>{{ k.replace("_", " ") }}</td><td class="num">{{ v }}</td></tr>{% endfor %}
+      </table>
+      <p class="muted small">“dropped volatile” are cursor/drag/presence messages skipped for a page that fell behind;
+        “resyncs forced” means a page missed ops and was told to reload its view. Both should stay near zero.</p>
+      <h2>Store</h2>
+      <table class="grid small">
+        {% for k, v in d.items() %}<tr><td>{{ k.replace("_", " ") }}</td><td class="num">{{ v }}</td></tr>{% endfor %}
+      </table>
+    </section>
+  </div>
+
+  <section class="section">
+    <h2>Recent server errors</h2>
+    {% if r.errors %}
+    <table class="grid small">
+      <tr><th>id</th><th>when</th><th>request</th><th>error</th></tr>
+      {% for e in r.errors %}<tr><td><code>{{ e.id }}</code></td><td>{{ e.at | ts }}</td><td><code>{{ e.request }}</code></td><td class="error-text">{{ e.message }}</td></tr>{% endfor %}
+    </table>
+    <p class="muted small">Full tracebacks: search the server log (data/logs/server.log) for the id.</p>
+    {% else %}<p class="muted">None since the server started.</p>{% endif %}
+  </section>
+</div>
