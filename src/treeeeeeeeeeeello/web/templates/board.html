@@ -28,5 +28,7 @@
   </form>
   <span class="muted synced">mirror synced {{ board.last_fetched_at | ts }}</span>
 </div>
+<div id="focus-note" class="focus-note" role="status" hidden></div>
+<script type="application/json" id="board-lists">{{ all_lists | tojson }}</script>
 {% include "_columns.html" %}
 {% endblock %}

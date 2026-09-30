@@ -126,6 +126,14 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
 }
 .board-bar .muted { color: rgba(255, 255, 255, .8); }
 .board-bar .synced { margin-left: auto; font-size: 12px; }
+/* what a deep link (#list= / #card=) pointed at, and why the filters changed */
+.focus-note {
+  display: flex; align-items: center; gap: 2px; flex-wrap: wrap; padding: 6px 16px; font-size: 13px;
+  background: rgba(0, 0, 0, .45); color: #fff;
+}
+.focus-note[hidden] { display: none; }
+.focus-note a { color: #fff; }
+.focus-note .close { margin-left: auto; color: #fff; }
 .filters { display: flex; gap: 6px; flex-wrap: wrap; }
 .filters input, .filters select { background: rgba(255, 255, 255, .92); color: #172b4d; border-color: transparent; }
 .columns {
@@ -153,6 +161,7 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
 .tile.archived { opacity: .6; }
 .column.archived-list { outline: 2px dashed rgba(255, 255, 255, .35); outline-offset: -2px; }
 .column.archived-list .tile.archived { opacity: .8; }  /* the whole list is dimmed by its dashes already */
+.column.archived-list .badge.list-archived { display: none; }  /* the column header says it once */
 .tile-ghost { opacity: .35; }
 .tile-drag { transform: rotate(3deg); }
 .tile-name { word-wrap: break-word; }
@@ -476,9 +485,9 @@ tr.job-failed td { background: var(--warn-soft); }
 .crumbs a:hover { color: var(--accent); border-bottom-style: solid; }
 .crumbs.inline { display: inline; }
 .crumbs .sep { opacity: .7; }
-.column.flash { animation: list-flash 1.6s ease-out; }
+.column.flash, .tile.flash { animation: list-flash 1.6s ease-out; }
 @keyframes list-flash { 0%, 30% { box-shadow: 0 0 0 3px var(--accent); } 100% { box-shadow: 0 0 0 0 transparent; } }
-@media (prefers-reduced-motion: reduce) { .column.flash { animation: none; outline: 3px solid var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .column.flash, .tile.flash { animation: none; outline: 3px solid var(--accent); } }
 .explore-clusters td:nth-child(4) { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* explorer as a working surface: clusters (left) · map + workbench (centre) */

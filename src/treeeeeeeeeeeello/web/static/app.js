@@ -218,6 +218,10 @@
       var inner = target.querySelector(".panel-inner");
       document.querySelectorAll(".tile.selected").forEach(function (t) { t.classList.remove("selected"); });
       if (inner) {
+        if (linkedCard === inner.dataset.cardId) {
+          linkedCard = null;
+          if (document.getElementById("columns")) focusLinkedCard(inner);
+        }
         var tile = document.getElementById("tile-" + inner.dataset.cardId);
         if (tile) {
           tile.classList.add("selected");
@@ -230,20 +234,129 @@
   });
 
   // Deep links: /b/<board>#card=<id> reopens that card's panel;
-  // /b/<board>#list=<id> scrolls to that list and highlights it.
+  // /b/<board>#list=<id> scrolls to that list. Either way the target is
+  // highlighted and a note under the board bar names it (and the page the link
+  // came from). When the filters hide it (an archived list or card, a text
+  // filter), they are widened to All so it shows, and the note says why.
+  var linkedCard = null;    // card id from #card=, until its panel has loaded
+  var pendingFocus = null;  // {kind, id, why} waiting for the columns to re-render
+
+  function highlight(el) {
+    var strip = el.classList.contains("column") && el.parentElement;
+    if (strip) {  // only the columns strip scrolls: a tall list must not move the page
+      strip.scrollTo({ left: el.offsetLeft - (strip.clientWidth - el.offsetWidth) / 2, behavior: "smooth" });
+    } else {
+      el.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+    }
+    el.classList.remove("flash");
+    void el.offsetWidth;  // restart the highlight animation
+    el.classList.add("flash");
+  }
+
+  function focusNote(parts) {
+    var note = document.getElementById("focus-note");
+    if (!note) return;
+    note.textContent = "";
+    parts.forEach(function (p) {
+      var el = document.createElement(p.bold ? "b" : "span");
+      el.textContent = p.text !== undefined ? p.text : p;
+      note.appendChild(el);
+    });
+    var from = document.referrer && new URL(document.referrer);
+    if (from && from.origin === location.origin && from.pathname !== location.pathname) {
+      var back = document.createElement("a");
+      back.href = document.referrer;
+      back.textContent = " · ← back to " + decodeURIComponent(from.pathname + from.search);
+      note.appendChild(back);
+    }
+    var close = document.createElement("button");
+    close.className = "icon close"; close.textContent = "✕"; close.title = "Dismiss";
+    close.onclick = function () { note.hidden = true; };
+    note.appendChild(close);
+    note.hidden = false;
+  }
+
+  // Widen the board filters to everything (status All, no text/label/member
+  // filter) and focus `target` once the columns re-render. False when they
+  // already show everything, i.e. the target is not on this board at all.
+  function revealAll(target) {
+    var form = document.querySelector(".board-bar .filters");
+    if (!form) return false;
+    var status = form.querySelector("select[name=status]");
+    var fields = form.querySelectorAll("input[name=q], select[name=label], select[name=member]");
+    var narrowed = status.value !== "all" || Array.prototype.some.call(fields, function (f) { return f.value; });
+    if (!narrowed) return false;
+    fields.forEach(function (f) { f.value = ""; });
+    status.value = "all";
+    pendingFocus = target;
+    // A direct request, not a synthetic "change": on page load htmx may not have
+    // wired the form's trigger yet, and the event would be lost.
+    htmx.ajax("GET", form.getAttribute("hx-get") + "?" + new URLSearchParams(new FormData(form)),
+              { target: "#columns", swap: "outerHTML" });
+    return true;
+  }
+
+  function focusList(id) {
+    var lists = {};
+    try { lists = JSON.parse((document.getElementById("board-lists") || {}).textContent || "{}"); } catch (e) { /* no map: treat as unknown */ }
+    var info = lists[id], column = document.getElementById("list-" + id);
+    if (!info) {
+      focusNote(["Linked list ", { text: id, bold: true }, " is not on this board (deleted, or moved to another board)."]);
+      return;
+    }
+    var name = { text: "“" + info.name + "”", bold: true };
+    if (column) {
+      highlight(column);
+      focusNote(["Linked to list ", name, info.closed ? " — archived in Trello, shown here under the All / Archived filter." : "."]);
+    } else if (revealAll({ kind: "list", id: id })) {
+      focusNote(["Linked to list ", name, info.closed
+        ? " — archived in Trello, so the filter was switched to All to show it."
+        : " — hidden by the filters, so they were cleared to show it."]);
+    } else {
+      focusNote(["Linked list ", name, " could not be shown."]);
+    }
+  }
+
+  // The panel for a #card= link has loaded: highlight its tile, or reveal it.
+  function focusLinkedCard(inner) {
+    var tile = document.getElementById("tile-" + inner.dataset.cardId);
+    if (tile) { highlight(tile); return; }
+    var name = { text: "“" + inner.dataset.cardName + "”", bold: true };
+    var why = inner.dataset.closed ? " is archived"
+      : inner.dataset.listClosed ? " sits in the archived list “" + inner.dataset.listName + "”"
+      : " is hidden by the filters";
+    if (revealAll({ kind: "card", id: inner.dataset.cardId })) {
+      focusNote(["Linked card ", name, why + ", so the filter was switched to All to show it."]);
+    } else {
+      focusNote(["Linked card ", name, " is open in the panel, but it is not on this board's columns."]);
+    }
+  }
+
+  document.addEventListener("htmx:afterSettle", function (evt) {
+    if (!pendingFocus || evt.detail.target.id !== "columns") return;
+    var target = pendingFocus;
+    pendingFocus = null;
+    // The re-render replaced the URL with the widened filters; keep the link's
+    // target on it so a reload or a copied URL still lands here.
+    history.replaceState(null, "", location.pathname + location.search + "#" + target.kind + "=" + target.id);
+    // After the saved-scroll restore below has run, or it would undo the scroll.
+    setTimeout(function () {
+      var el = document.getElementById((target.kind === "list" ? "list-" : "tile-") + target.id);
+      if (el) {
+        highlight(el);
+        if (target.kind === "card") el.classList.add("selected");
+      }
+    }, 0);
+  });
+
   function openFromHash() {
     var m = location.hash.match(/^#card=([\w:.~-]+)$/);
     if (m && document.getElementById("panel") && document.getElementById("panel").classList.contains("panel")) {
+      linkedCard = m[1];
       htmx.ajax("GET", "/c/" + m[1], { target: "#panel", swap: "innerHTML" });
     }
     var l = location.hash.match(/^#list=([\w:.~-]+)$/);
-    var column = l && document.getElementById("list-" + l[1]);
-    if (column) {
-      column.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
-      column.classList.remove("flash");
-      void column.offsetWidth;  // restart the highlight animation
-      column.classList.add("flash");
-    }
+    if (l && document.getElementById("columns")) focusList(l[1]);
   }
   document.addEventListener("DOMContentLoaded", openFromHash);
   window.addEventListener("hashchange", openFromHash); // same-page link to another card

@@ -157,6 +157,7 @@ def _poll(web_server: WebServer, url: str, until: str, tries: int = 100) -> str:
 
 def test_import_from_the_sources_page(web_server: WebServer, tmp_path: Path) -> None:
     import io
+    import json
     import re
     import zipfile
 
@@ -182,7 +183,14 @@ def test_import_from_the_sources_page(web_server: WebServer, tmp_path: Path) -> 
     sources = web_server.get("/sources").text
     assert "Acme on GitHub" in sources and "acme.zip" in sources
     board = re.search(r'href="/b/(acme:[^"]+)"', sources).group(1)
-    assert "Login fails on Safari" in web_server.get(f"/b/{board}").text
+    page = web_server.get(f"/b/{board}").text
+    assert "Login fails on Safari" in page
+    # Deep links (#list= / #card=) can name any list, archived ones included.
+    lists = json.loads(
+        re.search(r'id="board-lists">(.*?)</script>', page, re.S).group(1)
+    )
+    assert lists and all({"name", "closed"} <= set(v) for v in lists.values())
+    assert 'id="focus-note"' in page
 
     again = web_server.post(
         "/sources/upload",

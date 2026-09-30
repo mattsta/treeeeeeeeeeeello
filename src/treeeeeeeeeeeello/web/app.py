@@ -1275,6 +1275,7 @@ def create_app(
             board=header,
             filters=filters,
             columns=views.board_columns(ctx.conn, board_id, filters),
+            all_lists=views.board_lists(ctx.conn, board_id),
         )
 
     @app.get("/b/{board_id}/columns", response_class=HTMLResponse)

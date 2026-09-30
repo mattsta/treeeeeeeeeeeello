@@ -1,4 +1,5 @@
-<div class="panel-inner" data-card-id="{{ card.id }}">
+<div class="panel-inner" data-card-id="{{ card.id }}" data-card-name="{{ card.name }}" data-list-name="{{ card.list_name or "" }}"
+     data-closed="{{ 1 if card.closed else "" }}" data-list-closed="{{ 1 if card.list_closed else "" }}">
   <header class="panel-head">
     {% from "_crumbs.html" import crumbs %}
     {{ crumbs(card.board_id, card.board_name, card.list_id, card.list_name, card.id, card.name, card.workspace_id, card.workspace_name, "crumbs muted") }}

@@ -15,7 +15,7 @@
     {% if card.local_new %}<span class="badge local">local</span>
     {% elif card.local_modified %}<span class="badge local" title="Changed locally">edited</span>{% endif %}
     {% if card.closed %}<span class="badge">archived</span>{% endif %}
-    {% if card.list_closed %}<span class="badge" title="Its list is archived: hidden in Trello and counted as archived here">list archived</span>{% endif %}
+    {% if card.list_closed %}<span class="badge list-archived" title="Its list is archived: hidden in Trello and counted as archived here">list archived</span>{% endif %}
     {% if card.due %}<span class="badge {{ 'done' if card.due_complete }}">⏱ due {{ card.due | ts("date") }}</span>{% endif %}
     {% if card.has_description %}<span class="badge" title="Has description">≡</span>{% endif %}
     {% if card.check_total %}<span class="badge {{ 'done' if card.check_done == card.check_total }}">☑ {{ card.check_done }}/{{ card.check_total }}</span>{% endif %}
