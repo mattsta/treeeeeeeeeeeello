@@ -39,10 +39,10 @@ fields someone is actively editing are protected by **leases**.
 
 ## Identity
 
-| Thing | Where | Lifetime |
-|---|---|---|
-| user id, name, colour | `localStorage` (name editable in the top bar) | per browser |
-| client id | generated per page load | per tab/page |
+| Thing                 | Where                                         | Lifetime     |
+| --------------------- | --------------------------------------------- | ------------ |
+| user id, name, colour | `localStorage` (name editable in the top bar) | per browser  |
+| client id             | generated per page load                       | per tab/page |
 
 Colour comes from the user id (a fixed 8-colour palette). This is **identity,
 not authentication**: it names people on a trusted internal server. Every web
@@ -53,39 +53,39 @@ who did what.
 
 Client → server:
 
-| type | fields | when |
-|---|---|---|
-| `hello` | client, user, name, rooms[], last_seq | on connect and reconnect |
-| `join` / `leave` | room | panel opens/closes a card (`card:<id>`) |
-| `view` | card \| null | which card this tab has open (presence) |
-| `lease` | key, op: `acquire`\|`renew`\|`release` | editing fields, dragging |
-| `drag` | card, phase: `start`\|`over`\|`end`, list, index | SortableJS onStart / onChange / onEnd |
-| `cursor` | room, x, y (0–1 of the board's scroll area) \| null | pointer move, ≤ 20/s |
-| `ping` | — | every 15 s (keeps presence alive) |
+| type             | fields                                              | when                                    |
+| ---------------- | --------------------------------------------------- | --------------------------------------- |
+| `hello`          | client, user, name, rooms[], last_seq               | on connect and reconnect                |
+| `join` / `leave` | room                                                | panel opens/closes a card (`card:<id>`) |
+| `view`           | card \| null                                        | which card this tab has open (presence) |
+| `lease`          | key, op: `acquire`\|`renew`\|`release`              | editing fields, dragging                |
+| `drag`           | card, phase: `start`\|`over`\|`end`, list, index    | SortableJS onStart / onChange / onEnd   |
+| `cursor`         | room, x, y (0–1 of the board's scroll area) \| null | pointer move, ≤ 20/s                    |
+| `ping`           | —                                                   | every 15 s (keeps presence alive)       |
 
 Server → client:
 
-| type | fields | meaning |
-|---|---|---|
-| `welcome` | client, seq, colour | connected; live from `seq` on |
-| `peers` | room, peers[{client, user, name, colour, card, editing[]}] | everyone in a room, sent to you when you join it |
-| `peers_delta` | room, set[peer], gone[client] | who changed (joined, opened a card, started editing, renamed) or left, batched per tick |
-| `cursors` | room, moves[{by, x, y \| null}] | the room's cursor moves since the last tick (latest per person, at most 30) |
-| `op` | seq, what, card, board, list, after, visible, tile (HTML), by | a committed change (after = the card it now follows) |
-| `lease` | key, holder \| null | a lease was taken or released |
-| `denied` | key, holder | your acquire failed: someone else holds it |
-| `drag` | by, card, phase, list, index | someone is dragging `card` |
-| `resync` | room, why | refetch the view (gap too large, or a Trello sync changed the mirror) |
+| type          | fields                                                        | meaning                                                                                 |
+| ------------- | ------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `welcome`     | client, seq, colour                                           | connected; live from `seq` on                                                           |
+| `peers`       | room, peers[{client, user, name, colour, card, editing[]}]    | everyone in a room, sent to you when you join it                                        |
+| `peers_delta` | room, set[peer], gone[client]                                 | who changed (joined, opened a card, started editing, renamed) or left, batched per tick |
+| `cursors`     | room, moves[{by, x, y \| null}]                               | the room's cursor moves since the last tick (latest per person, at most 30)             |
+| `op`          | seq, what, card, board, list, after, visible, tile (HTML), by | a committed change (after = the card it now follows)                                    |
+| `lease`       | key, holder \| null                                           | a lease was taken or released                                                           |
+| `denied`      | key, holder                                                   | your acquire failed: someone else holds it                                              |
+| `drag`        | by, card, phase, list, index                                  | someone is dragging `card`                                                              |
+| `resync`      | room, why                                                     | refetch the view (gap too large, or a Trello sync changed the mirror)                   |
 
 ## Leases: who may edit what
 
 A lease is a short, renewable claim on one editable thing:
 
-| key | taken when | protects |
-|---|---|---|
-| `card:<id>:name` | typing in the title | name edits |
-| `card:<id>:description` | description editor open | description edits |
-| `card:<id>:position` | dragging the card, choosing its list | move, move-to, archive |
+| key                     | taken when                           | protects               |
+| ----------------------- | ------------------------------------ | ---------------------- |
+| `card:<id>:name`        | typing in the title                  | name edits             |
+| `card:<id>:description` | description editor open              | description edits      |
+| `card:<id>:position`    | dragging the card, choosing its list | move, move-to, archive |
 
 Rules:
 
@@ -184,15 +184,16 @@ people, each person opening a card panel every ~20 s and moving a card every
 p95 in ms.
 
 | people | board page | card panel | move (write) | op delivery to others | server CPU (100% = one core) |
-|---|---|---|---|---|---|
-| 100 | 18 | 41 | 7 | 15 | 29% |
-| 200 | 22 | 75 | 10 | 27 | 70% |
-| 300 | 51 | 200 | 26 | 72 | 156% |
+| ------ | ---------- | ---------- | ------------ | --------------------- | ---------------------------- |
+| 100    | 18         | 41         | 7            | 15                    | 29%                          |
+| 200    | 22         | 75         | 10           | 27                    | 70%                          |
+| 300    | 51         | 200        | 26           | 72                    | 156%                         |
 
 Before the batching and query work, the same run at 100 people took 26 s
 for a board page and 19 s to deliver an op.
 
 Limits that remain:
+
 - Model-backed features (semantic search, similar cards, the explorer) run
   as jobs one at a time behind the local embedding models. They queue under
   load and are the first thing to add capacity for.

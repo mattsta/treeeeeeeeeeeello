@@ -39,19 +39,19 @@ never writes to Trello. The local store is designed to be:
 
 ## Trello's data model (what we absorb)
 
-| Trello object | Fetched via | Local table(s) | Notes |
-|---|---|---|---|
-| Workspace (Organization) | `GET /organizations/{name}` | `workspaces` | Referenced by short name in config |
-| Board | `GET /boards/{id}?lists=all&labels=all&members=all&memberships=all&customFields=true&checklists=all` | `boards`, `board_members` | One request returns the board plus its nested resources |
-| List | nested in board | `lists` | `pos` is a float sort key |
-| Card | `GET /boards/{id}/cards/all?attachments=true&customFieldItems=true&stickers=true&pluginData=true` | `cards`, `card_labels`, `card_members`, `custom_field_items`, `attachments` | `all` includes archived cards |
-| Label | nested in board | `labels` | Cards reference them via `idLabels` |
-| Member | nested in board, plus action creators | `members` | |
-| Checklist / check item | nested in board | `checklists`, `check_items` | Items are embedded in the checklist JSON |
-| Custom field definition | nested in board | `custom_fields` | List-type options live in `raw.options` |
-| Custom field value | on each card | `custom_field_items` | Flattened to `value_text` / `option_id` |
-| Attachment | on each card | `attachments` (+ `attachment_files` when downloaded) | Uploaded files need the auth header |
-| Action | `GET /boards/{id}/actions?since=…` (paged by `before`, 1000/page) | `actions`, view `comments` | Comments are `commentCard` actions |
+| Trello object            | Fetched via                                                                                          | Local table(s)                                                              | Notes                                                   |
+| ------------------------ | ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------- | ------------------------------------------------------- |
+| Workspace (Organization) | `GET /organizations/{name}`                                                                          | `workspaces`                                                                | Referenced by short name in config                      |
+| Board                    | `GET /boards/{id}?lists=all&labels=all&members=all&memberships=all&customFields=true&checklists=all` | `boards`, `board_members`                                                   | One request returns the board plus its nested resources |
+| List                     | nested in board                                                                                      | `lists`                                                                     | `pos` is a float sort key                               |
+| Card                     | `GET /boards/{id}/cards/all?attachments=true&customFieldItems=true&stickers=true&pluginData=true`    | `cards`, `card_labels`, `card_members`, `custom_field_items`, `attachments` | `all` includes archived cards                           |
+| Label                    | nested in board                                                                                      | `labels`                                                                    | Cards reference them via `idLabels`                     |
+| Member                   | nested in board, plus action creators                                                                | `members`                                                                   |                                                         |
+| Checklist / check item   | nested in board                                                                                      | `checklists`, `check_items`                                                 | Items are embedded in the checklist JSON                |
+| Custom field definition  | nested in board                                                                                      | `custom_fields`                                                             | List-type options live in `raw.options`                 |
+| Custom field value       | on each card                                                                                         | `custom_field_items`                                                        | Flattened to `value_text` / `option_id`                 |
+| Attachment               | on each card                                                                                         | `attachments` (+ `attachment_files` when downloaded)                        | Uploaded files need the auth header                     |
+| Action                   | `GET /boards/{id}/actions?since=…` (paged by `before`, 1000/page)                                    | `actions`, view `comments`                                                  | Comments are `commentCard` actions                      |
 
 Every current-state row keeps the full Trello JSON in `raw`, so anything we
 haven't promoted to a column is still reachable:
@@ -68,7 +68,7 @@ To browse the API itself, use the saved OpenAPI snapshot:
 
 ### 1. Ledger (append-only)
 
-- **`object_versions`**: one row per *distinct observed state* of an object
+- **`object_versions`**: one row per _distinct observed state_ of an object
   (`kind`, `id`, `raw`, `content_hash`, `sync_run_id`, `observed_at`,
   `deleted`). SQLite triggers reject UPDATE and DELETE. A new row is written
   only when the content hash changes, or as a tombstone (`deleted = 1`) when an
@@ -125,15 +125,15 @@ cheap signals:
 
 Measured on live data:
 
-| Scenario | Requests |
-|---|---|
-| First sync, 19 boards / 2,400 cards / 4,758 actions across 5 workspaces | ~70 |
-| Resync with nothing changed, 5 workspaces | 10 (2 per workspace) |
-| Full refetch (`--full`) of 10 unchanged boards | 33, 0 new versions |
+| Scenario                                                                | Requests             |
+| ----------------------------------------------------------------------- | -------------------- |
+| First sync, 19 boards / 2,400 cards / 4,758 actions across 5 workspaces | ~70                  |
+| Resync with nothing changed, 5 workspaces                               | 10 (2 per workspace) |
+| Full refetch (`--full`) of 10 unchanged boards                          | 33, 0 new versions   |
 
 **Known gaps (use `--full` periodically to cover them):**
 
-- Editing an *old* comment changes the original `commentCard` action rather
+- Editing an _old_ comment changes the original `commentCard` action rather
   than creating a new one, so an incremental action fetch won't see the edit.
   `--full` refetches all actions, and the new text becomes a new version.
 - Boards that never had activity report `dateLastActivity: null`. They are
@@ -213,6 +213,7 @@ URLs or logs.
 ## Local embeddings
 
 `embedding/` has three parts:
+
 - **Profiles** (`profiles.py`): each profile names an official GGUF, its reference
   Hugging Face repo, a port, its context in tokens, pooling (when the model card
   requires it), and prompts per purpose (query, document, clustering). The
@@ -229,6 +230,7 @@ URLs or logs.
   free-threaded Python can't install the reference stack's Rust tokenizer.
 
 `plugins/vectors.py`:
+
 - **`compose()`** builds the card text for a template.
 - **`Embedder`** embeds cards through a profile (starting its server if needed). It
   only sends text that isn't already stored, and it token-counts inputs first so
@@ -240,6 +242,7 @@ URLs or logs.
 
 **Sub-documents** (`plugins/subdocs.py`, `plugins/chunking.py`, table `units`,
 schema v8):
+
 - **Units:** a card becomes a head (board › list › title + labels) plus body
   sources: description, each checklist, each comment, each stored text
   attachment (`plugins/units.py`).
@@ -289,6 +292,7 @@ schema v8):
   context line, which would otherwise name every cluster after its board.
 
 **Invalid vectors are never stored; embedding recovers from them.**
+
 - **Rejecting:** `ModelClient.embed` raises `InvalidVectors` when any
   returned vector holds null, NaN or infinite values. The response stays in
   `model_calls`.
@@ -310,7 +314,7 @@ schema v8):
   - The GPU vectors stored before the failure match CPU replays (cosine
     ≥ 0.9994).
 - **Diagnostics:** `models replay ID [--split] [--no-batch] [--only 11,0,10]
-  [--compare]` re-sends a recorded call exactly and reports which inputs come
+[--compare]` re-sends a recorded call exactly and reports which inputs come
   back invalid, alone or in the batch, and how close they are to the recorded
   vectors. Profiles accept `server_args = [...]` for permanent llama-server
   flags, and `embed serve --server-arg` for experiments; the log records the
@@ -322,6 +326,7 @@ redacted), linked to the plugin run and the cards included.
 
 **Topic clustering** (`plugins/topics.py`) follows BERTopic's documented
 pipeline (https://maartengr.github.io/BERTopic/algorithm/algorithm.html):
+
 1. Reduce dimensionality with UMAP (BERTopic's documented settings:
    n_neighbors=15, min_dist=0.0, cosine metric; seeded) to 16 components.
    UMAP keeps local neighbourhoods dense, which density clustering needs.
@@ -336,6 +341,7 @@ pipeline (https://maartengr.github.io/BERTopic/algorithm/algorithm.html):
 **Choosing clustering settings.** `cluster sweep` runs every setting in a grid
 on the same card vectors and records them (`cluster_sweeps`, append-only). The
 grid covers:
+
 - PCA 5/10/16/32, the full space, and UMAP 5/10/16;
 - `min_cluster_size` 5/8/15;
 - `min_samples` 1/3/5/default;
@@ -347,6 +353,7 @@ NMI with Trello lists, and stability (mean ARI against 3 runs on 80%
 subsamples). scikit-learn has no DBCV. `cluster sweeps` lists the most stable
 settings within noise and largest-cluster limits; `/explore` shows the table
 and a noise-versus-stability chart and loads any setting on the map. Sources:
+
 - HDBSCAN parameter selection
   (https://hdbscan.readthedocs.io/en/latest/parameter_selection.html):
   `min_samples` defaults to `min_cluster_size`, and "the larger the value … the
@@ -356,12 +363,13 @@ and a noise-versus-stability chart and loads any setting on the map. Sources:
 
 Measured on 1,890 open cards with U-mean vectors (sweeps #4, #6, #8):
 
-| setting | model | clusters | noise | largest | stability |
-|---|---|---|---|---|---|
-| old default: PCA 16, min 8, samples = min, leaf | qwen3 / gemma / bge-m3 | 21 / 24 / 24 | 75.5 / 58.4 / 60.2% | 2.5 / 9.2 / 9.2% | 0.61 / 0.75 / 0.75 |
-| **new default: UMAP 16, min 15, samples 1, eom** | qwen3 / gemma / bge-m3 | 37 / 29 / 42 | 15.6 / 3.3 / 12.8% | 9.7 / 18.6 / 9.6% | 0.55 / 0.80 / 0.50 |
+| setting                                          | model                  | clusters     | noise               | largest           | stability          |
+| ------------------------------------------------ | ---------------------- | ------------ | ------------------- | ----------------- | ------------------ |
+| old default: PCA 16, min 8, samples = min, leaf  | qwen3 / gemma / bge-m3 | 21 / 24 / 24 | 75.5 / 58.4 / 60.2% | 2.5 / 9.2 / 9.2%  | 0.61 / 0.75 / 0.75 |
+| **new default: UMAP 16, min 15, samples 1, eom** | qwen3 / gemma / bge-m3 | 37 / 29 / 42 | 15.6 / 3.3 / 12.8%  | 9.7 / 18.6 / 9.6% | 0.55 / 0.80 / 0.50 |
 
 What the sweep showed:
+
 - **PCA cannot fit this data.** No PCA setting got noise under about 30%
   unless `eom` collapsed most cards into one cluster (57–90%). The old default
   was stable only because it clustered the dense 25–40% of cards and left the
@@ -373,6 +381,7 @@ What the sweep showed:
   title-only, and no setting reached both low noise and stability above 0.8.
 - **Reading the clusters** (bge-m3, UMAP 10, min 15, samples 1, eom) found
   most coherent:
+
   - server infrastructure
   - release planning
   - the interview process
@@ -382,6 +391,7 @@ What the sweep showed:
   - travel plans
 
   A few were mixed.
+
 - **Context shapes clusters.** Title-only vectors (T0; sweeps #5, #7, #9)
   cluster far less stably with the same setting: 0.10–0.28 stability and
   silhouette about 0.05 (qwen3 0.21 at 16 dims). Their NMI with Trello lists
@@ -391,15 +401,16 @@ What the sweep showed:
 - **Most of it was the boards.** Clusters built on U-mean were mostly single
   boards, although the largest board holds only 35% of open cards:
 
-  | model | clusters ≥ 90% one board (U-mean) | (U-mean/md512c) | median top-board share | unclustered |
-  |---|---|---|---|---|
-  | qwen3 | 21 of 33 | 4 of 39 | 0.94 → 0.60 | 169 → 327 |
-  | gemma | 30 of 38 | 4 of 34 | 1.00 → 0.70 | 160 → 391 |
-  | bge-m3 | 39 of 42 | 5 of 34 | 1.00 → 0.65 | 242 → 580 |
+  | model  | clusters ≥ 90% one board (U-mean) | (U-mean/md512c) | median top-board share | unclustered |
+  | ------ | --------------------------------- | --------------- | ---------------------- | ----------- |
+  | qwen3  | 21 of 33                          | 4 of 39         | 0.94 → 0.60            | 169 → 327   |
+  | gemma  | 30 of 38                          | 4 of 34         | 1.00 → 0.70            | 160 → 391   |
+  | bge-m3 | 39 of 42                          | 5 of 34         | 1.00 → 0.65            | 242 → 580   |
 
   In one example, a "travel / recipes / tools" cluster was the whole
   "Odds & Ends" board: seven unrelated lists. Short cards are mostly
   their "board › list ›" header, so the header decides where they land.
+
   - `md512c` chunks carry the card's own context only: the head is the title
     (+ labels), and body chunks are headed by the title.
   - Its clusters read as topics across boards: cooking from three boards,
@@ -420,6 +431,7 @@ What the sweep showed:
     answer "what are these about", not "which board is this on". Retrieval
     (search, U-max) keeps location-aware `md512` chunks, where board and list
     help match queries. Both remain selectable.
+
 - **Explaining clusters** (`explore.explain`; the explorer's "from" column and
   its panel under the map). Each cluster reports:
   - its top lists and boards with shares, and how many lists it spans (a
@@ -427,7 +439,7 @@ What the sweep showed:
   - its three most typical cards (nearest the centroid in the model's space)
     and cohesion (their mean cosine to it);
   - its terms with the share of members containing each.
-- **Names** (`topics.topic_terms`) are class-based TF-IDF over *documents*: a
+- **Names** (`topics.topic_terms`) are class-based TF-IDF over _documents_: a
   term's weight is the share of members containing it × log(1 + N / df).
   - With raw word counts, one long description (a log, an essay) named whole
     clusters of short cards, e.g. "error / line / trace".
@@ -457,7 +469,7 @@ v3). Triggers block UPDATE and DELETE on results and placements.
 
 - **Plugin** (`plugins/base.py`): `name`, `version`, `kind` (`selector` or
   `scorer`), `params_schema()`, and `run(ctx, params) → [Result(card_id,
-  value, reason, detail)]`. Plugins never write. `PluginContext` provides
+value, reason, detail)]`. Plugins never write. `PluginContext` provides
   the in-scope card rows (`plugins/cards.py`: effective state plus list,
   board, labels, and checklist/comment/attachment counts), a connection, and
   the `as_of` clock the run is pinned to.
@@ -472,6 +484,7 @@ v3). Triggers block UPDATE and DELETE on results and placements.
 - **Synthetic workspaces** (`plugins/synthetic.py`): TOML definitions are
   versioned in `synthetic_definitions`; redefining with identical text is a
   no-op. A build does the following:
+
   1. loads the scope,
   2. applies each `[[select]]` in turn (AND; `negate` excludes),
   3. scores what remains with `[score]`,
@@ -481,6 +494,7 @@ v3). Triggers block UPDATE and DELETE on results and placements.
 
   Plugin runs made during a build carry its `build_id`, so every placement
   can be traced to the runs and inputs behind it.
+
 - **Web:** `/s/{name}` renders the latest build as columns of real card
   tiles, each with its reason. Tiles aren't draggable (placements are
   derived); clicking one opens the real card's panel. `POST /s/{name}/build`
@@ -527,12 +541,14 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
 
 **Jobs** (`jobs.py`). Heavy work never runs inside a request. Two failures
 forced this, both reproduced on a copy of a live store:
+
 - two explorer requests ran UMAP concurrently, and numba's workqueue layer
   aborted the whole server process;
 - chunking held a write transaction open while it tokenized every card over
   HTTP, so other writers got "database is locked".
 
 How the queue works:
+
 - **One worker.** A single thread runs jobs in submission order, so there is
   one heavy writer and numba is never re-entered. UMAP also takes a
   process-wide lock, and chunking writes in one short transaction after all
@@ -626,26 +642,27 @@ checkbox toggles, revert, and sync are omitted), and drag-and-drop is off.
 Browsing, filtering, the attachment viewer, audit, and deep links all work
 as usual.
 
-| Route | Purpose |
-|---|---|
-| `GET /`, `/b/{id}`, `/c/{id}`, `/audit` | pages (`/c/{id}` returns the panel partial for htmx) |
-| `GET /b/{id}/columns?q&label&member&status` | filtered columns partial |
-| `POST /c/{id}/edit\|archive\|move\|move-to\|note\|reset` | card edits |
-| `POST /check/{id}/toggle`, `POST /l/{id}/cards` | checklist toggle, create local card |
-| `POST /ops/{id}/revert` | revert one local op |
-| `GET /a/{id}` | attachment viewer (modal partial for htmx, full page otherwise) |
-| `GET /a/{id}/raw` | the stored file, inline; confined to the data dir |
-| `GET /a/{id}/run` | sandboxed live runner for a `.tsx`/`.jsx` attachment |
-| `GET /models`, `/models/{id}` | embedding profiles; every model call; one call's inputs exactly as sent + raw bodies |
-| `GET /runs`, `/runs/{id}` | plugin runs (filter `?build=`); one run's params/provenance, snapshot, results |
-| `GET /c/{id}/models` | panel section: a card's stored embeddings, calls that included it, its text per template |
-| `GET /eval`, `/eval/{query}` | retrieval eval: queries, per-strategy metrics; blind judging of a query's pooled results (debug toggle shows ranks/scores) |
-| `POST /eval/{query}/judge`, `POST /eval/queries` | record a grade (append-only); add a query |
-| `GET /explore` | cluster explorer: 2-D map of card embeddings, clusters, members; per-profile comparison |
-| `GET /explore/data.json`, `/explore/compare.json` | map points + clusters for one profile; every profile clustered on common cards with pairwise ARI |
+| Route                                                    | Purpose                                                                                                                    |
+| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `GET /`, `/b/{id}`, `/c/{id}`, `/audit`                  | pages (`/c/{id}` returns the panel partial for htmx)                                                                       |
+| `GET /b/{id}/columns?q&label&member&status`              | filtered columns partial                                                                                                   |
+| `POST /c/{id}/edit\|archive\|move\|move-to\|note\|reset` | card edits                                                                                                                 |
+| `POST /check/{id}/toggle`, `POST /l/{id}/cards`          | checklist toggle, create local card                                                                                        |
+| `POST /ops/{id}/revert`                                  | revert one local op                                                                                                        |
+| `GET /a/{id}`                                            | attachment viewer (modal partial for htmx, full page otherwise)                                                            |
+| `GET /a/{id}/raw`                                        | the stored file, inline; confined to the data dir                                                                          |
+| `GET /a/{id}/run`                                        | sandboxed live runner for a `.tsx`/`.jsx` attachment                                                                       |
+| `GET /models`, `/models/{id}`                            | embedding profiles; every model call; one call's inputs exactly as sent + raw bodies                                       |
+| `GET /runs`, `/runs/{id}`                                | plugin runs (filter `?build=`); one run's params/provenance, snapshot, results                                             |
+| `GET /c/{id}/models`                                     | panel section: a card's stored embeddings, calls that included it, its text per template                                   |
+| `GET /eval`, `/eval/{query}`                             | retrieval eval: queries, per-strategy metrics; blind judging of a query's pooled results (debug toggle shows ranks/scores) |
+| `POST /eval/{query}/judge`, `POST /eval/queries`         | record a grade (append-only); add a query                                                                                  |
+| `GET /explore`                                           | cluster explorer: 2-D map of card embeddings, clusters, members; per-profile comparison                                    |
+| `GET /explore/data.json`, `/explore/compare.json`        | map points + clusters for one profile; every profile clustered on common cards with pairwise ARI                           |
 
 **Retrieval evaluation** (`plugins/evaluation.py`, schema v7) uses pooled relevance
 judgments, as in TREC, with a BM25 baseline, as in BEIR:
+
 1. Every strategy (profile × template, plus BM25) ranks all open cards for each
    query, and its top k is stored per run (`eval_results`).
 2. The pool for a query is shown blind, in a stable pseudo-random order.
@@ -655,7 +672,7 @@ judgments, as in TREC, with a BM25 baseline, as in BEIR:
    unjudged results as not relevant. It also reports how much of each strategy's
    top 10 is judged, and coverage (cards skipped because they exceed a model's
    context: never truncated).
-| `GET /assets/highlight.css` | Pygments token styles (light + dark) |
-| `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
-| `GET /r/{ref}` | resolve any ref form and redirect |
-| `GET /api/docs` | OpenAPI docs for all routes |
+   | `GET /assets/highlight.css` | Pygments token styles (light + dark) |
+   | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
+   | `GET /r/{ref}` | resolve any ref form and redirect |
+   | `GET /api/docs` | OpenAPI docs for all routes |

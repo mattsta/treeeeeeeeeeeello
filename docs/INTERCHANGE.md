@@ -17,7 +17,7 @@ from that source to one JSON document, and the importer does the rest.
 
 ## Why this shape
 
-The store already separates *what a source said* from *what the app reads*:
+The store already separates _what a source said_ from _what the app reads_:
 
 - **The ledger** (`object_versions`) keeps every observed version of every
   object as the source sent it, append-only.
@@ -28,6 +28,7 @@ The store already separates *what a source said* from *what the app reads*:
 Trello is one projection. TIX is a second one, for a neutral format. An
 imported object is recorded in the ledger exactly like a synced Trello
 object, and it gets the same guarantees:
+
 - versions only when it changes;
 - tombstones when it disappears;
 - `rebuild` regenerates everything from the ledger;
@@ -44,50 +45,106 @@ checklists), so a hand-written file reads naturally. The JSON Schema is
 ```json
 {
   "format": "tix/1",
-  "source": {"key": "gh", "system": "github", "name": "Acme on GitHub",
-             "url": "https://github.com/acme", "exported_at": "2026-09-25T12:00:00Z"},
+  "source": {
+    "key": "gh",
+    "system": "github",
+    "name": "Acme on GitHub",
+    "url": "https://github.com/acme",
+    "exported_at": "2026-09-25T12:00:00Z"
+  },
   "complete": true,
-  "people": [{"id": "octocat", "name": "Mona Lisa", "handle": "octocat"}],
-  "workspaces": [{"id": "acme", "name": "Acme", "url": "https://github.com/acme"}],
-  "boards": [{
-    "id": "acme/web", "workspace": "acme", "name": "acme/web", "url": "https://github.com/acme/web",
-    "description": "The website", "closed": false, "updated_at": "2026-09-24T09:00:00Z",
-    "labels": [{"id": "bug", "name": "bug", "color": "red"}],
-    "fields": [{"id": "points", "name": "Points", "type": "number"}],
-    "lists":  [{"id": "open", "name": "Open"}, {"id": "closed", "name": "Closed"}],
-    "cards": [{
-      "id": "acme/web#12", "ref": "web#12", "list": "open", "name": "Login fails on Safari",
-      "description": "Steps:\n1. …", "position": 1, "closed": false,
-      "created_at": "2026-09-01T10:00:00Z", "updated_at": "2026-09-20T08:00:00Z",
-      "due": null, "due_done": false, "url": "https://github.com/acme/web/issues/12",
-      "labels": ["bug"], "people": ["octocat"], "fields": {"points": 3},
-      "checklists": [{"id": "tasks", "name": "Tasks",
-                      "items": [{"id": "t1", "name": "reproduce", "done": true}]}],
-      "comments": [{"id": "c1", "author": "octocat", "at": "2026-09-02T10:00:00Z", "text": "Confirmed."}],
-      "attachments": [{"id": "shot", "name": "screenshot.png", "file": "files/screenshot.png"}]
-    }],
-    "events": [{"id": "e1", "type": "moved", "at": "2026-09-20T08:00:00Z", "person": "octocat",
-                "card": "acme/web#12", "from_list": "triage", "list": "open"}]
-  }]
+  "people": [{ "id": "octocat", "name": "Mona Lisa", "handle": "octocat" }],
+  "workspaces": [
+    { "id": "acme", "name": "Acme", "url": "https://github.com/acme" }
+  ],
+  "boards": [
+    {
+      "id": "acme/web",
+      "workspace": "acme",
+      "name": "acme/web",
+      "url": "https://github.com/acme/web",
+      "description": "The website",
+      "closed": false,
+      "updated_at": "2026-09-24T09:00:00Z",
+      "labels": [{ "id": "bug", "name": "bug", "color": "red" }],
+      "fields": [{ "id": "points", "name": "Points", "type": "number" }],
+      "lists": [
+        { "id": "open", "name": "Open" },
+        { "id": "closed", "name": "Closed" }
+      ],
+      "cards": [
+        {
+          "id": "acme/web#12",
+          "ref": "web#12",
+          "list": "open",
+          "name": "Login fails on Safari",
+          "description": "Steps:\n1. …",
+          "position": 1,
+          "closed": false,
+          "created_at": "2026-09-01T10:00:00Z",
+          "updated_at": "2026-09-20T08:00:00Z",
+          "due": null,
+          "due_done": false,
+          "url": "https://github.com/acme/web/issues/12",
+          "labels": ["bug"],
+          "people": ["octocat"],
+          "fields": { "points": 3 },
+          "checklists": [
+            {
+              "id": "tasks",
+              "name": "Tasks",
+              "items": [{ "id": "t1", "name": "reproduce", "done": true }]
+            }
+          ],
+          "comments": [
+            {
+              "id": "c1",
+              "author": "octocat",
+              "at": "2026-09-02T10:00:00Z",
+              "text": "Confirmed."
+            }
+          ],
+          "attachments": [
+            {
+              "id": "shot",
+              "name": "screenshot.png",
+              "file": "files/screenshot.png"
+            }
+          ]
+        }
+      ],
+      "events": [
+        {
+          "id": "e1",
+          "type": "moved",
+          "at": "2026-09-20T08:00:00Z",
+          "person": "octocat",
+          "card": "acme/web#12",
+          "from_list": "triage",
+          "list": "open"
+        }
+      ]
+    }
+  ]
 }
 ```
 
 ### Objects
 
-| object | required | optional |
-|---|---|---|
-| `source` | `key` (short, `[a-z0-9-]+`), `system` | `name`, `url`, `exported_at` |
-| person | `id` | `name`, `handle` |
-| workspace | `id`, `name` | `url` |
-| board | `id`, `name` | `workspace`, `description`, `url`, `closed`, `updated_at`, `labels`, `fields`, `lists`, `cards`, `events`, `complete` |
-| label | `id` | `name`, `color` |
-| field | `id`, `name`, `type` (`text`, `number`, `date`, `checkbox`, `list`) | |
-| list | `id`, `name` | `position`, `closed` |
-| card | `id`, `name` | `list`, `ref`, `description` (Markdown), `position`, `closed`, `created_at`, `updated_at`, `start`, `due`, `due_done`, `url`, `labels`, `people`, `fields`, `checklists`, `comments`, `attachments` |
-| checklist | `id` | `name`, `items` (`id`, `name`, `done`, `due`, `person`) |
-| comment | `id`, `text` | `author`, `at` |
-| attachment | `id`, `name` | `url`, `file` (path relative to the document), `mime_type`, `bytes`, `at` |
-| event | `id`, `type`, `at` | `card`, `person`, `list`, `from_list`, `text` |
+| object     | required                                                            | optional                                                                                                                                                                                            |
+| ---------- | ------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `source`   | `key` (short, `[a-z0-9-]+`), `system`                               | `name`, `url`, `exported_at`                                                                                                                                                                        |
+| person     | `id`                                                                | `name`, `handle`                                                                                                                                                                                    |
+| workspace  | `id`, `name`                                                        | `url`                                                                                                                                                                                               |
+| board      | `id`, `name`                                                        | `workspace`, `description`, `url`, `closed`, `updated_at`, `labels`, `fields`, `lists`, `cards`, `events`, `complete`                                                                               |
+| label      | `id`                                                                | `name`, `color`                                                                                                                                                                                     |
+| field      | `id`, `name`, `type` (`text`, `number`, `date`, `checkbox`, `list`) |                                                                                                                                                                                                     |
+| list       | `id`, `name`                                                        | `position`, `closed`                                                                                                                                                                                |
+| card       | `id`, `name`                                                        | `list`, `ref`, `description` (Markdown), `position`, `closed`, `created_at`, `updated_at`, `start`, `due`, `due_done`, `url`, `labels`, `people`, `fields`, `checklists`, `comments`, `attachments` |
+| checklist  | `id`                                                                | `name`, `items` (`id`, `name`, `done`, `due`, `person`)                                                                                                                                             |
+| comment    | `id`, `text`                                                        | `author`, `at`                                                                                                                                                                                      |
+| attachment | `id`, `name`                                                        | `url`, `file` (path relative to the document), `mime_type`, `bytes`, `at`                                                                                                                           |
+| event      | `id`, `type`, `at`                                                  | `card`, `person`, `list`, `from_list`, `text`                                                                                                                                                       |
 
 Every object may carry an `x` object for source-specific extras. They are
 kept in the ledger (visible in the card's history) and ignored by the views.
@@ -130,17 +187,17 @@ kept in the ledger (visible in the card's history) and ignored by the views.
 
 ## How it maps
 
-| TIX | stored as | read by |
-|---|---|---|
-| workspace | `workspaces` | home page sections |
-| board, `people` | `boards`, `board_members` | board page, report scopes |
-| list | `lists` | columns |
-| card | `cards` (`short_link` = `ref`, `created_at` as given) | tiles, panel, search, explorer, embeddings |
-| label / field | `labels` / `custom_fields` + items | tiles, filters, panel |
-| checklist | `checklists`, `check_items` | panel, report "unchecked items" |
-| comment | an action of type `commentCard` | panel comments, search, report activity |
-| attachment | `attachments` (+ `attachment_files` for `file`) | viewer |
-| event | an action (`createCard`, `updateCard` with `listAfter`/`old.closed`, …) | reports, activity |
+| TIX             | stored as                                                               | read by                                    |
+| --------------- | ----------------------------------------------------------------------- | ------------------------------------------ |
+| workspace       | `workspaces`                                                            | home page sections                         |
+| board, `people` | `boards`, `board_members`                                               | board page, report scopes                  |
+| list            | `lists`                                                                 | columns                                    |
+| card            | `cards` (`short_link` = `ref`, `created_at` as given)                   | tiles, panel, search, explorer, embeddings |
+| label / field   | `labels` / `custom_fields` + items                                      | tiles, filters, panel                      |
+| checklist       | `checklists`, `check_items`                                             | panel, report "unchecked items"            |
+| comment         | an action of type `commentCard`                                         | panel comments, search, report activity    |
+| attachment      | `attachments` (+ `attachment_files` for `file`)                         | viewer                                     |
+| event           | an action (`createCard`, `updateCard` with `listAfter`/`old.closed`, …) | reports, activity                          |
 
 Each import is a sync run (`workspace = import:<key>`, mode `full` when
 `complete`, otherwise `incremental`). It appears in the audit next to Trello
@@ -164,6 +221,7 @@ class Linear(Adapter):
 ```
 
 The contract:
+
 - **Deterministic:** the same input gives the same document, with stable ids.
 - **No side effects:** it reads its input and returns data. The importer
   writes.
@@ -171,6 +229,7 @@ The contract:
   out, never guessed.
 
 Built in:
+
 - `csv`: any spreadsheet, with columns mapped by name.
 - `markdown`: task-list notes, where `#` is a board, `##` a list and
   `- [ ]` a card.
@@ -196,16 +255,16 @@ treeeeeeeeeeeello interchange check linear adapters/linear.sample.json  # confor
 `interchange check` runs everything an adapter must get right against a real
 input, in a throwaway store:
 
-| step | fails when |
-|---|---|
-| convert | the adapter raises |
-| valid | the document breaks the schema or a reference doesn't resolve |
+| step          | fails when                                                                            |
+| ------------- | ------------------------------------------------------------------------------------- |
+| convert       | the adapter raises                                                                    |
+| valid         | the document breaks the schema or a reference doesn't resolve                         |
 | deterministic | converting twice gives different documents (ids from row numbers, clocks, dict order) |
-| import | it doesn't import into an empty store |
-| idempotent | importing it again writes new versions |
-| rebuild | rebuilding from the ledger doesn't reproduce the tables |
-| round trip | export → import into another store loses boards, lists or cards |
-| pages | any page of a server on the result fails to render (`--no-pages` skips) |
+| import        | it doesn't import into an empty store                                                 |
+| idempotent    | importing it again writes new versions                                                |
+| rebuild       | rebuilding from the ledger doesn't reproduce the tables                               |
+| round trip    | export → import into another store loses boards, lists or cards                       |
+| pages         | any page of a server on the result fails to render (`--no-pages` skips)               |
 
 Built-in examples of the adapter inputs are in `tests/fixtures/adapters/`.
 
@@ -213,7 +272,7 @@ Built-in examples of the adapter inputs are in `tests/fixtures/adapters/`.
 
 The local op log already records every edit made here, per card and field,
 with the value the source had at the time. A write-back would export
-pending ops per source as a TIX *changeset*, and adapters would gain an
+pending ops per source as a TIX _changeset_, and adapters would gain an
 optional `apply(changes)` that pushes them to their system. Conflicts are
 already detected the same way the audit does for Trello: the source changed
 the field after the local edit.

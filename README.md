@@ -58,12 +58,12 @@ Every read command accepts `--json` (full records, pipe-safe for `jq`).
 Anywhere a board, list, card, label, or member is expected, you can pass any
 of these:
 
-| Form | Example |
-|---|---|
-| Trello id | `64f0c2a19b3d5e7f81a2c4d6` |
-| shortLink or URL (boards, cards) | `aB3dE5gH`, `https://trello.com/c/aB3dE5gH/…` |
-| name (case-insensitive; username for members) | `"product roadmap"` |
-| unique id suffix (≥ 6 hex) | `a2c4d6` |
+| Form                                          | Example                                       |
+| --------------------------------------------- | --------------------------------------------- |
+| Trello id                                     | `64f0c2a19b3d5e7f81a2c4d6`                    |
+| shortLink or URL (boards, cards)              | `aB3dE5gH`, `https://trello.com/c/aB3dE5gH/…` |
+| name (case-insensitive; username for members) | `"product roadmap"`                           |
+| unique id suffix (≥ 6 hex)                    | `a2c4d6`                                      |
 
 Table output starts with a `ref` column: the shortest reference that
 works as input to the next command. Filters combine with AND, and `--board`
@@ -108,7 +108,7 @@ uv run treeeeeeeeeeeello procs stop web:8421    # or --all, --owner NAME, --owne
 A server refuses a port held by a process it did not start (and names it)
 instead of killing it. A process that never becomes healthy is stopped again
 and its log tail reported. Embedding servers the web UI starts on demand are
-owned by it and stopped when it exits. `procs list` also reports *orphans*:
+owned by it and stopped when it exits. `procs list` also reports _orphans_:
 unregistered servers of ours on our ports. The same table is on the `/jobs`
 page.
 
@@ -134,6 +134,7 @@ page.
   revert; sync runs; and per-call API and rate-limit details.
 - **Report** (`/report`, or `treeeeeeeeeeeello report`): for everything, one
   workspace, or one board:
+
   - open, quiet (no activity for 90+ days), overdue, archived and locally
     changed cards, and unchecked checklist items;
   - activity per month or year (a chart plus a breakdown by kind: created,
@@ -142,9 +143,10 @@ page.
   - a board-by-board table, and quiet lists.
 
   Every number opens the list of cards behind it (`report --cards
-  stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
+stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   list like the explorer workbench: ↑/↓ or j/k step through it with the card
   panel following, and you can filter, sort, download CSV or copy refs.
+
 - **Acting on many cards:** in any report card list or explorer cluster,
   select cards and then archive, unarchive, add a note, or move them to a
   list. Tick checkboxes, shift-click for a range, use the header box for
@@ -161,6 +163,7 @@ page.
   cards that appeared since, each with its nearest topics from stored vectors
   (a suggestion only, applied when you move the card).
 - **Live boards:** everyone on the same board sees, as it happens:
+
   - who else is there (avatars in the top bar; click your own to change your
     name) and which card each person has open;
   - a card being dragged: ringed in the mover's colour, with a ghost slot where
@@ -177,6 +180,7 @@ page.
   ("Ada renamed …"). If the live connection drops for more than 3 s, a
   banner says so and clears when it's back. Protocol, rules and diagrams:
   [docs/LIVE.md](docs/LIVE.md).
+
 - **Sync now** runs a read-only incremental sync in the background.
 - **Jobs:** everything slow (embedding, chunking, clustering, model comparison,
   sweeps, semantic search, synthetic-board builds) runs as a background job,
@@ -200,7 +204,7 @@ Trello.** You can inspect and undo the same edits from the CLI with
 
 Semantic search and clustering use local embedding models served by
 [llama.cpp](https://github.com/ggml-org/llama.cpp) (`llama-server`) from their
-official GGUF files. Each model is a *profile* in `workspaces.config.toml`,
+official GGUF files. Each model is a _profile_ in `workspaces.config.toml`,
 with its prompts copied verbatim from the model's own published configuration.
 Servers start on demand.
 
@@ -215,6 +219,7 @@ uv run treeeeeeeeeeeello plugins run similar -p 'query="database replication"'
 ```
 
 **Nothing is assumed.** `embed audit` checks each profile three ways:
+
 1. Its prompts equal the model's published config.
 2. Its llama.cpp vectors match the reference implementation (sentence-transformers,
    run in an isolated pinned environment) on real card text: cosine ≥ 0.99.
@@ -226,6 +231,7 @@ a model is stored verbatim (`models calls`, `models call ID`), and
 
 **Card text templates** decide what a card contributes. They are recorded with
 every vector, so results can be explained:
+
 - T0: title
 - T1: list › title
 - T2: board › list › title, plus labels
@@ -241,6 +247,7 @@ paragraphs, lines, sentences) so that each chunk fits a token budget measured
 with the model's own tokenizer. Each chunk is embedded on its own and keeps its
 parent card, source and exact character span. Card vectors are pooled from the
 chunks and can be used anywhere a template is:
+
 - U-mean: the mean of all of the card's sub-documents (512-token chunks).
 - U-head: half head, half mean of the body chunks.
 - U-mean/md: U-mean with chunks as large as the model allows.
@@ -272,14 +279,15 @@ uv run treeeeeeeeeeeello plugins runs                 # provenance of every run
 
 A **synthetic workspace** is a board defined by rules, like a live mailbox
 filter:
+
 - selectors choose the cards,
 - a scorer ranks them,
 - a layout groups them into lists.
 
 Building it records which rule placed each card and why, and never touches
 your real boards. Four starter workspaces are created the first time the web
-UI starts: *Priority · all boards*, *Due & in progress*, *With attachments*,
-and *Stale · 1 year+*. They appear at the top of the home page, next to
+UI starts: _Priority · all boards_, _Due & in progress_, _With attachments_,
+and _Stale · 1 year+_. They appear at the top of the home page, next to
 **+ New synthetic workspace**, which opens a TOML editor that shows
 validation errors inline.
 
@@ -301,6 +309,7 @@ its board or list, so clusters are topics rather than boards),
 using UMAP then HDBSCAN, with names from
 c-TF-IDF. The defaults were chosen by measurement (`cluster sweep`, below). Its
 options:
+
 - `min_cluster_size` (15): the smallest group worth calling a topic.
 - `min_samples` (1): lower leaves fewer cards unclustered; 0 means the library
   default (= `min_cluster_size`), which leaves most cards unclustered on this
@@ -315,6 +324,7 @@ options:
 `cards`), in the recorded order. New cards go to "(new since snapshot)".
 Explorer snapshots use it, with a `[snapshot]` table recording how they were
 made. Board names cannot contain "/".
+
 - `cluster_method = "kmeans"` with `clusters = k` forces every card into a topic.
 - `reassign_outliers = 0.6` (opt-in) moves an unclustered card into its nearest
   topic when their cosine similarity reaches the threshold. The card's reason
@@ -328,6 +338,7 @@ uv run treeeeeeeeeeeello cluster sweeps                    # most stable setting
 ```
 
 `/explore` is a working surface for the same clustering:
+
 - **Clusters (left):** every cluster with its size, cohesion and main board;
   tick up to three to colour them on the map.
 - **Map:** every card as a dot (PCA, or t-SNE for local neighbourhoods). Click
@@ -341,14 +352,16 @@ uv run treeeeeeeeeeeello cluster sweeps                    # most stable setting
     the current card is ringed on the map;
   - **Download CSV** and **Copy refs**.
 - **Save as board:**
-  - *live*: a synthetic board defined by these settings (model included) that
+
+  - _live_: a synthetic board defined by these settings (model included) that
     re-clusters as your cards change;
-  - *snapshot*: every card pinned to the cluster it is in right now, with the
+  - _snapshot_: every card pinned to the cluster it is in right now, with the
     exact settings recorded.
 
   Both open as synthetic boards with a column per cluster and link back with
   **Open in explorer**. Explorer views are URLs (`/explore?profile=…&min_cluster_size=…`),
   so any view can be bookmarked or shared.
+
 - **Compare all models:** clusters the same cards with every embedding profile
   and reports how far they agree (adjusted Rand index).
 
@@ -422,6 +435,7 @@ they can be previewed and imported again.
 ## Operating it
 
 - **`/ops`** (top bar) shows what the server is doing, refreshing every 3 s:
+
   - requests per route (count, rate, p50/p95/p99/max, errors);
   - live pages, rooms, leases, and the hub's frame, drop and resync counters;
   - jobs, store size, WAL and op log;
@@ -429,7 +443,9 @@ they can be previewed and imported again.
 
   `/ops.json` has the same data as JSON, and `/metrics` exposes it for
   Prometheus. Requests over 500 ms are logged as slow.
+
 - **`treeeeeeeeeeeello doctor`** checks, and says how to fix anything off:
+
   - config, schema, store integrity (`--deep` for a full `integrity_check`);
   - WAL size, and the op log's append-only triggers;
   - local patches against the op log (`local repair` rewrites them);
@@ -441,6 +457,7 @@ they can be previewed and imported again.
   has buttons to checkpoint the WAL, take a backup (`data/backups/<time>`),
   rebuild every synthetic board, and start or stop each embedding server.
   Each of these runs as a job.
+
 - **`[server]`** in the config tunes `threads` (64), `live_tick_ms` (100),
   `lease_ttl_s` (15) and `slow_request_ms` (500). Unknown keys and
   non-positive values are refused at startup.
