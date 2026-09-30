@@ -46,7 +46,10 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; }
-body { background: var(--bg-page); color: var(--text); font-size: 14px; line-height: 1.4; }
+body {
+  background: var(--bg-page); color: var(--text); font-size: 14px; line-height: 1.4;
+  font-variant-numeric: tabular-nums;  /* every digit the same width: counts, dates and ages line up */
+}
 body.on-board { background: linear-gradient(135deg, var(--bg), var(--bg2)); }
 a { color: var(--accent); text-decoration: none; }
 a:hover { text-decoration: underline; }
@@ -118,9 +121,17 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
 .board-tile:hover { text-decoration: none; filter: brightness(1.08); }
 .board-name { font-weight: 700; font-size: 15px; }
 .board-meta { font-size: 12px; opacity: .9; display: flex; gap: 6px; align-items: center; }
-.board-dates { font-size: 11px; opacity: .8; line-height: 1.35; display: flex; flex-direction: column; }
-.board-dates > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.board-dates .ago { opacity: .85; }
+/* a tile's figures: label · value · aside (age or badge) columns, pinned to the
+   bottom so every tile in a row lines up however its name wraps */
+.board-stats {
+  margin: auto 0 0; display: grid; grid-template-columns: max-content max-content minmax(0, 1fr);
+  column-gap: 8px; row-gap: 1px; font-size: 11px; line-height: 1.4;
+}
+.board-stats dt { opacity: .7; }
+.board-stats dd { margin: 0; white-space: nowrap; }
+.board-stats dd.aside { text-align: right; opacity: .75; overflow: hidden; text-overflow: ellipsis; }
+.board-stats dd.aside:has(.badge) { opacity: 1; }
+.board-stats .badge { font-size: 10px; padding: 0 5px; }
 
 /* --- board ------------------------------------------------------------------ */
 .board-bar {
@@ -404,7 +415,6 @@ pre.sent { white-space: pre-wrap; overflow-wrap: anywhere; background: var(--sur
 body.eval-debug .pool-debug { display: flex; }
 .seg.grade button.on { background: var(--accent); color: var(--accent-text); }
 .tile-origin { display: inline-block; margin-top: 4px; font-size: 11.5px; font-weight: 600; }
-time.ts { font-variant-numeric: tabular-nums; }
 .ago { color: var(--muted); white-space: nowrap; }
 
 /* semantic search: one column per model */
@@ -415,7 +425,7 @@ time.ts { font-variant-numeric: tabular-nums; }
 .semantic-col h4 { margin: 0 0 6px; display: flex; justify-content: space-between; gap: 8px; }
 .semantic-hits { padding-left: 1.3em; margin: 0; display: flex; flex-direction: column; gap: 6px; }
 .hit-head { display: flex; gap: 6px; align-items: baseline; }
-.sim { font-variant-numeric: tabular-nums; font-size: 12px; color: var(--muted); }
+.sim { font-size: 12px; color: var(--muted); }
 .badge.agree { background: var(--ok); color: #fff; }
 .keyword-head { margin-top: 18px; }
 .htmx-indicator { display: none; }
@@ -453,7 +463,7 @@ time.ts { font-variant-numeric: tabular-nums; }
 .sweep-table th.sortable { cursor: pointer; white-space: nowrap; position: sticky; top: 0; background: var(--surface); }
 .sweep-row { cursor: pointer; }
 .sweep-row.on td { font-weight: 600; }
-.sweep-table td:nth-child(n+3) { text-align: right; font-variant-numeric: tabular-nums; }
+.sweep-table td:nth-child(n+3) { text-align: right; }
 
 /* jobs: progress, badge, errors — nothing slow happens without showing here */
 .job-bar { height: 6px; border-radius: 3px; background: var(--border); overflow: hidden; margin: 6px 0 4px; max-width: 520px; }
@@ -503,7 +513,7 @@ tr.job-failed td { background: var(--warn-soft); }
 .side-head { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; position: sticky; top: -10px;
   background: var(--surface); padding: 6px 0; z-index: 1; }
 .side-head input { width: 170px; }
-.explore-clusters td.num, .wb-table td.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.explore-clusters td.num, .wb-table td.num { text-align: right; white-space: nowrap; }
 .explore-clusters td:first-child { white-space: nowrap; }
 .explore-clusters td:first-child .swatch { margin-left: 4px; }
 .explore-clusters td:last-child { max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -533,7 +543,7 @@ tr.job-failed td { background: var(--warn-soft); }
 .report-scope { margin: 4px 0 16px; gap: 12px; flex-wrap: wrap; align-items: center; }
 .report-stats { margin-bottom: 24px; }
 .report-stats .stat b a { color: inherit; }
-table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+table.grid td.num, table.grid th.num { text-align: right; white-space: nowrap; }
 .report-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0 32px; }
 .report-bars td:first-child { white-space: nowrap; }
 .bar-cell { width: 40%; min-width: 80px; vertical-align: middle !important; }
@@ -541,13 +551,13 @@ table.grid td.num, table.grid th.num { text-align: right; font-variant-numeric: 
 .report-bar > span { display: block; height: 100%; background: var(--viz-1); border-radius: 0 4px 4px 0; }
 .report-chart { position: relative; width: 100%; min-height: 220px; cursor: pointer; }
 .report-chart svg { display: block; }
-.report-chart text.axis { fill: var(--muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+.report-chart text.axis { fill: var(--muted); font-size: 11px; }
 .chart-tip {
   position: absolute; pointer-events: none; background: var(--surface); color: var(--text); box-shadow: var(--shadow);
   border-radius: 6px; padding: 6px 10px; font-size: 12px; line-height: 1.45; white-space: nowrap; z-index: 2;
 }
 .chart-tip div { color: var(--muted); }
-.report-activity td, .report-activity th { text-align: right; font-variant-numeric: tabular-nums; }
+.report-activity td, .report-activity th { text-align: right; }
 .report-activity td:first-child, .report-activity th:first-child { text-align: left; }
 .report-actions { gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
 .report-actions input[type=search] { min-width: 260px; }

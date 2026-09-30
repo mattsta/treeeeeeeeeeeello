@@ -47,3 +47,14 @@ def test_relative_is_minute_precise() -> None:
     )
     assert timefmt.relative(now - timedelta(days=2707), now) == "7y 5mo ago"
     assert timefmt.relative(now + timedelta(hours=2), now) == "in 2h"
+
+
+def test_split_filters_render_the_same_parts_as_ts() -> None:
+    stamp = "2019-10-26T00:11:18+00:00"
+    exact = str(timefmt.exact(stamp, "date"))
+    bare, wrapped = str(timefmt.age(stamp)), str(timefmt.age(stamp, bare=False))
+    assert ">2019-10-26</time>" in exact
+    assert "data-bare" in bare and " ago" not in bare and "(" not in bare
+    assert "data-bare" not in wrapped and " ago)</span>" in wrapped
+    assert str(timefmt.ago(stamp, "date")) == f"{exact} {wrapped}"
+    assert str(timefmt.age(None)) == "" and str(timefmt.ago(None)) == "never"

@@ -1,5 +1,12 @@
 {% extends "base.html" %}
 {% block main %}
+{#- One row of a tile's stats grid: label · value · aside (an age or a badge). -#}
+{% macro stat(label, value, aside="", title="") -%}
+  <dt{% if title %} title="{{ title }}"{% endif %}>{{ label }}</dt><dd>{{ value }}</dd><dd class="aside">{{ aside }}</dd>
+{%- endmacro %}
+{% macro when(label, value, title="") -%}
+  {{ stat(label, value | ts_exact("date"), value | age, title) }}
+{%- endmacro %}
 <div class="page">
   <section class="workspace">
     <h2>Synthetic workspaces <span class="muted small">boards built by rules over your real boards; built when you open them</span></h2>
@@ -7,7 +14,11 @@
       {% for s in synthetic %}
       <a class="board-tile synthetic" href="/s/{{ s.name | urlencode }}" style="--bg: #4b3b8f; --bg2: #2a6f8f">
         <span class="board-name">{{ s.name }}</span>
-        {% if s.build_id %}<span class="board-dates"><span>{{ s.cards_placed }} cards</span><span>built {{ s.built_at | ts("date") }}</span></span>
+        {% if s.build_id %}
+        <dl class="board-stats">
+          {{ stat("cards", s.cards_placed) }}
+          {{ when("built", s.built_at) }}
+        </dl>
         {% else %}<span class="board-meta">opens to build</span>{% endif %}
       </a>
       {% endfor %}
@@ -26,16 +37,12 @@
          style="--bg: {{ b.bg or '#3b6fb6' }}; --bg2: {{ b.bg2 or b.bg or '#3b6fb6' }}">
         <span class="board-name">{{ b.name }}</span>
         {% if b.source %}<span class="badge board-source" title="Imported from {{ b.source }} (docs/INTERCHANGE.md)">{{ b.source }}</span>{% endif %}
-        <span class="board-meta">
-          {{ b.open_cards }} cards
-          {% if b.local_changes %}<span class="badge local">{{ b.local_changes }} local</span>{% endif %}
-        </span>
-        {% if b.created_at or b.date_last_activity %}
-        <span class="board-dates">
-          {% if b.created_at %}<span>created {{ b.created_at | ts("date") }}</span>{% endif %}
-          {% if b.date_last_activity %}<span title="Last activity">active {{ b.date_last_activity | ts("date") }}</span>{% endif %}
-        </span>
-        {% endif %}
+        <dl class="board-stats">
+          {% set local %}{% if b.local_changes %}<span class="badge local">{{ b.local_changes }} local</span>{% endif %}{% endset %}
+          {{ stat("cards", b.open_cards, local, "Open cards: neither the card nor its list is archived") }}
+          {% if b.created_at %}{{ when("created", b.created_at) }}{% endif %}
+          {% if b.date_last_activity %}{{ when("active", b.date_last_activity, "Last activity") }}{% endif %}
+        </dl>
       </a>
       {% endfor %}
     </div>

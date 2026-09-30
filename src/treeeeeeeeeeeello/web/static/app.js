@@ -194,7 +194,8 @@
   }
   function refreshAges(root) {
     (root || document).querySelectorAll(".ago[data-ts]").forEach(function (el) {
-      el.textContent = "(" + relative(el.dataset.ts) + ")";
+      var age = relative(el.dataset.ts);
+      el.textContent = el.hasAttribute("data-bare") ? age.replace(/ ago$/, "") : "(" + age + ")";
     });
   }
   setInterval(refreshAges, 30000);
