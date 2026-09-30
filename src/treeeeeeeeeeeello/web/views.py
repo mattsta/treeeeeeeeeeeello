@@ -10,7 +10,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .. import attachments, highlight, markdown, query, refs
+from .. import attachments, highlight, markdown, normalize, query, refs
 from ..local import LocalLayer
 from ..plugins import synthetic as plugin_synthetic
 from . import runner
@@ -57,6 +57,10 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
     )
     by_ws: dict[str | None, list[Record]] = {}
     for board in boards:
+        # Trello ids carry their creation time; imported boards' ids don't.
+        board["created_at"] = (
+            None if board["source"] else normalize.created_at_from_id(board["id"])
+        )
         by_ws.setdefault(board["workspace_id"], []).append(board)
     out = [{**ws, "boards": by_ws.pop(ws["id"], [])} for ws in workspaces]
     return [ws for ws in out if ws["boards"]] + (

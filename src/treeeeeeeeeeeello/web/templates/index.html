@@ -7,7 +7,8 @@
       {% for s in synthetic %}
       <a class="board-tile synthetic" href="/s/{{ s.name | urlencode }}" style="--bg: #4b3b8f; --bg2: #2a6f8f">
         <span class="board-name">{{ s.name }}</span>
-        <span class="board-meta">{% if s.build_id %}{{ s.cards_placed }} cards · built {{ s.built_at | ts("minutes") }}{% else %}opens to build{% endif %}</span>
+        {% if s.build_id %}<span class="board-dates"><span>{{ s.cards_placed }} cards</span><span>built {{ s.built_at | ts("date") }}</span></span>
+        {% else %}<span class="board-meta">opens to build</span>{% endif %}
       </a>
       {% endfor %}
       {% if not read_only %}
@@ -29,6 +30,12 @@
           {{ b.open_cards }} cards
           {% if b.local_changes %}<span class="badge local">{{ b.local_changes }} local</span>{% endif %}
         </span>
+        {% if b.created_at or b.date_last_activity %}
+        <span class="board-dates">
+          {% if b.created_at %}<span>created {{ b.created_at | ts("date") }}</span>{% endif %}
+          {% if b.date_last_activity %}<span title="Last activity">active {{ b.date_last_activity | ts("date") }}</span>{% endif %}
+        </span>
+        {% endif %}
       </a>
       {% endfor %}
     </div>
