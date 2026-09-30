@@ -26,7 +26,7 @@ def sources(conn: sqlite3.Connection) -> list[dict[str, Any]]:
                coalesce(json_extract(b.raw, '$."$source".name'), 'Trello') AS name,
                coalesce(json_extract(b.raw, '$."$source".system'), 'trello') AS system,
                count(*) AS boards,
-               sum((SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.closed = 0)) AS open_cards,
+               sum((SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.is_open = 1)) AS open_cards,
                json_group_array(json_object('id', b.id, 'name', b.name)) AS board_list
         FROM boards b WHERE b.deleted = 0 GROUP BY key ORDER BY key != 'trello', name""").fetchall()
     out = []

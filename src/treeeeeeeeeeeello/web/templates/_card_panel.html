@@ -21,6 +21,7 @@
   <div class="row actions">
     <span class="badge">{{ card.list_name }}</span>
     {% if card.closed %}<span class="badge">archived</span>{% endif %}
+    {% if card.list_closed %}<span class="badge" title="Its list is archived: hidden in Trello and counted as archived here">list archived</span>{% endif %}
     {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">{{ card.source or "Trello" }} ↗</a>{% endif %}
   </div>
   {% else %}
@@ -52,7 +53,7 @@
   <div class="row actions">
     <form hx-post="/c/{{ card.id }}/move-to" hx-target="#panel" hx-swap="innerHTML" class="inline">
       <select name="list_id" onchange="this.form.requestSubmit()">
-        {% for l in card.lists %}<option value="{{ l.id }}" {{ 'selected' if l.id == card.list_id }}>{{ l.name }}</option>{% endfor %}
+        {% for l in card.lists %}<option value="{{ l.id }}" {{ 'selected' if l.id == card.list_id }}>{{ l.name }}{{ " (archived list)" if l.closed }}</option>{% endfor %}
       </select>
     </form>
     <button hx-post="/c/{{ card.id }}/archive" hx-target="#panel">{{ "Unarchive" if card.closed else "Archive" }}</button>

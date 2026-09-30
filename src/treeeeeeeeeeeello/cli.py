@@ -1635,7 +1635,7 @@ def loadtest(
     cards = [
         r[0]
         for r in conn.execute(
-            "SELECT id FROM eff_cards WHERE board_id = ? AND closed = 0", (board_id,)
+            "SELECT id FROM eff_cards WHERE board_id = ? AND is_open = 1", (board_id,)
         )
     ]
     lists = [

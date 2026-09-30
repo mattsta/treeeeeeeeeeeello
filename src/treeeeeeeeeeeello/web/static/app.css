@@ -151,6 +151,8 @@ body:not(.on-board) .jump input { background: var(--surface-2); }
 .tile.selected { border-color: var(--accent); }
 .tile.local { box-shadow: inset 3px 0 0 var(--local), var(--shadow); }
 .tile.archived { opacity: .6; }
+.column.archived-list { outline: 2px dashed rgba(255, 255, 255, .35); outline-offset: -2px; }
+.column.archived-list .tile.archived { opacity: .8; }  /* the whole list is dimmed by its dashes already */
 .tile-ghost { opacity: .35; }
 .tile-drag { transform: rotate(3deg); }
 .tile-name { word-wrap: break-word; }

@@ -46,15 +46,15 @@ def load(
         )
         params += workspaces * 2
     if status == "open":
-        where.append("c.closed = 0")
+        where.append("c.is_open = 1")
     elif status == "archived":
-        where.append("c.closed = 1")
+        where.append("c.is_open = 0")
     elif status != "all":
         raise ValueError(f"unknown status {status!r}")
 
     rows = query.rows(
         conn,
-        "SELECT c.id, c.name, c.description, c.closed, c.due, c.due_complete, c.pos, c.short_link,"
+        "SELECT c.id, c.name, c.description, c.closed, c.list_closed, c.due, c.due_complete, c.pos, c.short_link,"
         " c.date_last_activity, c.local_modified, c.local_new, c.board_id, b.name AS board, c.list_id, l.name AS list,"
         " w.display_name AS workspace,"
         " l.pos AS list_pos, b.workspace_id, m.created_at,"

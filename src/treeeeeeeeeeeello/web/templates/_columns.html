@@ -2,9 +2,9 @@
      hx-get="/b/{{ board.id }}/columns" hx-include=".filters" hx-trigger="boardChanged from:body"
      hx-swap="outerHTML">
   {% for lst in columns %}
-  <section class="column" id="list-{{ lst.id }}">
+  <section class="column{{ ' archived-list' if lst.closed }}" id="list-{{ lst.id }}">
     <header class="column-head">
-      <h2>{{ lst.name }}</h2>
+      <h2>{{ lst.name }}{% if lst.closed %} <span class="badge" title="Archived in Trello: hidden there, and its cards count as archived">archived list</span>{% endif %}</h2>
       <span class="count">{{ lst.cards | length }}</span>
     </header>
     <div class="cards" data-list-id="{{ lst.id }}">

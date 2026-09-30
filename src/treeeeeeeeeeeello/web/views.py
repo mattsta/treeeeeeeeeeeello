@@ -44,7 +44,7 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
     boards = query.rows(
         conn,
         "SELECT b.id, b.name, b.short_link, b.workspace_id, b.date_last_activity, s.last_fetched_at,"
-        " (SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.closed = 0) AS open_cards,"
+        " (SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.is_open = 1) AS open_cards,"
         " (SELECT count(*) FROM local_patches p WHERE p.board_id = b.id) AS local_changes,"
         " json_extract(b.raw, '$.prefs.backgroundColor') AS bg,"
         " json_extract(b.raw, '$.prefs.backgroundBottomColor') AS bg2,"
@@ -107,7 +107,7 @@ def _card_tiles(
     however long the op log grows, and stays cheap under many concurrent readers."""
     cards = query.rows(
         conn,
-        "SELECT c.id, c.board_id, c.list_id, c.name, c.closed, c.pos, c.due, c.due_complete, c.short_link,"
+        "SELECT c.id, c.board_id, c.list_id, c.name, c.closed, c.list_closed, c.pos, c.due, c.due_complete, c.short_link,"
         " b.name AS board_name, l.name AS list_name,"
         " c.local_modified, c.local_new, (c.description IS NOT NULL AND c.description != '') AS has_description"
         f" FROM eff_cards c LEFT JOIN boards b ON b.id = c.board_id LEFT JOIN lists l ON l.id = c.list_id"
@@ -224,9 +224,9 @@ def board_columns(
     params: list[Any] = [board_id]
     match filters.status:
         case "open":
-            where.append("c.closed = 0")
+            where.append("c.is_open = 1")
         case "archived":
-            where.append("c.closed = 1")
+            where.append("c.is_open = 0")
         case "local":
             where.append("c.local_modified = 1")
     if filters.q:
@@ -255,14 +255,33 @@ def board_columns(
     by_list: dict[str, list[Record]] = {}
     for card in _card_tiles(conn, " AND ".join(where), params):
         by_list.setdefault(card["list_id"], []).append(card)
+    # Archived lists (and the cards in them) show under Archived / All, after the
+    # open lists, the way Trello's archive keeps them out of the way.
     lists = query.rows(
         conn,
-        "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
+        "SELECT id, name, closed FROM lists WHERE board_id = ? AND deleted = 0"
+        + (" AND closed = 0" if filters.status == "open" else "")
+        + " ORDER BY closed, pos",
         (board_id,),
     )
     for lst in lists:
         lst["cards"] = by_list.get(lst["id"], [])
+    if filters.status == "archived":
+        lists = [lst for lst in lists if lst["cards"] or lst["closed"]]
     return lists
+
+
+def board_lists(conn: sqlite3.Connection, board_id: str) -> dict[str, Record]:
+    """Every list of a board, archived ones included, by id: lets a deep link to a
+    list the current filter hides say what it is instead of silently missing."""
+    return {
+        r["id"]: r
+        for r in query.rows(
+            conn,
+            "SELECT id, name, closed FROM lists WHERE board_id = ? AND deleted = 0",
+            (board_id,),
+        )
+    }
 
 
 def source_name(conn: sqlite3.Connection, board_id: str | None) -> str:
@@ -296,10 +315,16 @@ def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Rec
         or [{}]
     )[0].get("name")
     card["source"] = source_name(conn, card["board_id"])
+    # Open lists to move to, plus the card's own list even when it is archived:
+    # otherwise the picker would show some other list as the current one.
     card["lists"] = query.rows(
         conn,
-        "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
-        (card["board_id"],),
+        "SELECT id, name, closed FROM lists WHERE board_id = ? AND deleted = 0"
+        " AND (closed = 0 OR id = ?) ORDER BY closed, pos",
+        (card["board_id"], card["list_id"]),
+    )
+    card["list_closed"] = any(
+        lst["closed"] for lst in card["lists"] if lst["id"] == card["list_id"]
     )
     card["labels"] = card_tile(conn, card_id)["labels"]
     card["checklists"] = [

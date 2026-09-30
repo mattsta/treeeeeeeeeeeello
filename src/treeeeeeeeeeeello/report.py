@@ -126,9 +126,11 @@ def _stale_where(key: str) -> str:
     raise ReportError(f"unknown staleness bucket {key!r}")
 
 
-# The effective open cards of a scope, with created_at (derived from the Trello id).
+# The effective cards of a scope, with created_at (derived from the Trello id).
+# `closed` here means "not open": archived itself or sitting in an archived list.
 CARDS_SQL = """
-    SELECT e.id, e.name, e.board_id, e.list_id, e.closed, e.due, e.due_complete, e.short_link,
+    SELECT e.id, e.name, e.board_id, e.list_id, 1 - e.is_open AS closed, e.list_closed,
+           e.due, e.due_complete, e.short_link,
            e.date_last_activity, e.local_modified, e.local_new, c.created_at,
            b.name AS board, l.name AS list
     FROM eff_cards e

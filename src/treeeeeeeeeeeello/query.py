@@ -36,6 +36,14 @@ def rows(
     return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 
+# A mirror card `c` that is live: not archived itself and not in an archived list
+# (Trello hides those too). eff_cards carries the same rule as `is_open`.
+OPEN_CARD = (
+    "c.closed = 0 AND NOT EXISTS"
+    " (SELECT 1 FROM lists ol WHERE ol.id = c.list_id AND ol.closed = 1)"
+)
+
+
 def _in(column: str, values: list[str]) -> str:
     return f"{column} IN ({', '.join('?' for _ in values)})"
 
@@ -45,8 +53,8 @@ def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Recor
         conn,
         "SELECT b.short_link AS ref, b.id, b.name, b.closed, b.date_last_activity,"
         " (SELECT count(*) FROM lists l WHERE l.board_id = b.id AND l.deleted = 0 AND l.closed = 0) AS lists,"
-        " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 0) AS open_cards,"
-        " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 1) AS archived_cards,"
+        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND {OPEN_CARD}) AS open_cards,"
+        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND NOT ({OPEN_CARD})) AS archived_cards,"
         " s.last_fetched_at"
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
         " WHERE b.deleted = 0"
@@ -132,12 +140,12 @@ def cards(
         params += [f"%{search}%", f"%{search}%"]
     match status:
         case "open":
-            where.append("c.closed = 0")
+            where.append(OPEN_CARD)
         case "archived":
-            where.append("c.closed = 1")
+            where.append(f"NOT ({OPEN_CARD})")
         case "overdue":
             where.append(
-                "c.closed = 0 AND c.due IS NOT NULL AND c.due_complete = 0"
+                f"{OPEN_CARD} AND c.due IS NOT NULL AND c.due_complete = 0"
                 " AND c.due < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
             )
         case "due-complete":
