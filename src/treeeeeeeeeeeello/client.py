@@ -11,7 +11,7 @@ import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 from urllib.parse import urlsplit
 
 import httpx
@@ -72,7 +72,9 @@ class CallRecord:
     rate_limit: dict[str, int | None]
 
 
-def authorize_url(api_key: str, app_name: str = "treeeeeeeeeeeello", expiration: str = "never") -> str:
+def authorize_url(
+    api_key: str, app_name: str = "treeeeeeeeeeeello", expiration: str = "never"
+) -> str:
     """URL where a user grants a read-only token for this API key."""
     request = httpx.Request(
         "GET",
@@ -102,9 +104,7 @@ class TrelloClient:
         self.observer = observer
         self.max_attempts = max_attempts
         self.request_count = 0
-        self._auth_header = (
-            f'OAuth oauth_consumer_key="{credentials.key}", oauth_token="{credentials.token}"'
-        )
+        self._auth_header = f'OAuth oauth_consumer_key="{credentials.key}", oauth_token="{credentials.token}"'
         self._http = httpx.Client(
             base_url=API_BASE,
             headers={"Authorization": self._auth_header, "Accept": "application/json"},
@@ -116,7 +116,7 @@ class TrelloClient:
     def close(self) -> None:
         self._http.close()
 
-    def __enter__(self) -> TrelloClient:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -130,7 +130,14 @@ class TrelloClient:
             response = self._http.get(path, params=params)
             self.request_count += 1
             self.limiter.observe(response.headers)
-            self._record(path, params, response.status_code, started, len(response.content), attempt)
+            self._record(
+                path,
+                params,
+                response.status_code,
+                started,
+                len(response.content),
+                attempt,
+            )
             if response.status_code in RETRY_STATUSES and attempt < self.max_attempts:
                 self.limiter.backoff(attempt, response.headers.get("retry-after"))
                 continue
@@ -139,20 +146,34 @@ class TrelloClient:
             return response
         raise AssertionError("unreachable")
 
-    def _record(self, path: str, params: dict[str, str], status: int, started: float, size: int,
-                attempt: int) -> None:
+    def _record(
+        self,
+        path: str,
+        params: dict[str, str],
+        status: int,
+        started: float,
+        size: int,
+        attempt: int,
+    ) -> None:
         if not self.observer:
             return
         token_bucket = self.limiter.buckets.get("api-token")
         key_bucket = self.limiter.buckets.get("api-key")
-        self.observer(CallRecord(
-            method="GET", path=path, params=params, status=status,
-            duration_ms=(time.perf_counter() - started) * 1000, response_bytes=size, attempt=attempt,
-            rate_limit={
-                "token_remaining": token_bucket.remaining if token_bucket else None,
-                "key_remaining": key_bucket.remaining if key_bucket else None,
-            },
-        ))
+        self.observer(
+            CallRecord(
+                method="GET",
+                path=path,
+                params=params,
+                status=status,
+                duration_ms=(time.perf_counter() - started) * 1000,
+                response_bytes=size,
+                attempt=attempt,
+                rate_limit={
+                    "token_remaining": token_bucket.remaining if token_bucket else None,
+                    "key_remaining": key_bucket.remaining if key_bucket else None,
+                },
+            )
+        )
 
     def get(self, path: str, **params: str) -> Any:
         return self._send(path, params).json()
@@ -168,7 +189,9 @@ class TrelloClient:
     def organization(self, org: str) -> dict[str, Any]:
         return self.get(f"/organizations/{org}", fields="all")
 
-    def organization_boards(self, org: str, include_closed: bool) -> list[dict[str, Any]]:
+    def organization_boards(
+        self, org: str, include_closed: bool
+    ) -> list[dict[str, Any]]:
         return self.get(
             f"/organizations/{org}/boards",
             filter="all" if include_closed else "open",
@@ -183,7 +206,9 @@ class TrelloClient:
         """Every card (open and archived) with attachments and custom field values."""
         return self.get(f"/boards/{board_id}/cards/all", **CARD_PARAMS)
 
-    def board_actions(self, board_id: str, since: str | None = None) -> Iterator[dict[str, Any]]:
+    def board_actions(
+        self, board_id: str, since: str | None = None
+    ) -> Iterator[dict[str, Any]]:
         """All actions newer than `since` (an action id or ISO date), newest first.
 
         Trello pages actions by walking `before` backwards from the newest.
@@ -214,7 +239,9 @@ class TrelloClient:
         interrupted download never leaves a truncated file in place."""
         host = urlsplit(url).hostname or ""
         is_trello = host == "trello.com" or host.endswith(".trello.com")
-        headers = {"Authorization": self._auth_header} if is_trello else {}  # never sent to other hosts
+        headers = (
+            {"Authorization": self._auth_header} if is_trello else {}
+        )  # never sent to other hosts
         log_path = urlsplit(url).path if is_trello else url
         destination.parent.mkdir(parents=True, exist_ok=True)
         partial = destination.with_name(destination.name + ".part")
@@ -222,7 +249,9 @@ class TrelloClient:
             self.limiter.acquire()
             started = time.perf_counter()
             total = 0
-            with httpx.stream("GET", url, headers=headers, follow_redirects=True, timeout=120) as response:
+            with httpx.stream(
+                "GET", url, headers=headers, follow_redirects=True, timeout=120
+            ) as response:
                 self.request_count += 1
                 self.limiter.observe(response.headers)
                 if response.status_code < 400:

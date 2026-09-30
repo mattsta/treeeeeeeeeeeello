@@ -63,29 +63,41 @@ class Scope:
     board: str | None = None
 
     def params(self) -> dict[str, str]:
-        return {k: v for k, v in (("workspace", self.workspace), ("board", self.board)) if v}
+        return {
+            k: v for k, v in (("workspace", self.workspace), ("board", self.board)) if v
+        }
 
 
 def workspaces(conn: sqlite3.Connection) -> list[Record]:
-    return query.rows(conn, """
+    return query.rows(
+        conn,
+        """
         SELECT w.id, COALESCE(w.display_name, w.name) AS name, count(b.id) AS boards
         FROM workspaces w JOIN boards b ON b.workspace_id = w.id AND b.closed = 0 AND b.deleted = 0
-        GROUP BY w.id ORDER BY lower(COALESCE(w.display_name, w.name))""")
+        GROUP BY w.id ORDER BY lower(COALESCE(w.display_name, w.name))""",
+    )
 
 
-def scope(conn: sqlite3.Connection, workspace: str | None = None, board: str | None = None) -> Scope:
+def scope(
+    conn: sqlite3.Connection, workspace: str | None = None, board: str | None = None
+) -> Scope:
     """Open boards of everything, one workspace (id), or one board (any board ref)."""
     if board:
         ids = query.board_scope(conn, board) or []
         if not ids:
             raise ReportError(f"no board matching {board!r}")
-        name = conn.execute("SELECT name FROM boards WHERE id = ?", (ids[0],)).fetchone()[0]
+        name = conn.execute(
+            "SELECT name FROM boards WHERE id = ?", (ids[0],)
+        ).fetchone()[0]
         return Scope(ids, f"board {name}", board=board)
     sql = "SELECT id FROM boards WHERE closed = 0 AND deleted = 0"
     params: list[Any] = []
     label = "all open boards"
     if workspace:
-        row = conn.execute("SELECT COALESCE(display_name, name) FROM workspaces WHERE id = ?", (workspace,)).fetchone()
+        row = conn.execute(
+            "SELECT COALESCE(display_name, name) FROM workspaces WHERE id = ?",
+            (workspace,),
+        ).fetchone()
         if row is None:
             raise ReportError(f"no workspace {workspace!r}")
         sql += " AND workspace_id = ?"
@@ -137,37 +149,75 @@ def build(conn: sqlite3.Connection, sc: Scope, grain: str = "month") -> Record:
 
     totals = {
         "boards": len(ids),
-        "lists": conn.execute(f"SELECT count(*) FROM lists WHERE closed = 0 AND deleted = 0 AND board_id IN {_in(ids)}",
-                              ids).fetchone()[0],
+        "lists": conn.execute(
+            f"SELECT count(*) FROM lists WHERE closed = 0 AND deleted = 0 AND board_id IN {_in(ids)}",
+            ids,
+        ).fetchone()[0],
         "open": one(f"SELECT count(*) FROM ({open_})"),
         "archived": one(f"SELECT count(*) FROM ({base}) WHERE closed = 1"),
         "local": one(f"SELECT count(*) FROM ({base}) WHERE local_modified = 1"),
-        "stale": one(f"SELECT count(*) FROM ({open_}) e WHERE {_age_days('e.date_last_activity')} >= {STALE_DAYS}"),
+        "stale": one(
+            f"SELECT count(*) FROM ({open_}) e WHERE {_age_days('e.date_last_activity')} >= {STALE_DAYS}"
+        ),
     }
-    stale = [{"key": f"stale:{k}", "label": label,
-              "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_stale_where(k)}")}
-             for k, label, _lo, _hi in STALE_BUCKETS]
-    due = [{"key": "due:overdue", "label": "overdue",
-            "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('overdue')}")},
-           {"key": "due:soon", "label": f"due in {DUE_SOON_DAYS} days",
-            "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('soon')}")},
-           {"key": "due:later", "label": "due later",
-            "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('later')}")},
-           {"key": "due:done", "label": "due date marked complete",
-            "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('done')}")}]
-    checklists = query.rows(conn, f"""
+    stale = [
+        {
+            "key": f"stale:{k}",
+            "label": label,
+            "count": one(f"SELECT count(*) FROM ({open_}) e WHERE {_stale_where(k)}"),
+        }
+        for k, label, _lo, _hi in STALE_BUCKETS
+    ]
+    due = [
+        {
+            "key": "due:overdue",
+            "label": "overdue",
+            "count": one(
+                f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('overdue')}"
+            ),
+        },
+        {
+            "key": "due:soon",
+            "label": f"due in {DUE_SOON_DAYS} days",
+            "count": one(
+                f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('soon')}"
+            ),
+        },
+        {
+            "key": "due:later",
+            "label": "due later",
+            "count": one(
+                f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('later')}"
+            ),
+        },
+        {
+            "key": "due:done",
+            "label": "due date marked complete",
+            "count": one(
+                f"SELECT count(*) FROM ({open_}) e WHERE {_due_where('done')}"
+            ),
+        },
+    ]
+    checklists = query.rows(
+        conn,
+        f"""
         SELECT e.id, e.name, e.short_link AS ref, e.board, e.list,
                sum(ci.state != 'complete') AS open_items, count(*) AS total_items
         FROM ({open_}) e JOIN eff_check_items ci ON ci.card_id = e.id
-        GROUP BY e.id HAVING open_items > 0 ORDER BY open_items DESC, total_items DESC""", ids)
+        GROUP BY e.id HAVING open_items > 0 ORDER BY open_items DESC, total_items DESC""",
+        ids,
+    )
     return {
         "scope": sc.label,
         "totals": totals,
         "stale": stale,
         "stale_days": STALE_DAYS,
         "due": due,
-        "checklists": {"cards": len(checklists), "open_items": sum(r["open_items"] for r in checklists),
-                       "top": checklists[:10]},
+        "checklists": {
+            "cards": len(checklists),
+            "open_items": sum(r["open_items"] for r in checklists),
+            "top": checklists[:10],
+        },
         "activity": activity(conn, ids, grain),
         "boards": boards(conn, ids),
         "quiet_lists": quiet_lists(conn, ids),
@@ -196,21 +246,38 @@ def activity(conn: sqlite3.Connection, ids: list[str], grain: str = "month") -> 
     if grain not in ("month", "year"):
         raise ReportError(f"unknown grain {grain!r}")
     period = _period("a.date", grain)
-    acts = conn.execute(f"""
+    acts = conn.execute(
+        f"""
         SELECT {period} AS period, {ACTIVITY_KIND_SQL} AS kind, count(*) AS actions, count(DISTINCT a.card_id) AS cards
         FROM actions a WHERE a.card_id IS NOT NULL AND a.board_id IN {_in(ids)}
-        GROUP BY period, kind""", ids).fetchall()
-    created = conn.execute(f"""
-        SELECT {_period('c.created_at', grain)} AS period, count(*) FROM cards c
-        WHERE c.deleted = 0 AND c.created_at IS NOT NULL AND c.board_id IN {_in(ids)} GROUP BY period""", ids).fetchall()
-    touched = conn.execute(f"""
+        GROUP BY period, kind""",
+        ids,
+    ).fetchall()
+    created = conn.execute(
+        f"""
+        SELECT {_period("c.created_at", grain)} AS period, count(*) FROM cards c
+        WHERE c.deleted = 0 AND c.created_at IS NOT NULL AND c.board_id IN {_in(ids)} GROUP BY period""",
+        ids,
+    ).fetchall()
+    touched = conn.execute(
+        f"""
         SELECT {period} AS period, count(DISTINCT a.card_id) FROM actions a
-        WHERE a.card_id IS NOT NULL AND a.board_id IN {_in(ids)} GROUP BY period""", ids).fetchall()
+        WHERE a.card_id IS NOT NULL AND a.board_id IN {_in(ids)} GROUP BY period""",
+        ids,
+    ).fetchall()
     periods: dict[str, Record] = {}
 
     def row(p: str) -> Record:
-        return periods.setdefault(p, {"period": p, "created": 0, "cards_active": 0, "actions": 0,
-                                      "kinds": {k: 0 for k in ACTIVITY_KINDS}})
+        return periods.setdefault(
+            p,
+            {
+                "period": p,
+                "created": 0,
+                "cards_active": 0,
+                "actions": 0,
+                "kinds": {k: 0 for k in ACTIVITY_KINDS},
+            },
+        )
 
     for p, n in created:
         row(p)["created"] = n
@@ -221,7 +288,11 @@ def activity(conn: sqlite3.Connection, ids: list[str], grain: str = "month") -> 
         r["kinds"][kind] += n_actions
         r["actions"] += n_actions
     ordered = [periods[p] for p in sorted(periods)]
-    return {"grain": grain, "kinds": ACTIVITY_KINDS, "periods": _fill_gaps(ordered, grain)}
+    return {
+        "grain": grain,
+        "kinds": ACTIVITY_KINDS,
+        "periods": _fill_gaps(ordered, grain),
+    }
 
 
 def _fill_gaps(rows: list[Record], grain: str) -> list[Record]:
@@ -244,14 +315,22 @@ def _fill_gaps(rows: list[Record], grain: str) -> list[Record]:
 
 
 def _empty(period: str) -> Record:
-    return {"period": period, "created": 0, "cards_active": 0, "actions": 0, "kinds": {k: 0 for k in ACTIVITY_KINDS}}
+    return {
+        "period": period,
+        "created": 0,
+        "cards_active": 0,
+        "actions": 0,
+        "kinds": {k: 0 for k in ACTIVITY_KINDS},
+    }
 
 
 def boards(conn: sqlite3.Connection, ids: list[str]) -> list[Record]:
     """One row per board: size, staleness, recent life."""
     base = CARDS_SQL.format(ids=_in(ids))
     age = _age_days("e.date_last_activity")
-    return query.rows(conn, f"""
+    return query.rows(
+        conn,
+        f"""
         SELECT e.board_id AS id, e.board AS name, b.short_link AS ref,
                sum(e.closed = 0) AS open, sum(e.closed = 1) AS archived,
                sum(e.closed = 0 AND {age} >= {STALE_DAYS}) AS stale,
@@ -259,33 +338,51 @@ def boards(conn: sqlite3.Connection, ids: list[str]) -> list[Record]:
                sum(julianday('now') - julianday(e.created_at) < 30) AS created_30d,
                max(e.date_last_activity) AS last_activity
         FROM ({base}) e JOIN boards b ON b.id = e.board_id
-        GROUP BY e.board_id ORDER BY open DESC""", ids)
+        GROUP BY e.board_id ORDER BY open DESC""",
+        ids,
+    )
 
 
-def quiet_lists(conn: sqlite3.Connection, ids: list[str], min_cards: int = 3) -> list[Record]:
+def quiet_lists(
+    conn: sqlite3.Connection, ids: list[str], min_cards: int = 3
+) -> list[Record]:
     """Open lists whose open cards all went quiet (newest activity ≥ STALE_DAYS ago)."""
     base = CARDS_SQL.format(ids=_in(ids))
-    return query.rows(conn, f"""
+    return query.rows(
+        conn,
+        f"""
         SELECT e.list_id AS id, e.list AS name, e.board, e.board_id, count(*) AS open,
                max(e.date_last_activity) AS last_activity
         FROM ({base}) e JOIN lists l ON l.id = e.list_id AND l.closed = 0
         WHERE e.closed = 0 GROUP BY e.list_id
-        HAVING open >= ? AND {_age_days('max(e.date_last_activity)')} >= {STALE_DAYS}
-        ORDER BY open DESC""", [*ids, min_cards])
+        HAVING open >= ? AND {_age_days("max(e.date_last_activity)")} >= {STALE_DAYS}
+        ORDER BY open DESC""",
+        [*ids, min_cards],
+    )
 
 
 def describe(metric: str) -> str:
     """Human wording of a metric key, for page titles and CSV names."""
     kind, _, arg = metric.partition(":")
-    labels = {"status:open": "open cards", "status:archived": "archived cards", "status:local": "cards changed locally",
-              "due:overdue": "overdue cards", "due:soon": f"cards due in {DUE_SOON_DAYS} days",
-              "due:later": "cards due later", "due:done": "cards with completed due dates",
-              "checklist:open": "cards with unchecked checklist items"}
+    labels = {
+        "status:open": "open cards",
+        "status:archived": "archived cards",
+        "status:local": "cards changed locally",
+        "due:overdue": "overdue cards",
+        "due:soon": f"cards due in {DUE_SOON_DAYS} days",
+        "due:later": "cards due later",
+        "due:done": "cards with completed due dates",
+        "checklist:open": "cards with unchecked checklist items",
+    }
     if metric in labels:
         return labels[metric]
     if kind == "stale":
         label = next((b[1] for b in STALE_BUCKETS if b[0] == arg), arg)
-        return f"open cards last active {label} ago" if arg != "stale" else f"open cards with no activity for {STALE_DAYS}+ days"
+        return (
+            f"open cards last active {label} ago"
+            if arg != "stale"
+            else f"open cards with no activity for {STALE_DAYS}+ days"
+        )
     if kind == "created":
         return f"cards created in {arg}"
     if kind == "activity":
@@ -309,14 +406,18 @@ def cards(conn: sqlite3.Connection, ids: list[str], metric: str) -> list[Record]
         case "status", "local":
             where = "e.local_modified = 1"
         case "stale", "stale":
-            where = f"e.closed = 0 AND {_age_days('e.date_last_activity')} >= {STALE_DAYS}"
+            where = (
+                f"e.closed = 0 AND {_age_days('e.date_last_activity')} >= {STALE_DAYS}"
+            )
         case "stale", _:
             where = f"e.closed = 0 AND {_stale_where(arg)}"
         case "due", _:
             where = f"e.closed = 0 AND {_due_where(arg)}"
         case "checklist", "open":
-            where = ("e.closed = 0 AND EXISTS (SELECT 1 FROM eff_check_items ci"
-                     " WHERE ci.card_id = e.id AND ci.state != 'complete')")
+            where = (
+                "e.closed = 0 AND EXISTS (SELECT 1 FROM eff_check_items ci"
+                " WHERE ci.card_id = e.id AND ci.state != 'complete')"
+            )
         case "created", _:
             where = f"{_period('e.created_at', _grain(arg))} = ?"
             params.append(arg)
@@ -325,20 +426,26 @@ def cards(conn: sqlite3.Connection, ids: list[str], metric: str) -> list[Record]
             if what and what not in ACTIVITY_KINDS:
                 raise ReportError(f"unknown activity kind {what!r}")
             kind_filter = f" AND {ACTIVITY_KIND_SQL} = ?" if what else ""
-            where = (f"e.id IN (SELECT a.card_id FROM actions a WHERE {_period('a.date', _grain(period))} = ?"
-                     f"{kind_filter})")
+            where = (
+                f"e.id IN (SELECT a.card_id FROM actions a WHERE {_period('a.date', _grain(period))} = ?"
+                f"{kind_filter})"
+            )
             params += [period, *([what] if what else [])]
         case "list", _:
             where = "e.closed = 0 AND e.list_id = ?"
             params.append(arg)
         case _:
             raise ReportError(f"unknown metric {metric!r}")
-    return query.rows(conn, f"""
+    return query.rows(
+        conn,
+        f"""
         SELECT e.id, e.short_link AS ref, e.name, e.board, e.board_id, e.list, e.closed, e.due, e.due_complete,
                e.created_at, e.date_last_activity, e.local_modified,
                (SELECT count(*) FROM eff_check_items ci WHERE ci.card_id = e.id AND ci.state != 'complete') AS open_items
         FROM ({base}) e WHERE {where}
-        ORDER BY e.date_last_activity DESC""", params)
+        ORDER BY e.date_last_activity DESC""",
+        params,
+    )
 
 
 def _grain(period: str) -> str:

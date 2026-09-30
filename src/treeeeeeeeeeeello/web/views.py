@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import json
+import operator
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -30,7 +32,11 @@ class BoardFilters:
     def as_query(self) -> str:
         from urllib.parse import urlencode
 
-        params = {k: v for k, v in vars(self).items() if v and not (k == "status" and v == "open")}
+        params = {
+            k: v
+            for k, v in vars(self).items()
+            if v and not (k == "status" and v == "open")
+        }
         return urlencode(params)
 
 
@@ -46,13 +52,23 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
         " WHERE b.deleted = 0 AND b.closed = 0 ORDER BY b.date_last_activity DESC NULLS LAST",
     )
-    workspaces = query.rows(conn, "SELECT id, name, display_name FROM workspaces ORDER BY display_name")
+    workspaces = query.rows(
+        conn, "SELECT id, name, display_name FROM workspaces ORDER BY display_name"
+    )
     by_ws: dict[str | None, list[Record]] = {}
     for board in boards:
         by_ws.setdefault(board["workspace_id"], []).append(board)
     out = [{**ws, "boards": by_ws.pop(ws["id"], [])} for ws in workspaces]
     return [ws for ws in out if ws["boards"]] + (
-        [{"id": None, "display_name": "Other", "boards": sum(by_ws.values(), [])}] if by_ws else []
+        [
+            {
+                "id": None,
+                "display_name": "Other",
+                "boards": functools.reduce(operator.iadd, by_ws.values(), []),
+            }
+        ]
+        if by_ws
+        else []
     )
 
 
@@ -70,7 +86,8 @@ def board_header(conn: sqlite3.Connection, board_id: str) -> Record:
     board = rows[0]
     board["source"] = source_name(conn, board_id)
     board["labels"] = query.rows(
-        conn, "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0 ORDER BY name, color",
+        conn,
+        "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0 ORDER BY name, color",
         (board_id,),
     )
     board["members"] = query.rows(
@@ -82,7 +99,9 @@ def board_header(conn: sqlite3.Connection, board_id: str) -> Record:
     return board
 
 
-def _card_tiles(conn: sqlite3.Connection, where: str, params: list[Any]) -> list[Record]:
+def _card_tiles(
+    conn: sqlite3.Connection, where: str, params: list[Any]
+) -> list[Record]:
     """Tiles with their badge counts. The counts are one grouped, indexed query each
     for all the cards at once (not a subquery per card): a board page costs the same
     however long the op log grows, and stays cheap under many concurrent readers."""
@@ -102,35 +121,62 @@ def _card_tiles(conn: sqlite3.Connection, where: str, params: list[Any]) -> list
     labels: dict[str, list[Record]] = {}
     # SQLite caps bound parameters per statement: count in slices.
     for start in range(0, len(ids), 500):
-        part = ids[start:start + 500]
+        part = ids[start : start + 500]
         marks = ", ".join("?" for _ in part)
         for row in conn.execute(
-                f"SELECT i.card_id, count(*), sum(COALESCE(json_extract(p.patch, '$.state'), i.state) = 'complete')"
-                f" FROM check_items i LEFT JOIN local_patches p ON p.kind = 'check_item' AND p.id = i.id"
-                f" WHERE i.card_id IN ({marks}) GROUP BY i.card_id", part):
+            f"SELECT i.card_id, count(*), sum(COALESCE(json_extract(p.patch, '$.state'), i.state) = 'complete')"
+            f" FROM check_items i LEFT JOIN local_patches p ON p.kind = 'check_item' AND p.id = i.id"
+            f" WHERE i.card_id IN ({marks}) GROUP BY i.card_id",
+            part,
+        ):
             counts[row[0]].update(check_total=row[1], check_done=row[2])
         for key, sql in (
-                ("comments", f"SELECT card_id, count(*) FROM actions WHERE card_id IN ({marks})"
-                             f" AND type = 'commentCard' GROUP BY card_id"),
-                ("attachments", f"SELECT card_id, count(*) FROM attachments WHERE card_id IN ({marks}) GROUP BY card_id"),
-                ("notes", f"SELECT target_id, count(*) FROM local_ops WHERE kind = 'card' AND target_id IN ({marks})"
-                          f" AND op = 'note' AND CAST(id AS TEXT) NOT IN"
-                          f" (SELECT target_id FROM local_ops WHERE kind = 'op' AND op = 'revert') GROUP BY target_id")):
+            (
+                "comments",
+                (
+                    f"SELECT card_id, count(*) FROM actions WHERE card_id IN ({marks})"
+                    f" AND type = 'commentCard' GROUP BY card_id"
+                ),
+            ),
+            (
+                "attachments",
+                f"SELECT card_id, count(*) FROM attachments WHERE card_id IN ({marks}) GROUP BY card_id",
+            ),
+            (
+                "notes",
+                (
+                    f"SELECT target_id, count(*) FROM local_ops WHERE kind = 'card' AND target_id IN ({marks})"
+                    f" AND op = 'note' AND CAST(id AS TEXT) NOT IN"
+                    f" (SELECT target_id FROM local_ops WHERE kind = 'op' AND op = 'revert') GROUP BY target_id"
+                ),
+            ),
+        ):
             for row in conn.execute(sql, part):
                 counts[row[0]][key] = row[1]
         for row in conn.execute(
-                f"SELECT cl.card_id, l.name, l.color FROM card_labels cl JOIN labels l ON l.id = cl.label_id"
-                f" WHERE cl.card_id IN ({marks}) AND l.deleted = 0", part):
-            labels.setdefault(row["card_id"], []).append({"name": row["name"], "color": row["color"]})
+            f"SELECT cl.card_id, l.name, l.color FROM card_labels cl JOIN labels l ON l.id = cl.label_id"
+            f" WHERE cl.card_id IN ({marks}) AND l.deleted = 0",
+            part,
+        ):
+            labels.setdefault(row["card_id"], []).append(
+                {"name": row["name"], "color": row["color"]}
+            )
     for card in cards:
         n = counts[card["id"]]
-        card.update(check_total=n.get("check_total", 0), check_done=n.get("check_done", 0),
-                    comments=n.get("comments", 0), attachments=n.get("attachments", 0), notes=n.get("notes", 0),
-                    labels=labels.get(card["id"], []))
+        card.update(
+            check_total=n.get("check_total", 0),
+            check_done=n.get("check_done", 0),
+            comments=n.get("comments", 0),
+            attachments=n.get("attachments", 0),
+            notes=n.get("notes", 0),
+            labels=labels.get(card["id"], []),
+        )
     return cards
 
 
-def synthetic_columns(conn: sqlite3.Connection, name: str) -> tuple[Record | None, list[Record]]:
+def synthetic_columns(
+    conn: sqlite3.Connection, name: str
+) -> tuple[Record | None, list[Record]]:
     """Latest build of a synthetic workspace as columns of real card tiles,
     each carrying the placement's score and reason."""
     build = plugin_synthetic.latest_build(conn, name)
@@ -138,14 +184,29 @@ def synthetic_columns(conn: sqlite3.Connection, name: str) -> tuple[Record | Non
         return None, []
     placed = plugin_synthetic.placements(conn, build["id"])
     ids = [p["card_id"] for p in placed]
-    tiles = {t["id"]: t for t in _card_tiles(conn, f"c.id IN ({', '.join('?' for _ in ids)})", ids)} if ids else {}
+    tiles = (
+        {
+            t["id"]: t
+            for t in _card_tiles(conn, f"c.id IN ({', '.join('?' for _ in ids)})", ids)
+        }
+        if ids
+        else {}
+    )
     columns: list[Record] = []
     for p in placed:
         if not columns or columns[-1]["name"] != p["list_name"]:
-            columns.append({"id": f"synthetic-{p['list_pos']}", "name": p["list_name"], "cards": []})
+            columns.append(
+                {
+                    "id": f"synthetic-{p['list_pos']}",
+                    "name": p["list_name"],
+                    "cards": [],
+                }
+            )
         tile = tiles.get(p["card_id"])
         if tile:  # a card deleted since the build simply drops out
-            columns[-1]["cards"].append({**tile, "reason": p["reason"], "score": p["score"], "origin": True})
+            columns[-1]["cards"].append(
+                {**tile, "reason": p["reason"], "score": p["score"], "origin": True}
+            )
     return build, columns
 
 
@@ -156,7 +217,9 @@ def card_tile(conn: sqlite3.Connection, card_id: str) -> Record:
     return tiles[0]
 
 
-def board_columns(conn: sqlite3.Connection, board_id: str, filters: BoardFilters) -> list[Record]:
+def board_columns(
+    conn: sqlite3.Connection, board_id: str, filters: BoardFilters
+) -> list[Record]:
     where = ["c.board_id = ?"]
     params: list[Any] = [board_id]
     match filters.status:
@@ -174,21 +237,27 @@ def board_columns(conn: sqlite3.Connection, board_id: str, filters: BoardFilters
             "(c.name LIKE ? OR c.description LIKE ? OR c.short_link = ?"
             " OR EXISTS (SELECT 1 FROM attachments a WHERE a.card_id = c.id AND a.name LIKE ?)"
             " OR EXISTS (SELECT 1 FROM comments cm WHERE cm.card_id = c.id AND cm.text LIKE ?)"
-            + (f" OR c.id IN ({', '.join('?' for _ in ref_ids)})" if ref_ids else "") + ")"
+            + (f" OR c.id IN ({', '.join('?' for _ in ref_ids)})" if ref_ids else "")
+            + ")"
         )
         params += [like, like, filters.q, like, like, *ref_ids]
     if filters.label:
-        where.append("EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id = ?)")
+        where.append(
+            "EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id = ?)"
+        )
         params.append(filters.label)
     if filters.member:
-        where.append("EXISTS (SELECT 1 FROM card_members cm WHERE cm.card_id = c.id AND cm.member_id = ?)")
+        where.append(
+            "EXISTS (SELECT 1 FROM card_members cm WHERE cm.card_id = c.id AND cm.member_id = ?)"
+        )
         params.append(filters.member)
 
     by_list: dict[str, list[Record]] = {}
     for card in _card_tiles(conn, " AND ".join(where), params):
         by_list.setdefault(card["list_id"], []).append(card)
     lists = query.rows(
-        conn, "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
+        conn,
+        "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
         (board_id,),
     )
     for lst in lists:
@@ -199,35 +268,59 @@ def board_columns(conn: sqlite3.Connection, board_id: str, filters: BoardFilters
 def source_name(conn: sqlite3.Connection, board_id: str | None) -> str:
     """What system a board comes from: Trello, or the name of the source it was
     imported from (docs/INTERCHANGE.md)."""
-    row = conn.execute("""SELECT json_extract(raw, '$."$source".name') FROM boards WHERE id = ?""",
-                       (board_id,)).fetchone()
+    row = conn.execute(
+        """SELECT json_extract(raw, '$."$source".name') FROM boards WHERE id = ?""",
+        (board_id,),
+    ).fetchone()
     return (row[0] if row else None) or "Trello"
 
 
 def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Record:
     card = layer.card(card_id)
-    card["list_name"] = (query.rows(conn, "SELECT name FROM lists WHERE id = ?", (card["list_id"],)) or [{}])[0].get(
-        "name")
-    ws = (query.rows(conn, "SELECT w.id, w.display_name FROM boards b JOIN workspaces w ON w.id = b.workspace_id"
-                           " WHERE b.id = ?", (card["board_id"],)) or [{}])[0]
+    card["list_name"] = (
+        query.rows(conn, "SELECT name FROM lists WHERE id = ?", (card["list_id"],))
+        or [{}]
+    )[0].get("name")
+    ws = (
+        query.rows(
+            conn,
+            "SELECT w.id, w.display_name FROM boards b JOIN workspaces w ON w.id = b.workspace_id"
+            " WHERE b.id = ?",
+            (card["board_id"],),
+        )
+        or [{}]
+    )[0]
     card["workspace_id"], card["workspace_name"] = ws.get("id"), ws.get("display_name")
-    card["board_name"] = (query.rows(conn, "SELECT name FROM boards WHERE id = ?", (card["board_id"],)) or [{}])[
-        0].get("name")
+    card["board_name"] = (
+        query.rows(conn, "SELECT name FROM boards WHERE id = ?", (card["board_id"],))
+        or [{}]
+    )[0].get("name")
     card["source"] = source_name(conn, card["board_id"])
     card["lists"] = query.rows(
-        conn, "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
+        conn,
+        "SELECT id, name FROM lists WHERE board_id = ? AND deleted = 0 AND closed = 0 ORDER BY pos",
         (card["board_id"],),
     )
     card["labels"] = card_tile(conn, card_id)["labels"]
     card["checklists"] = [
-        {**cl, "items": query.rows(
-            conn, "SELECT id, name, state, local_modified FROM eff_check_items WHERE checklist_id = ? ORDER BY pos",
-            (cl["id"],))}
+        {
+            **cl,
+            "items": query.rows(
+                conn,
+                "SELECT id, name, state, local_modified FROM eff_check_items WHERE checklist_id = ? ORDER BY pos",
+                (cl["id"],),
+            ),
+        }
         for cl in query.rows(
-            conn, "SELECT id, name FROM checklists WHERE card_id = ? AND deleted = 0 ORDER BY pos", (card_id,))
+            conn,
+            "SELECT id, name FROM checklists WHERE card_id = ? AND deleted = 0 ORDER BY pos",
+            (card_id,),
+        )
     ]
     card["notes"] = layer.notes(card_id)
-    card["pending"] = [p for p in layer.pending() if p["kind"] == "card" and p["id"] == card_id]
+    card["pending"] = [
+        p for p in layer.pending() if p["kind"] == "card" and p["id"] == card_id
+    ]
     card["ops"] = layer.ops(target_id=card_id, limit=50)
     mirror = {}
     if not card["local_new"]:
@@ -235,17 +328,23 @@ def card_panel(conn: sqlite3.Connection, layer: LocalLayer, card_id: str) -> Rec
     for key in ("members", "custom_fields", "comments", "activity"):
         card[key] = mirror.get(key, [])
     card["attachments"] = attachments.for_card(conn, card_id)
-    card["versions"] = query.history(conn, "card", card_id) if not card["local_new"] else []
+    card["versions"] = (
+        query.history(conn, "card", card_id) if not card["local_new"] else []
+    )
     return card
 
 
-def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str) -> Record:
+def attachment_view(
+    conn: sqlite3.Connection, data_dir: Path, attachment_id: str
+) -> Record:
     """Everything the viewer needs: the file's rendered content by kind,
     neighbours on the same card, and why it can't be shown if it can't."""
     att = attachments.get(conn, attachment_id)
     siblings = attachments.for_card(conn, att.card_id)
     index = next(i for i, s in enumerate(siblings) if s.id == att.id)
-    card = conn.execute("SELECT name, board_id, short_link FROM eff_cards WHERE id = ?", (att.card_id,)).fetchone()
+    card = conn.execute(
+        "SELECT name, board_id, short_link FROM eff_cards WHERE id = ?", (att.card_id,)
+    ).fetchone()
     view: Record = {
         "att": att,
         "card_name": card["name"] if card else att.card_id,
@@ -254,7 +353,9 @@ def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str
         "position": f"{index + 1} / {len(siblings)}",
         "prev": siblings[index - 1] if index > 0 else None,
         "next": siblings[index + 1] if index + 1 < len(siblings) else None,
-        "error": None, "html": None, "lines": None,
+        "error": None,
+        "html": None,
+        "lines": None,
         "runnable": att.ext in runner.RUNNABLE_EXTS and att.is_local,
     }
     try:
@@ -264,7 +365,9 @@ def attachment_view(conn: sqlite3.Connection, data_dir: Path, attachment_id: str
             view["html"] = markdown.render(text, dollars=True)
             view["lines"] = highlight.code_lines(text, language="markdown")
         elif att.kind == "text":
-            view["lines"] = highlight.code_lines(attachments.read_text(path), filename=att.name)
+            view["lines"] = highlight.code_lines(
+                attachments.read_text(path), filename=att.name
+            )
     except (FileNotFoundError, PermissionError, ValueError) as exc:
         view["error"] = str(exc)
     return view
@@ -294,9 +397,21 @@ def embedding_profiles_view(config: Any) -> list[Record]:
     from ..embedding.profiles import from_config
 
     default, profiles = from_config(config)
-    return [{"name": p.name, "default": p.name == default, "reference": p.reference, "model_file": p.gguf.name,
-             "present": p.gguf.exists(), "context": p.context, "pooling": p.pooling or "(model default)",
-             "prompts": p.prompts, "port": p.port, "healthy": server.healthy(p)} for p in profiles.values()]
+    return [
+        {
+            "name": p.name,
+            "default": p.name == default,
+            "reference": p.reference,
+            "model_file": p.gguf.name,
+            "present": p.gguf.exists(),
+            "context": p.context,
+            "pooling": p.pooling or "(model default)",
+            "prompts": p.prompts,
+            "port": p.port,
+            "healthy": server.healthy(p),
+        }
+        for p in profiles.values()
+    ]
 
 
 def model_call_view(conn: sqlite3.Connection, call_id: int) -> Record:
@@ -311,35 +426,49 @@ def model_call_view(conn: sqlite3.Connection, call_id: int) -> Record:
         request = None
     inputs = request.get("input") if isinstance(request, dict) else None
     c["inputs"] = [inputs] if isinstance(inputs, str) else (inputs or [])
-    c["request_meta"] = ({k: v for k, v in request.items() if k not in ("input", "model")}
-                         if isinstance(request, dict) else {})
+    c["request_meta"] = (
+        {k: v for k, v in request.items() if k not in ("input", "model")}
+        if isinstance(request, dict)
+        else {}
+    )
     c["vectors"] = []
     try:
         response = json.loads(c["response_body"] or "null")
         for row in (response or {}).get("data", []):
             vec = row.get("embedding") or []
-            c["vectors"].append({"index": row.get("index"), "dims": len(vec),
-                                 "norm": round(sum(x * x for x in vec) ** 0.5, 6),
-                                 "head": [round(x, 5) for x in vec[:6]]})
-    except (json.JSONDecodeError, AttributeError):
+            c["vectors"].append(
+                {
+                    "index": row.get("index"),
+                    "dims": len(vec),
+                    "norm": round(sum(x * x for x in vec) ** 0.5, 6),
+                    "head": [round(x, 5) for x in vec[:6]],
+                }
+            )
+    except json.JSONDecodeError, AttributeError:
         pass
     c["request_headers"] = json.loads(c["request_headers"] or "{}")
     for key in ("request_body", "response_body"):
         try:
-            c[key + "_pretty"] = json.dumps(json.loads(c[key] or "null"), indent=2, ensure_ascii=False)
+            c[key + "_pretty"] = json.dumps(
+                json.loads(c[key] or "null"), indent=2, ensure_ascii=False
+            )
         except json.JSONDecodeError:
             c[key + "_pretty"] = c[key]
     return c
 
 
-def plugin_runs_view(conn: sqlite3.Connection, build_id: int | None = None) -> list[Record]:
+def plugin_runs_view(
+    conn: sqlite3.Connection, build_id: int | None = None
+) -> list[Record]:
     where, params = ("WHERE r.build_id = ?", [build_id]) if build_id else ("", [])
     return query.rows(
         conn,
         "SELECT r.id, r.plugin, r.version, r.kind, r.status, r.cards_in, r.rows_out, r.build_id, r.started_at,"
         " r.error, (SELECT count(*) FROM model_calls m WHERE m.run_id = r.id) AS model_calls,"
         " (SELECT b.name FROM synthetic_builds b WHERE b.id = r.build_id) AS synthetic"
-        f" FROM plugin_runs r {where} ORDER BY r.id DESC LIMIT 300", params)
+        f" FROM plugin_runs r {where} ORDER BY r.id DESC LIMIT 300",
+        params,
+    )
 
 
 def plugin_run_view(conn: sqlite3.Connection, run_id: int) -> Record:
@@ -347,13 +476,19 @@ def plugin_run_view(conn: sqlite3.Connection, run_id: int) -> Record:
     if not rows:
         raise LookupError(f"no plugin run {run_id}")
     run = rows[0]
-    run["params_pretty"] = json.dumps(json.loads(run["params"]), indent=2, ensure_ascii=False)
-    run["scope_pretty"] = json.dumps(json.loads(run["scope"]), indent=2, ensure_ascii=False)
+    run["params_pretty"] = json.dumps(
+        json.loads(run["params"]), indent=2, ensure_ascii=False
+    )
+    run["scope_pretty"] = json.dumps(
+        json.loads(run["scope"]), indent=2, ensure_ascii=False
+    )
     run["results"] = query.rows(
         conn,
         "SELECT r.card_id, r.value, r.reason, r.detail, c.name, c.short_link, c.board_id, b.name AS board"
         " FROM plugin_results r LEFT JOIN eff_cards c ON c.id = r.card_id LEFT JOIN boards b ON b.id = c.board_id"
-        " WHERE r.run_id = ? ORDER BY r.value DESC LIMIT 500", (run_id,))
+        " WHERE r.run_id = ? ORDER BY r.value DESC LIMIT 500",
+        (run_id,),
+    )
     from ..models import calls
 
     run["calls"] = calls(conn, run_id=run_id, limit=500)
@@ -371,22 +506,40 @@ def card_models_view(conn: sqlite3.Connection, card_id: str) -> Record:
     texts = []
     if found:
         ctx = card_context(conn, [card_id]).get(card_id)
-        texts = [{"template": k, "composition": v, "text": compose(found[0], k, ctx)} for k, v in TEMPLATES.items()]
+        texts = [
+            {"template": k, "composition": v, "text": compose(found[0], k, ctx)}
+            for k, v in TEMPLATES.items()
+        ]
     embeddings = query.rows(
-        conn, "SELECT profile, template, purpose, prefix, dims, call_id, created_at FROM embeddings"
-              " WHERE card_id = ? AND template NOT LIKE 'U:%' ORDER BY created_at DESC", (card_id,))
+        conn,
+        "SELECT profile, template, purpose, prefix, dims, call_id, created_at FROM embeddings"
+        " WHERE card_id = ? AND template NOT LIKE 'U:%' ORDER BY created_at DESC",
+        (card_id,),
+    )
     # Sub-documents per profile/chunker, each with the calls that embedded it (per purpose).
     unit_calls: dict[tuple[str, str, str], list[dict[str, Any]]] = {}
-    for r in conn.execute("SELECT profile, template, item_key, purpose, call_id FROM embeddings"
-                          " WHERE card_id = ? AND template LIKE 'U:%' ORDER BY purpose", (card_id,)):
-        unit_calls.setdefault((r["profile"], r["template"][2:], r["item_key"]), []).append(
-            {"purpose": r["purpose"], "call_id": r["call_id"]})
+    for r in conn.execute(
+        "SELECT profile, template, item_key, purpose, call_id FROM embeddings"
+        " WHERE card_id = ? AND template LIKE 'U:%' ORDER BY purpose",
+        (card_id,),
+    ):
+        unit_calls.setdefault(
+            (r["profile"], r["template"][2:], r["item_key"]), []
+        ).append({"purpose": r["purpose"], "call_id": r["call_id"]})
     groups: dict[tuple[str, str], list[dict[str, Any]]] = {}
-    for r in query.rows(conn, "SELECT profile, chunker, unit_key, kind, source_id, idx, of_n, char_start, char_end,"
-                              " tokens, header, text FROM units WHERE card_id = ?"
-                              " ORDER BY profile, chunker, kind = 'head' DESC, kind, source_id, idx", (card_id,)):
+    for r in query.rows(
+        conn,
+        "SELECT profile, chunker, unit_key, kind, source_id, idx, of_n, char_start, char_end,"
+        " tokens, header, text FROM units WHERE card_id = ?"
+        " ORDER BY profile, chunker, kind = 'head' DESC, kind, source_id, idx",
+        (card_id,),
+    ):
         r["calls"] = unit_calls.get((r["profile"], r["chunker"], r["unit_key"]), [])
         groups.setdefault((r["profile"], r["chunker"]), []).append(r)
     subdocs = [{"profile": p, "chunker": c, "units": u} for (p, c), u in groups.items()]
-    return {"calls": calls(conn, card_id=card_id, limit=50), "embeddings": embeddings, "texts": texts,
-            "subdocs": subdocs}
+    return {
+        "calls": calls(conn, card_id=card_id, limit=50),
+        "embeddings": embeddings,
+        "texts": texts,
+        "subdocs": subdocs,
+    }

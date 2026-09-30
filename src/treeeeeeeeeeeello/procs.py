@@ -75,10 +75,14 @@ class Proc:
     cwd: str | None = None
     log: str | None = None
     owner: str = "cli"
-    started: str = field(default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"))
+    started: str = field(
+        default_factory=lambda: datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+    )
 
     def uptime_s(self) -> float:
-        started = datetime.strptime(self.started, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=UTC)
+        started = datetime.strptime(self.started, "%Y-%m-%dT%H:%M:%SZ").replace(
+            tzinfo=UTC
+        )
         return (datetime.now(UTC) - started).total_seconds()
 
     def healthy(self) -> bool | None:
@@ -96,7 +100,9 @@ class Proc:
 
 def command_line(pid: int) -> str | None:
     """The live command line of `pid`, or None if there is no such process."""
-    out = subprocess.run(["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True)
+    out = subprocess.run(
+        ["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True
+    )
     if out.returncode != 0:
         return None
     return out.stdout.strip() or None
@@ -116,13 +122,19 @@ def alive(pid: int) -> bool:
         return False
     except PermissionError:
         return True
-    out = subprocess.run(["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True)
+    out = subprocess.run(
+        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+    )
     return out.returncode == 0 and not out.stdout.strip().startswith("Z")
 
 
 def listeners(port: int) -> list[int]:
     """Pids listening on a local TCP port."""
-    out = subprocess.run(["lsof", "-nP", "-ti", f"tcp:{port}", "-sTCP:LISTEN"], capture_output=True, text=True)
+    out = subprocess.run(
+        ["lsof", "-nP", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
+        capture_output=True,
+        text=True,
+    )
     return sorted({int(p) for p in out.stdout.split()})
 
 
@@ -205,21 +217,41 @@ def get(name: str) -> Proc | None:
 def all_procs(owner: str | None = None, kind: str | None = None) -> list[Proc]:
     """Every live registered process (dead records pruned), oldest first."""
     procs = [p for path in registry_dir().glob("*.json") if (p := _live(path))]
-    return sorted((p for p in procs if (owner is None or p.owner == owner) and (kind is None or p.kind == kind)),
-                  key=lambda p: p.started)
+    return sorted(
+        (
+            p
+            for p in procs
+            if (owner is None or p.owner == owner) and (kind is None or p.kind == kind)
+        ),
+        key=lambda p: p.started,
+    )
 
 
 # --- lifecycle -----------------------------------------------------------------------
 
 
 def _port_holder(port: int) -> str:
-    return "; ".join(f"pid {pid}: {command_line(pid) or '?'}" for pid in listeners(port))
+    return "; ".join(
+        f"pid {pid}: {command_line(pid) or '?'}" for pid in listeners(port)
+    )
 
 
-def spawn(name: str, kind: str, command: list[str], *, log_path: Path, port: int | None = None,
-          health_url: str | None = None, match: str | None = None, data_dir: Path | None = None,
-          cwd: Path | None = None, env: dict[str, str] | None = None, owner: str | None = None,
-          wait_s: float = 120, ready: Callable[[], bool] | None = None) -> Proc:
+def spawn(
+    name: str,
+    kind: str,
+    command: list[str],
+    *,
+    log_path: Path,
+    port: int | None = None,
+    health_url: str | None = None,
+    match: str | None = None,
+    data_dir: Path | None = None,
+    cwd: Path | None = None,
+    env: dict[str, str] | None = None,
+    owner: str | None = None,
+    wait_s: float = 120,
+    ready: Callable[[], bool] | None = None,
+) -> Proc:
     """Start `command` in its own process group, record it, and wait until it is healthy.
 
     Idempotent: a live, healthy process already registered under `name` is returned
@@ -228,59 +260,138 @@ def spawn(name: str, kind: str, command: list[str], *, log_path: Path, port: int
     if (existing := get(name)) is not None:
         if existing.healthy() is not False:
             return existing
-        log.warning("%s (pid %d) is registered but unhealthy; restarting it", name, existing.pid)
+        log.warning(
+            "%s (pid %d) is registered but unhealthy; restarting it", name, existing.pid
+        )
         stop(name)
     if port is not None and listeners(port):
-        raise ProcError(f"{name}: port {port} is already in use by a process this project did not start "
-                        f"({_port_holder(port)}). Stop it, or see `treeeeeeeeeeeello procs orphans`.")
+        raise ProcError(
+            f"{name}: port {port} is already in use by a process this project did not start "
+            f"({_port_holder(port)}). Stop it, or see `treeeeeeeeeeeello procs orphans`."
+        )
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a") as out:
-        out.write(f"\n# started {time.strftime('%Y-%m-%d %H:%M:%S')} as {name}: {' '.join(command)}\n")
+        out.write(
+            f"\n# started {time.strftime('%Y-%m-%d %H:%M:%S')} as {name}: {' '.join(command)}\n"
+        )
         out.flush()
-        process = subprocess.Popen(command, stdout=out, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                                   cwd=cwd, env=env, start_new_session=True)
-    proc = record(Proc(name=name, kind=kind, pid=process.pid, pgid=process.pid, command=command,
-                       match=match or Path(command[0]).name, port=port, health_url=health_url,
-                       data_dir=_abs(data_dir), cwd=_abs(cwd or Path.cwd()),
-                       log=_abs(log_path), owner=owner or default_owner()))
-    log.info("started %s: pid %d%s (owner %s)", name, process.pid, f", port {port}" if port else "", proc.owner)
+        process = subprocess.Popen(
+            command,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            stdin=subprocess.DEVNULL,
+            cwd=cwd,
+            env=env,
+            start_new_session=True,
+        )
+    proc = record(
+        Proc(
+            name=name,
+            kind=kind,
+            pid=process.pid,
+            pgid=process.pid,
+            command=command,
+            match=match or Path(command[0]).name,
+            port=port,
+            health_url=health_url,
+            data_dir=_abs(data_dir),
+            cwd=_abs(cwd or Path.cwd()),
+            log=_abs(log_path),
+            owner=owner or default_owner(),
+        )
+    )
+    log.info(
+        "started %s: pid %d%s (owner %s)",
+        name,
+        process.pid,
+        f", port {port}" if port else "",
+        proc.owner,
+    )
     check = ready or (lambda: proc.healthy() is not False)
     deadline = time.monotonic() + wait_s
     while time.monotonic() < deadline:
         if process.poll() is not None:
             forget(name)
-            raise ProcError(f"{name}: exited with status {process.returncode} while starting; "
-                            f"log {log_path}:\n{tail(log_path)}")
+            raise ProcError(
+                f"{name}: exited with status {process.returncode} while starting; "
+                f"log {log_path}:\n{tail(log_path)}"
+            )
         if check():
             return proc
         time.sleep(0.25)
     stop(name)
-    raise ProcError(f"{name}: not healthy after {wait_s:.0f}s, so it was stopped again; "
-                    f"log {log_path}:\n{tail(log_path)}")
+    raise ProcError(
+        f"{name}: not healthy after {wait_s:.0f}s, so it was stopped again; "
+        f"log {log_path}:\n{tail(log_path)}"
+    )
 
 
-def register_self(name: str, kind: str, *, port: int | None = None, health_url: str | None = None,
-                  data_dir: Path | None = None, log_path: Path | None = None, owner: str | None = None) -> Proc:
+def register_self(
+    name: str,
+    kind: str,
+    *,
+    port: int | None = None,
+    health_url: str | None = None,
+    data_dir: Path | None = None,
+    log_path: Path | None = None,
+    owner: str | None = None,
+) -> Proc:
     """Record the current process (a foreground server). Only its pid is ever
     signalled: its process group is the user's shell job."""
     import sys
 
-    return record(Proc(name=name, kind=kind, pid=os.getpid(), pgid=None, command=list(sys.argv),
-                       match=Path(sys.argv[0]).name, port=port, health_url=health_url,
-                       data_dir=_abs(data_dir), cwd=str(Path.cwd()),
-                       log=_abs(log_path), owner=owner or default_owner()))
+    return record(
+        Proc(
+            name=name,
+            kind=kind,
+            pid=os.getpid(),
+            pgid=None,
+            command=list(sys.argv),
+            match=Path(sys.argv[0]).name,
+            port=port,
+            health_url=health_url,
+            data_dir=_abs(data_dir),
+            cwd=str(Path.cwd()),
+            log=_abs(log_path),
+            owner=owner or default_owner(),
+        )
+    )
 
 
-def adopt(name: str, kind: str, pid: int, *, port: int | None = None, health_url: str | None = None,
-          match: str, data_dir: Path | None = None, log_path: Path | None = None, owner: str = "adopted") -> Proc:
+def adopt(
+    name: str,
+    kind: str,
+    pid: int,
+    *,
+    port: int | None = None,
+    health_url: str | None = None,
+    match: str,
+    data_dir: Path | None = None,
+    log_path: Path | None = None,
+    owner: str = "adopted",
+) -> Proc:
     """Record an already-running process of ours that has no record (e.g. started
     before the registry existed), so it is visible and stoppable again."""
     cmd = command_line(pid) or ""
     if match not in cmd:
-        raise ProcError(f"pid {pid} does not look like {name} ({cmd or 'no such process'})")
-    return record(Proc(name=name, kind=kind, pid=pid, pgid=None, command=cmd.split(), match=match, port=port,
-                       health_url=health_url, data_dir=_abs(data_dir),
-                       log=_abs(log_path), owner=owner))
+        raise ProcError(
+            f"pid {pid} does not look like {name} ({cmd or 'no such process'})"
+        )
+    return record(
+        Proc(
+            name=name,
+            kind=kind,
+            pid=pid,
+            pgid=None,
+            command=cmd.split(),
+            match=match,
+            port=port,
+            health_url=health_url,
+            data_dir=_abs(data_dir),
+            log=_abs(log_path),
+            owner=owner,
+        )
+    )
 
 
 def _signal(proc: Proc, sig: int) -> None:
@@ -289,7 +400,7 @@ def _signal(proc: Proc, sig: int) -> None:
             os.killpg(proc.pgid, sig)
         else:
             os.kill(proc.pid, sig)
-    except (ProcessLookupError, PermissionError):
+    except ProcessLookupError, PermissionError:
         pass  # already gone (macOS answers EPERM for a group left with only zombies)
 
 
@@ -308,7 +419,12 @@ def stop(name: str, timeout_s: float = 10) -> bool:
     while time.monotonic() < deadline and alive(proc.pid):
         time.sleep(0.1)
     if alive(proc.pid):
-        log.warning("%s (pid %d) ignored SIGTERM for %.0fs; killing it", name, proc.pid, timeout_s)
+        log.warning(
+            "%s (pid %d) ignored SIGTERM for %.0fs; killing it",
+            name,
+            proc.pid,
+            timeout_s,
+        )
         _signal(proc, signal.SIGKILL)
         for _ in range(50):
             if not alive(proc.pid):
@@ -323,7 +439,9 @@ def stop_many(procs: Iterable[Proc]) -> list[str]:
     return [p.name for p in procs if stop(p.name)]
 
 
-def orphans(ports: Iterable[int], looks_ours: Callable[[str], bool]) -> list[tuple[int, int, str]]:
+def orphans(
+    ports: Iterable[int], looks_ours: Callable[[str], bool]
+) -> list[tuple[int, int, str]]:
     """(port, pid, command) for listeners on our ports that are not registered and
     whose command looks like ours. Reported, never killed implicitly."""
     registered = {p.pid for p in all_procs()}
@@ -339,7 +457,9 @@ def orphans(ports: Iterable[int], looks_ours: Callable[[str], bool]) -> list[tup
 
 def all_listeners() -> dict[int, set[int]]:
     """{port: pids} for every local TCP listener, from one lsof call."""
-    out = subprocess.run(["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], capture_output=True, text=True).stdout
+    out = subprocess.run(
+        ["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], capture_output=True, text=True
+    ).stdout
     found: dict[int, set[int]] = {}
     pid = None
     for line in out.splitlines():
@@ -354,7 +474,9 @@ def all_listeners() -> dict[int, set[int]]:
 
 def looks_ours(cmd: str) -> bool:
     """A command line this project could have started (web server or embedding server)."""
-    return "treeeeeeeeeeeello" in cmd or ("llama-server" in cmd and "--embeddings" in cmd)
+    return "treeeeeeeeeeeello" in cmd or (
+        "llama-server" in cmd and "--embeddings" in cmd
+    )
 
 
 def owner_gone(proc: Proc, live_names: set[str]) -> bool:
@@ -367,11 +489,27 @@ def summary(ports: Iterable[int] = ()) -> tuple[list[dict], list[dict]]:
     ours on `ports` (plus every registered port)."""
     live = all_procs()
     names = {p.name for p in live}
-    rows = [{"name": p.name, "kind": p.kind, "pid": p.pid, "port": p.port, "owner": p.owner,
-             "owner_gone": owner_gone(p, names), "healthy": p.healthy(), "uptime_s": int(p.uptime_s()),
-             "started": p.started, "data_dir": p.data_dir, "log": p.log} for p in live]
+    rows = [
+        {
+            "name": p.name,
+            "kind": p.kind,
+            "pid": p.pid,
+            "port": p.port,
+            "owner": p.owner,
+            "owner_gone": owner_gone(p, names),
+            "healthy": p.healthy(),
+            "uptime_s": int(p.uptime_s()),
+            "started": p.started,
+            "data_dir": p.data_dir,
+            "log": p.log,
+        }
+        for p in live
+    ]
     scan = set(ports) | {p.port for p in live if p.port}
-    strays = [{"port": port, "pid": pid, "command": cmd} for port, pid, cmd in orphans(scan, looks_ours)]
+    strays = [
+        {"port": port, "pid": pid, "command": cmd}
+        for port, pid, cmd in orphans(scan, looks_ours)
+    ]
     return rows, strays
 
 

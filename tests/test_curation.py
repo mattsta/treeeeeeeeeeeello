@@ -43,7 +43,9 @@ def conn(tmp_path: Path) -> sqlite3.Connection:
 
 
 def groups(conn: sqlite3.Connection) -> dict[str, list[str]]:
-    text = conn.execute("SELECT toml FROM synthetic_definitions ORDER BY id DESC LIMIT 1").fetchone()[0]
+    text = conn.execute(
+        "SELECT toml FROM synthetic_definitions ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
     return {g["name"]: g["cards"] for g in curation.groups_of(text)}
 
 
@@ -51,15 +53,25 @@ def test_steps_rewrite_only_the_groups(conn: sqlite3.Connection) -> None:
     curation.apply(conn, "Topics", "rename", group="servers", name="infra")
     curation.apply(conn, "Topics", "move", card="c", to="infra", index=0)
     curation.apply(conn, "Topics", "split", cards=["a"], name="options")
-    assert groups(conn) == {"trading": ["b"], "infra": ["c", "d", "e"], "options": ["a"]}
+    assert groups(conn) == {
+        "trading": ["b"],
+        "infra": ["c", "d", "e"],
+        "options": ["a"],
+    }
     curation.apply(conn, "Topics", "merge", group="options", into="trading")
     assert groups(conn) == {"trading": ["b", "a"], "infra": ["c", "d", "e"]}
-    text = conn.execute("SELECT toml FROM synthetic_definitions ORDER BY id DESC LIMIT 1").fetchone()[0]
-    assert '# when it was taken' in text and 'group_by = "fixed"' in text  # the rest is kept as written
+    text = conn.execute(
+        "SELECT toml FROM synthetic_definitions ORDER BY id DESC LIMIT 1"
+    ).fetchone()[0]
+    assert (
+        "# when it was taken" in text and 'group_by = "fixed"' in text
+    )  # the rest is kept as written
     synthetic.parse("Topics", text)  # still a valid definition
 
 
-def test_history_says_what_changed_and_restore_goes_back(conn: sqlite3.Connection) -> None:
+def test_history_says_what_changed_and_restore_goes_back(
+    conn: sqlite3.Connection,
+) -> None:
     first = conn.execute("SELECT id FROM synthetic_definitions").fetchone()[0]
     curation.apply(conn, "Topics", "rename", group="servers", name="infra")
     curation.apply(conn, "Topics", "move", card="c", to="infra")
@@ -81,18 +93,26 @@ def test_moving_out_and_in_of_every_topic(conn: sqlite3.Connection) -> None:
     assert groups(conn)["trading"] == ["a", "z", "b", "c"]
 
 
-@pytest.mark.parametrize("op, args, message", [
-    ("rename", {"group": "servers", "name": "trading"}, "already a topic"),
-    ("rename", {"group": "nope", "name": "x"}, "no topic"),
-    ("rename", {"group": "servers", "name": "(mine)"}, "reserved"),
-    ("merge", {"group": "servers", "into": "servers"}, "into itself"),
-    ("split", {"cards": ["a"], "name": " "}, "needs a name"),
-])
-def test_bad_steps_are_refused(conn: sqlite3.Connection, op: str, args: dict, message: str) -> None:
+@pytest.mark.parametrize(
+    "op, args, message",
+    [
+        ("rename", {"group": "servers", "name": "trading"}, "already a topic"),
+        ("rename", {"group": "nope", "name": "x"}, "no topic"),
+        ("rename", {"group": "servers", "name": "(mine)"}, "reserved"),
+        ("merge", {"group": "servers", "into": "servers"}, "into itself"),
+        ("split", {"cards": ["a"], "name": " "}, "needs a name"),
+    ],
+)
+def test_bad_steps_are_refused(
+    conn: sqlite3.Connection, op: str, args: dict, message: str
+) -> None:
     before = conn.execute("SELECT count(*) FROM synthetic_definitions").fetchone()[0]
     with pytest.raises(curation.CurationError, match=message):
         curation.apply(conn, "Topics", op, **args)
-    assert conn.execute("SELECT count(*) FROM synthetic_definitions").fetchone()[0] == before
+    assert (
+        conn.execute("SELECT count(*) FROM synthetic_definitions").fetchone()[0]
+        == before
+    )
 
 
 def test_only_snapshot_boards_can_be_curated(conn: sqlite3.Connection) -> None:

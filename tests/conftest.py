@@ -32,7 +32,9 @@ OWNER = f"pytest-{os.getpid()}"
 @pytest.fixture(scope="session", autouse=True)
 def isolated_registry(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
     state = tmp_path_factory.mktemp("state")
-    saved = {k: os.environ.get(k) for k in ("TREEEEEEEEEEEELLO_STATE_DIR", procs.OWNER_ENV)}
+    saved = {
+        k: os.environ.get(k) for k in ("TREEEEEEEEEEEELLO_STATE_DIR", procs.OWNER_ENV)
+    }
     os.environ["TREEEEEEEEEEEELLO_STATE_DIR"] = str(state)
     os.environ[procs.OWNER_ENV] = OWNER
     yield state
@@ -42,7 +44,9 @@ def isolated_registry(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path
             os.environ.pop(key, None)
         else:
             os.environ[key] = value
-    assert not leftovers, f"processes left running by tests (stopped by the session sweep): {leftovers}"
+    assert not leftovers, (
+        f"processes left running by tests (stopped by the session sweep): {leftovers}"
+    )
 
 
 def free_port() -> int:
@@ -67,8 +71,21 @@ class WebServer:
 
 
 def cli(*args: str, config: Path, data_dir: Path) -> subprocess.CompletedProcess:
-    return subprocess.run([sys.executable, "-m", "treeeeeeeeeeeello", "--config", str(config),
-                           "--data-dir", str(data_dir), *args], capture_output=True, text=True, timeout=120)
+    return subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "treeeeeeeeeeeello",
+            "--config",
+            str(config),
+            "--data-dir",
+            str(data_dir),
+            *args,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=120,
+    )
 
 
 @pytest.fixture
@@ -79,10 +96,17 @@ def web_server(tmp_path: Path) -> Iterator[WebServer]:
     config = tmp_path / "workspaces.config.toml"
     config.write_text('[settings]\ndata_dir = "data"\n')
     port = free_port()
-    result = cli("serve", "--background", "--port", str(port), config=config, data_dir=data_dir)
+    result = cli(
+        "serve", "--background", "--port", str(port), config=config, data_dir=data_dir
+    )
     assert result.returncode == 0, result.stdout + result.stderr
-    server = WebServer(name=f"web:{port}", port=port, url=f"http://127.0.0.1:{port}", data_dir=data_dir,
-                       config=config)
+    server = WebServer(
+        name=f"web:{port}",
+        port=port,
+        url=f"http://127.0.0.1:{port}",
+        data_dir=data_dir,
+        config=config,
+    )
     try:
         yield server
     finally:

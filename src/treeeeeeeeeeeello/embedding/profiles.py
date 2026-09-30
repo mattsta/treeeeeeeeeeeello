@@ -21,12 +21,14 @@ PURPOSES = ("query", "document", "clustering")
 class EmbeddingProfile:
     name: str
     gguf: Path
-    reference: str              # Hugging Face repo of the reference implementation
+    reference: str  # Hugging Face repo of the reference implementation
     port: int
-    context: int                # tokens; inputs must fit (llama.cpp errors, never truncates)
+    context: int  # tokens; inputs must fit (llama.cpp errors, never truncates)
     pooling: str | None = None  # None = the GGUF's own default
     prompts: dict[str, str] = field(default_factory=dict)  # purpose -> prefix
-    server_args: tuple[str, ...] = ()  # extra llama-server flags (e.g. workarounds), recorded in the log
+    server_args: tuple[
+        str, ...
+    ] = ()  # extra llama-server flags (e.g. workarounds), recorded in the log
     data_dir: Path | None = None  # where the server writes its log (set from config)
 
     @property
@@ -40,23 +42,43 @@ class EmbeddingProfile:
 
     def model_config(self) -> ModelConfig:
         """A ModelConfig for ModelClient, so every call is recorded in model_calls."""
-        return ModelConfig(base_url=self.base_url, embed_model=self.name, timeout_s=300.0)
+        return ModelConfig(
+            base_url=self.base_url, embed_model=self.name, timeout_s=300.0
+        )
 
 
-def parse(section: dict[str, Any], base: Path, data_dir: Path | None = None
-          ) -> tuple[str | None, dict[str, EmbeddingProfile]]:
+def parse(
+    section: dict[str, Any], base: Path, data_dir: Path | None = None
+) -> tuple[str | None, dict[str, EmbeddingProfile]]:
     profiles = {}
     for name, p in section.get("profiles", {}).items():
         missing = {"gguf", "reference", "port", "context"} - set(p)
         if missing:
             raise ConfigError(f"[embedding.profiles.{name}] missing {sorted(missing)}")
-        unknown = set(p) - {"gguf", "reference", "port", "context", "pooling", "prompts", "server_args"}
+        unknown = set(p) - {
+            "gguf",
+            "reference",
+            "port",
+            "context",
+            "pooling",
+            "prompts",
+            "server_args",
+        }
         if unknown:
-            raise ConfigError(f"[embedding.profiles.{name}] unknown keys {sorted(unknown)}")
+            raise ConfigError(
+                f"[embedding.profiles.{name}] unknown keys {sorted(unknown)}"
+            )
         profiles[name] = EmbeddingProfile(
-            name=name, gguf=(base / p["gguf"]).resolve(), reference=p["reference"], port=int(p["port"]),
-            context=int(p["context"]), pooling=p.get("pooling"), prompts=dict(p.get("prompts", {})),
-            server_args=tuple(str(a) for a in p.get("server_args", [])), data_dir=data_dir)
+            name=name,
+            gguf=(base / p["gguf"]).resolve(),
+            reference=p["reference"],
+            port=int(p["port"]),
+            context=int(p["context"]),
+            pooling=p.get("pooling"),
+            prompts=dict(p.get("prompts", {})),
+            server_args=tuple(str(a) for a in p.get("server_args", [])),
+            data_dir=data_dir,
+        )
     default = section.get("default")
     if default and default not in profiles:
         raise ConfigError(f"[embedding] default {default!r} is not a profile")

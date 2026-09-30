@@ -60,7 +60,9 @@ class Stats:
     sent: Counter = field(default_factory=Counter)
     cpu: list[float] = field(default_factory=list)
     rss_mb: list[float] = field(default_factory=list)
-    pending_ops: dict[str, float] = field(default_factory=dict)  # card → POST start (monotonic)
+    pending_ops: dict[str, float] = field(
+        default_factory=dict
+    )  # card → POST start (monotonic)
 
 
 def raise_file_limit(want: int = 16384) -> None:
@@ -79,7 +81,13 @@ def percentiles(values: list[float]) -> dict[str, float | None]:
     def at(q: float) -> float:
         return round(ordered[min(len(ordered) - 1, int(q * len(ordered)))] * 1000, 1)
 
-    return {"n": len(values), "p50": at(0.50), "p95": at(0.95), "p99": at(0.99), "max": round(ordered[-1] * 1000, 1)}
+    return {
+        "n": len(values),
+        "p50": at(0.50),
+        "p95": at(0.95),
+        "p99": at(0.99),
+        "max": round(ordered[-1] * 1000, 1),
+    }
 
 
 async def _timed(stats: Stats, kind: str, request) -> httpx.Response | None:
@@ -95,7 +103,9 @@ async def _timed(stats: Stats, kind: str, request) -> httpx.Response | None:
     return response
 
 
-async def person(i: int, plan: Plan, stats: Stats, http: httpx.AsyncClient, stop: float) -> None:
+async def person(
+    i: int, plan: Plan, stats: Stats, http: httpx.AsyncClient, stop: float
+) -> None:
     await asyncio.sleep(plan.ramp * i / max(plan.users, 1))
     client = f"load-{i}"
     headers = {"X-Live-Client": client, "X-Live-Name": f"load {i}"}
@@ -107,8 +117,17 @@ async def person(i: int, plan: Plan, stats: Stats, http: httpx.AsyncClient, stop
     except Exception as exc:  # noqa: BLE001 - counted, the run goes on
         stats.ws_errors[f"connect: {type(exc).__name__}"] += 1
         return
-    await ws.send(json.dumps({"type": "hello", "client": client, "user": client, "name": f"load {i}",
-                              "rooms": [f"board:{plan.board}"]}))
+    await ws.send(
+        json.dumps(
+            {
+                "type": "hello",
+                "client": client,
+                "user": client,
+                "name": f"load {i}",
+                "rooms": [f"board:{plan.board}"],
+            }
+        )
+    )
 
     async def receive() -> None:
         try:
@@ -132,7 +151,11 @@ async def person(i: int, plan: Plan, stats: Stats, http: httpx.AsyncClient, stop
     rng = random.Random(i)
     x, y = rng.random(), rng.random()
     next_view = time.monotonic() + rng.uniform(1, plan.view_every)
-    next_write = time.monotonic() + rng.uniform(1, plan.write_every) if plan.write_every else float("inf")
+    next_write = (
+        time.monotonic() + rng.uniform(1, plan.write_every)
+        if plan.write_every
+        else float("inf")
+    )
     next_ping = time.monotonic() + 15
     active = rng.random() < plan.active
     try:
@@ -140,20 +163,42 @@ async def person(i: int, plan: Plan, stats: Stats, http: httpx.AsyncClient, stop
             if active and plan.cursor_hz:
                 x = min(1.0, max(0.0, x + rng.uniform(-0.01, 0.01)))
                 y = min(1.0, max(0.0, y + rng.uniform(-0.01, 0.01)))
-                await ws.send(json.dumps({"type": "cursor", "room": f"board:{plan.board}", "x": round(x, 4),
-                                          "y": round(y, 4)}))
+                await ws.send(
+                    json.dumps(
+                        {
+                            "type": "cursor",
+                            "room": f"board:{plan.board}",
+                            "x": round(x, 4),
+                            "y": round(y, 4),
+                        }
+                    )
+                )
                 stats.sent["cursor"] += 1
             if now >= next_view and plan.cards:
                 card = rng.choice(plan.cards)
                 await ws.send(json.dumps({"type": "view", "card": card}))
-                await _timed(stats, "card panel", http.get(f"{plan.url}/c/{card}", headers=headers))
+                await _timed(
+                    stats,
+                    "card panel",
+                    http.get(f"{plan.url}/c/{card}", headers=headers),
+                )
                 next_view = now + rng.uniform(0.5, 1.5) * plan.view_every
             if now >= next_write and plan.cards and plan.lists:
                 card = rng.choice(plan.cards)
                 stats.pending_ops[card] = time.monotonic()
-                await _timed(stats, "move (write)", http.post(
-                    f"{plan.url}/c/{card}/move", headers=headers,
-                    data={"list_id": rng.choice(plan.lists), "prev_id": "", "next_id": ""}))
+                await _timed(
+                    stats,
+                    "move (write)",
+                    http.post(
+                        f"{plan.url}/c/{card}/move",
+                        headers=headers,
+                        data={
+                            "list_id": rng.choice(plan.lists),
+                            "prev_id": "",
+                            "next_id": "",
+                        },
+                    ),
+                )
                 next_write = now + rng.uniform(0.5, 1.5) * plan.write_every
             if now >= next_ping:
                 await ws.send('{"type":"ping"}')
@@ -172,7 +217,11 @@ async def sample_server(plan: Plan, stats: Stats, stop: float) -> None:
     if not plan.server_pid:
         return
     while time.monotonic() < stop:
-        out = subprocess.run(["ps", "-o", "%cpu=,rss=", "-p", str(plan.server_pid)], capture_output=True, text=True)
+        out = subprocess.run(
+            ["ps", "-o", "%cpu=,rss=", "-p", str(plan.server_pid)],
+            capture_output=True,
+            text=True,
+        )
         parts = out.stdout.split()
         if len(parts) == 2:
             stats.cpu.append(float(parts[0]))
@@ -184,24 +233,38 @@ async def _run(plan: Plan) -> dict[str, Any]:
     raise_file_limit()
     stats = Stats()
     stop = time.monotonic() + plan.ramp + plan.seconds
-    limits = httpx.Limits(max_connections=plan.users * 2, max_keepalive_connections=plan.users)
+    limits = httpx.Limits(
+        max_connections=plan.users * 2, max_keepalive_connections=plan.users
+    )
     async with httpx.AsyncClient(timeout=60, limits=limits) as http:
         started = time.monotonic()
-        await asyncio.gather(sample_server(plan, stats, stop),
-                             *(person(i, plan, stats, http, stop) for i in range(plan.users)))
+        await asyncio.gather(
+            sample_server(plan, stats, stop),
+            *(person(i, plan, stats, http, stop) for i in range(plan.users)),
+        )
         elapsed = time.monotonic() - started
     per_person_s = max(plan.users, 1) * max(plan.seconds, 1e-9)
     return {
-        "users": plan.users, "seconds": plan.seconds, "cursor_hz": plan.cursor_hz, "active": plan.active,
-        "write_every": plan.write_every, "elapsed_s": round(elapsed, 1),
+        "users": plan.users,
+        "seconds": plan.seconds,
+        "cursor_hz": plan.cursor_hz,
+        "active": plan.active,
+        "write_every": plan.write_every,
+        "elapsed_s": round(elapsed, 1),
         "http_ms": {k: percentiles(v) for k, v in sorted(stats.http.items())},
         "ws_connect_ms": percentiles(stats.ws_connect),
         "op_delivery_ms": percentiles(stats.op_latency),
         "received_per_person_s": round(sum(stats.received.values()) / per_person_s, 1),
         "kb_per_person_s": round(stats.bytes / 1024 / per_person_s, 1),
-        "received": dict(stats.received), "sent": dict(stats.sent),
+        "received": dict(stats.received),
+        "sent": dict(stats.sent),
         "errors": dict(stats.http_errors + stats.ws_errors),
-        "server_cpu_pct": {"mean": round(statistics.mean(stats.cpu), 1), "max": max(stats.cpu)} if stats.cpu else None,
+        "server_cpu_pct": {
+            "mean": round(statistics.mean(stats.cpu), 1),
+            "max": max(stats.cpu),
+        }
+        if stats.cpu
+        else None,
         "server_rss_mb": round(max(stats.rss_mb), 1) if stats.rss_mb else None,
     }
 

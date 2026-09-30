@@ -24,25 +24,34 @@ def main() -> None:
     import transformers
     from sentence_transformers import SentenceTransformer
 
-    model = SentenceTransformer(request["model"], trust_remote_code=request.get("trust_remote_code", False),
-                                device="cpu")
+    model = SentenceTransformer(
+        request["model"],
+        trust_remote_code=request.get("trust_remote_code", False),
+        device="cpu",
+    )
     kwargs = {"normalize_embeddings": True, "convert_to_numpy": True}
     if request.get("prompt_name"):
         kwargs["prompt_name"] = request["prompt_name"]
     elif request.get("prompt") is not None:
         kwargs["prompt"] = request["prompt"]
     vectors = model.encode(request["texts"], **kwargs) if request["texts"] else []
-    json.dump({
-        "model": request["model"],
-        "prompts": dict(getattr(model, "prompts", {}) or {}),
-        "default_prompt_name": getattr(model, "default_prompt_name", None),
-        "max_seq_length": model.max_seq_length,
-        "similarity_fn_name": getattr(model, "similarity_fn_name", None),
-        "dims": model.get_sentence_embedding_dimension(),
-        "vectors": [[float(x) for x in v] for v in vectors],
-        "versions": {"sentence_transformers": sentence_transformers.__version__,
-                     "transformers": transformers.__version__, "torch": torch.__version__},
-    }, sys.stdout)
+    json.dump(
+        {
+            "model": request["model"],
+            "prompts": dict(getattr(model, "prompts", {}) or {}),
+            "default_prompt_name": getattr(model, "default_prompt_name", None),
+            "max_seq_length": model.max_seq_length,
+            "similarity_fn_name": getattr(model, "similarity_fn_name", None),
+            "dims": model.get_sentence_embedding_dimension(),
+            "vectors": [[float(x) for x in v] for v in vectors],
+            "versions": {
+                "sentence_transformers": sentence_transformers.__version__,
+                "transformers": transformers.__version__,
+                "torch": torch.__version__,
+            },
+        },
+        sys.stdout,
+    )
 
 
 if __name__ == "__main__":

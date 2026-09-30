@@ -31,8 +31,17 @@ THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
 def invalid_vectors(vectors: list[Any]) -> list[int]:
     """Indices of vectors that are empty or hold anything but finite numbers (llama.cpp
     returns null for NaN components; storing those would corrupt the index)."""
-    return [i for i, v in enumerate(vectors)
-            if not v or any(not isinstance(x, (int, float)) or isinstance(x, bool) or not math.isfinite(x) for x in v)]
+    return [
+        i
+        for i, v in enumerate(vectors)
+        if not v
+        or any(
+            not isinstance(x, (int, float))
+            or isinstance(x, bool)
+            or not math.isfinite(x)
+            for x in v
+        )
+    ]
 
 
 def cosine(a: list[float], b: list[float]) -> float:
@@ -70,16 +79,27 @@ class ModelClient:
         if self.config.api_key_env:
             key = load_env(self.env_file).get(self.config.api_key_env)
             if not key:
-                raise ModelError(f"{self.config.api_key_env} is not set (environment or {self.env_file})")
+                raise ModelError(
+                    f"{self.config.api_key_env} is not set (environment or {self.env_file})"
+                )
             headers["Authorization"] = f"Bearer {key}"
-        recorded = {k: (REDACTED if k.lower() == "authorization" else v) for k, v in headers.items()}
+        recorded = {
+            k: (REDACTED if k.lower() == "authorization" else v)
+            for k, v in headers.items()
+        }
         return headers, recorded
 
     def _url(self, path: str) -> str:
         return self.config.base_url.rstrip("/") + path
 
-    def request(self, method: str, path: str, body: dict[str, Any] | None, purpose: str,
-                card_ids: Iterable[str] = ()) -> tuple[int, Any]:
+    def request(
+        self,
+        method: str,
+        path: str,
+        body: dict[str, Any] | None,
+        purpose: str,
+        card_ids: Iterable[str] = (),
+    ) -> tuple[int, Any]:
         """Send one request and record it verbatim. Returns (call_id, parsed JSON)."""
         url = self._url(path)
         headers, recorded_headers = self._headers()
@@ -87,8 +107,12 @@ class ModelClient:
         started = time.perf_counter()
         status, response_text, error = None, None, None
         try:
-            with httpx.Client(timeout=self.config.timeout_s, transport=self.transport) as http:
-                response = http.request(method, url, headers=headers, content=body_text.encode() or None)
+            with httpx.Client(
+                timeout=self.config.timeout_s, transport=self.transport
+            ) as http:
+                response = http.request(
+                    method, url, headers=headers, content=body_text.encode() or None
+                )
             status, response_text = response.status_code, response.text
             if response.status_code >= 400:
                 error = f"HTTP {response.status_code}"
@@ -107,16 +131,35 @@ class ModelClient:
             "INSERT INTO model_calls (run_id, at, purpose, method, url, model, request_headers, request_body,"
             " status, response_body, error, duration_ms, prompt_tokens, completion_tokens)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            (self.run_id, utcnow(), purpose, method, url, (body or {}).get("model"),
-             json.dumps(recorded_headers), body_text, status, response_text, error, round(duration, 1),
-             usage.get("prompt_tokens"), usage.get("completion_tokens")),
+            (
+                self.run_id,
+                utcnow(),
+                purpose,
+                method,
+                url,
+                (body or {}).get("model"),
+                json.dumps(recorded_headers),
+                body_text,
+                status,
+                response_text,
+                error,
+                round(duration, 1),
+                usage.get("prompt_tokens"),
+                usage.get("completion_tokens"),
+            ),
         )
         call_id = int(cur.lastrowid or 0)
-        self.conn.executemany("INSERT OR IGNORE INTO model_call_cards (call_id, card_id) VALUES (?, ?)",
-                              [(call_id, c) for c in card_ids])
+        self.conn.executemany(
+            "INSERT OR IGNORE INTO model_call_cards (call_id, card_id) VALUES (?, ?)",
+            [(call_id, c) for c in card_ids],
+        )
         self.conn.commit()
         if error:
-            raise ModelError(f"{purpose}: {error}" + (f": {response_text[:300]}" if response_text else ""), call_id)
+            raise ModelError(
+                f"{purpose}: {error}"
+                + (f": {response_text[:300]}" if response_text else ""),
+                call_id,
+            )
         return call_id, parsed
 
     # --- typed calls ------------------------------------------------------------------
@@ -125,39 +168,69 @@ class ModelClient:
         _, data = self.request("GET", "/models", None, "list models")
         return [m.get("id", "?") for m in (data or {}).get("data", [])]
 
-    def embed(self, texts: list[str], card_ids: list[str], purpose: str) -> tuple[int, list[list[float]]]:
+    def embed(
+        self, texts: list[str], card_ids: list[str], purpose: str
+    ) -> tuple[int, list[list[float]]]:
         if not self.config.embed_model:
             raise ModelError("no embed_model configured under [models]")
-        call_id, data = self.request("POST", "/embeddings", {"model": self.config.embed_model, "input": texts},
-                                     purpose, card_ids)
-        vectors = [row["embedding"] for row in sorted(data["data"], key=lambda r: r["index"])]
+        call_id, data = self.request(
+            "POST",
+            "/embeddings",
+            {"model": self.config.embed_model, "input": texts},
+            purpose,
+            card_ids,
+        )
+        vectors = [
+            row["embedding"] for row in sorted(data["data"], key=lambda r: r["index"])
+        ]
         if len(vectors) != len(texts):
-            raise ModelError(f"{purpose}: expected {len(texts)} vectors, got {len(vectors)}", call_id)
+            raise ModelError(
+                f"{purpose}: expected {len(texts)} vectors, got {len(vectors)}", call_id
+            )
         bad = invalid_vectors(vectors)
         if bad:
-            raise InvalidVectors(f"{purpose}: the model returned invalid vectors (null, NaN or infinite values) for "
-                                 f"input(s) {bad} of {len(texts)}; they were not stored. The exact request and "
-                                 f"response: `models call {call_id}`; re-send it with `models replay {call_id}`.",
-                                 call_id, bad)
+            raise InvalidVectors(
+                f"{purpose}: the model returned invalid vectors (null, NaN or infinite values) for "
+                f"input(s) {bad} of {len(texts)}; they were not stored. The exact request and "
+                f"response: `models call {call_id}`; re-send it with `models replay {call_id}`.",
+                call_id,
+                bad,
+            )
         return call_id, vectors
 
-    def chat(self, messages: list[dict[str, str]], card_ids: list[str], purpose: str,
-             **options: Any) -> tuple[int, str]:
+    def chat(
+        self,
+        messages: list[dict[str, str]],
+        card_ids: list[str],
+        purpose: str,
+        **options: Any,
+    ) -> tuple[int, str]:
         if not self.config.chat_model:
             raise ModelError("no chat_model configured under [models]")
-        body = {"model": self.config.chat_model, "messages": messages, "stream": False, **options}
-        call_id, data = self.request("POST", "/chat/completions", body, purpose, card_ids)
+        body = {
+            "model": self.config.chat_model,
+            "messages": messages,
+            "stream": False,
+            **options,
+        }
+        call_id, data = self.request(
+            "POST", "/chat/completions", body, purpose, card_ids
+        )
         try:
             content = data["choices"][0]["message"]["content"] or ""
-        except (KeyError, IndexError, TypeError):
+        except KeyError, IndexError, TypeError:
             raise ModelError(f"{purpose}: unexpected response shape", call_id) from None
         # Reasoning models wrap thoughts in <think>…</think>; callers get the answer.
         # The raw response (thoughts included) stays in model_calls.
         return call_id, THINK_RE.sub("", content).strip()
 
 
-def calls(conn: sqlite3.Connection, run_id: int | None = None, card_id: str | None = None,
-          limit: int = 100) -> list[dict[str, Any]]:
+def calls(
+    conn: sqlite3.Connection,
+    run_id: int | None = None,
+    card_id: str | None = None,
+    limit: int = 100,
+) -> list[dict[str, Any]]:
     where, params = [], []
     if run_id is not None:
         where.append("m.run_id = ?")
@@ -165,12 +238,15 @@ def calls(conn: sqlite3.Connection, run_id: int | None = None, card_id: str | No
     if card_id is not None:
         where.append("m.id IN (SELECT call_id FROM model_call_cards WHERE card_id = ?)")
         params.append(card_id)
-    sql = ("SELECT m.id, m.at, m.run_id, m.purpose, m.model, m.method, m.url, m.status, m.error, m.duration_ms,"
-           " m.prompt_tokens, m.completion_tokens, length(m.request_body) AS request_bytes,"
-           " length(m.response_body) AS response_bytes,"
-           " (SELECT count(*) FROM model_call_cards c WHERE c.call_id = m.id) AS cards"
-           " FROM model_calls m" + (f" WHERE {' AND '.join(where)}" if where else "") +
-           " ORDER BY m.id DESC LIMIT ?")
+    sql = (
+        "SELECT m.id, m.at, m.run_id, m.purpose, m.model, m.method, m.url, m.status, m.error, m.duration_ms,"
+        " m.prompt_tokens, m.completion_tokens, length(m.request_body) AS request_bytes,"
+        " length(m.response_body) AS response_bytes,"
+        " (SELECT count(*) FROM model_call_cards c WHERE c.call_id = m.id) AS cards"
+        " FROM model_calls m"
+        + (f" WHERE {' AND '.join(where)}" if where else "")
+        + " ORDER BY m.id DESC LIMIT ?"
+    )
     return [dict(r) for r in conn.execute(sql, [*params, limit])]
 
 
@@ -179,7 +255,12 @@ def call_detail(conn: sqlite3.Connection, call_id: int) -> dict[str, Any]:
     if row is None:
         raise LookupError(f"no model call {call_id}")
     detail = dict(row)
-    detail["cards"] = [dict(r) for r in conn.execute(
-        "SELECT c.card_id, e.short_link AS ref, e.name FROM model_call_cards c"
-        " LEFT JOIN eff_cards e ON e.id = c.card_id WHERE c.call_id = ?", (call_id,))]
+    detail["cards"] = [
+        dict(r)
+        for r in conn.execute(
+            "SELECT c.card_id, e.short_link AS ref, e.name FROM model_call_cards c"
+            " LEFT JOIN eff_cards e ON e.id = c.card_id WHERE c.call_id = ?",
+            (call_id,),
+        )
+    ]
     return detail

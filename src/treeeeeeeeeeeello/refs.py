@@ -94,7 +94,8 @@ def resolve_one(
     if not found:
         raise RefError(f"no {label} matching {ref!r}")
     raise RefError(
-        f"{ref!r} matches {len(found)} {label}s; use one of: " + ", ".join(describe(conn, kind, found))
+        f"{ref!r} matches {len(found)} {label}s; use one of: "
+        + ", ".join(describe(conn, kind, found))
     )
 
 
@@ -104,9 +105,14 @@ def describe(conn: sqlite3.Connection, kind: str, ids: list[str]) -> list[str]:
     out = []
     for object_id in ids[:10]:
         short = "short_link" if entity.short_link else "NULL"
-        board = f"(SELECT name FROM boards b WHERE b.id = t.{entity.board_column})" if entity.board_column else "NULL"
+        board = (
+            f"(SELECT name FROM boards b WHERE b.id = t.{entity.board_column})"
+            if entity.board_column
+            else "NULL"
+        )
         row = conn.execute(
-            f"SELECT {entity.name_columns[0]}, {short}, {board} FROM {entity.table} t WHERE id = ?", (object_id,)
+            f"SELECT {entity.name_columns[0]}, {short}, {board} FROM {entity.table} t WHERE id = ?",
+            (object_id,),
         ).fetchone()
         name, short_link, board_name = row
         where = f" on {board_name}" if board_name else ""

@@ -36,7 +36,9 @@ def registry() -> dict[str, Plugin]:
 def get(name: str) -> Plugin:
     plugins = registry()
     if name not in plugins:
-        raise PluginError(f"unknown plugin {name!r}; available: {', '.join(sorted(plugins))}")
+        raise PluginError(
+            f"unknown plugin {name!r}; available: {', '.join(sorted(plugins))}"
+        )
     return plugins[name]
 
 
@@ -66,48 +68,99 @@ def run(
     provenance = {**params, "as_of": as_of.isoformat()}
     if uses_embeddings:
         if embedding is None:
-            raise PluginError(f"{plugin.name} needs an embedding profile ([embedding] in workspaces.config.toml)")
-        provenance["_embedding"] = {"profile": embedding.name, "model_file": embedding.gguf.name,
-                                    "pooling": embedding.pooling, "prompts": embedding.prompts}
+            raise PluginError(
+                f"{plugin.name} needs an embedding profile ([embedding] in workspaces.config.toml)"
+            )
+        provenance["_embedding"] = {
+            "profile": embedding.name,
+            "model_file": embedding.gguf.name,
+            "pooling": embedding.pooling,
+            "prompts": embedding.prompts,
+        }
     params_json = canonical(provenance)
     seq, op = input_snapshot(conn)
     cur = conn.execute(
         "INSERT INTO plugin_runs (plugin, version, kind, params, params_hash, input_seq, input_op, scope,"
         " build_id, started_at, status, cards_in) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'running', ?)",
-        (plugin.name, plugin.version, plugin.kind, params_json, hashlib.sha256(params_json.encode()).hexdigest(),
-         seq, op, canonical(scope), build_id, utcnow(), len(cards)),
+        (
+            plugin.name,
+            plugin.version,
+            plugin.kind,
+            params_json,
+            hashlib.sha256(params_json.encode()).hexdigest(),
+            seq,
+            op,
+            canonical(scope),
+            build_id,
+            utcnow(),
+            len(cards),
+        ),
     )
     run_id = int(cur.lastrowid or 0)
     conn.commit()
-    embedder = Embedder(embedding, conn, run_id, progress) if uses_embeddings and embedding else None
+    embedder = (
+        Embedder(embedding, conn, run_id, progress)
+        if uses_embeddings and embedding
+        else None
+    )
     try:
-        results = plugin.run(PluginContext(conn=conn, cards=cards, as_of=as_of, embedder=embedder, progress=progress),
-                             params)
+        results = plugin.run(
+            PluginContext(
+                conn=conn,
+                cards=cards,
+                as_of=as_of,
+                embedder=embedder,
+                progress=progress,
+            ),
+            params,
+        )
     except Exception as exc:
-        conn.execute("UPDATE plugin_runs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
-                     (f"{type(exc).__name__}: {exc}", utcnow(), run_id))
+        conn.execute(
+            "UPDATE plugin_runs SET status = 'failed', error = ?, finished_at = ? WHERE id = ?",
+            (f"{type(exc).__name__}: {exc}", utcnow(), run_id),
+        )
         conn.commit()
         raise
     conn.executemany(
         "INSERT INTO plugin_results (run_id, card_id, value, reason, detail) VALUES (?, ?, ?, ?, ?)",
-        [(run_id, r.card_id, r.value, r.reason, json.dumps(r.detail) if r.detail else None) for r in results],
+        [
+            (
+                run_id,
+                r.card_id,
+                r.value,
+                r.reason,
+                json.dumps(r.detail) if r.detail else None,
+            )
+            for r in results
+        ],
     )
-    conn.execute("UPDATE plugin_runs SET status = 'ok', finished_at = ?, rows_out = ? WHERE id = ?",
-                 (utcnow(), len(results), run_id))
+    conn.execute(
+        "UPDATE plugin_runs SET status = 'ok', finished_at = ?, rows_out = ? WHERE id = ?",
+        (utcnow(), len(results), run_id),
+    )
     conn.commit()
     return run_id, results
 
 
 def runs(conn: sqlite3.Connection, limit: int = 50) -> list[dict[str, Any]]:
-    return [dict(r) for r in conn.execute(
-        "SELECT id, plugin, version, kind, status, cards_in, rows_out, input_seq, input_op, build_id,"
-        " started_at, error, params FROM plugin_runs ORDER BY id DESC LIMIT ?", (limit,))]
+    return [
+        dict(r)
+        for r in conn.execute(
+            "SELECT id, plugin, version, kind, status, cards_in, rows_out, input_seq, input_op, build_id,"
+            " started_at, error, params FROM plugin_runs ORDER BY id DESC LIMIT ?",
+            (limit,),
+        )
+    ]
 
 
-def results(conn: sqlite3.Connection, run_id: int, limit: int | None = None) -> list[dict[str, Any]]:
-    sql = ("SELECT r.value, c.short_link AS ref, c.name, b.name AS board, r.reason FROM plugin_results r"
-           " LEFT JOIN eff_cards c ON c.id = r.card_id LEFT JOIN boards b ON b.id = c.board_id"
-           " WHERE r.run_id = ? ORDER BY r.value DESC, c.name")
+def results(
+    conn: sqlite3.Connection, run_id: int, limit: int | None = None
+) -> list[dict[str, Any]]:
+    sql = (
+        "SELECT r.value, c.short_link AS ref, c.name, b.name AS board, r.reason FROM plugin_results r"
+        " LEFT JOIN eff_cards c ON c.id = r.card_id LEFT JOIN boards b ON b.id = c.board_id"
+        " WHERE r.run_id = ? ORDER BY r.value DESC, c.name"
+    )
     if limit:
         sql += f" LIMIT {int(limit)}"
     return [dict(r) for r in conn.execute(sql, (run_id,))]

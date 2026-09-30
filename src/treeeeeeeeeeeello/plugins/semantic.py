@@ -32,22 +32,37 @@ from .vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE, Embedder, nearest, vectors
 # Everything search, similar and eval accept.
 STRATEGIES: dict[str, str] = {**ALL_TEMPLATES, **subdocs.MAXP}
 
-Hit = tuple[str, float, dict[str, Any] | None]  # card id, similarity, matched sub-document
+Hit = tuple[
+    str, float, dict[str, Any] | None
+]  # card id, similarity, matched sub-document
 
 
 def check(template: str) -> None:
     if template not in STRATEGIES:
-        raise ValueError(f"unknown template {template!r}; use one of {', '.join(STRATEGIES)}")
+        raise ValueError(
+            f"unknown template {template!r}; use one of {', '.join(STRATEGIES)}"
+        )
 
 
-def _decorate(conn: sqlite3.Connection, per_profile: dict[str, list[Hit]]) -> dict[str, Any]:
+def _decorate(
+    conn: sqlite3.Connection, per_profile: dict[str, list[Hit]]
+) -> dict[str, Any]:
     ids = sorted({cid for hits in per_profile.values() for cid, _, _ in hits})
     cards = {c["id"]: c for c in card_rows.load_by_ids(conn, ids)}
     agreement = Counter(cid for hits in per_profile.values() for cid, _, _ in hits)
     return {
-        "profiles": {name: [{"card": cards.get(cid, {"id": cid, "name": "(missing)"}), "similarity": round(sim, 4),
-                             "agreement": agreement[cid], "matched": matched} for cid, sim, matched in hits]
-                     for name, hits in per_profile.items()},
+        "profiles": {
+            name: [
+                {
+                    "card": cards.get(cid, {"id": cid, "name": "(missing)"}),
+                    "similarity": round(sim, 4),
+                    "agreement": agreement[cid],
+                    "matched": matched,
+                }
+                for cid, sim, matched in hits
+            ]
+            for name, hits in per_profile.items()
+        },
         "agreement": {cid: n for cid, n in agreement.items()},
     }
 
@@ -61,16 +76,28 @@ class Ranker:
         self.embedder, self.template, self.conn = embedder, template, embedder.conn
         self.maxp = template in subdocs.MAXP
         if self.maxp:
-            self.unit_ids, self.subs = subdocs.embed_units(embedder, cards, subdocs.DEFAULT_CHUNKER, "document")
-            self.ids = embedder.embed_cards(cards, "U-mean", "document")  # anchors for similar cards
+            self.unit_ids, self.subs = subdocs.embed_units(
+                embedder, cards, subdocs.DEFAULT_CHUNKER, "document"
+            )
+            self.ids = embedder.embed_cards(
+                cards, "U-mean", "document"
+            )  # anchors for similar cards
         else:
-            self.ids = embedder.embed_cards(cards, template, "document", skip_over_length=True)
+            self.ids = embedder.embed_cards(
+                cards, template, "document", skip_over_length=True
+            )
         self.skipped = len(cards) - len(self.ids)
 
-    def query(self, vector: list[float], k: int, exclude: str | None = None) -> list[Hit]:
+    def query(
+        self, vector: list[float], k: int, exclude: str | None = None
+    ) -> list[Hit]:
         if self.maxp:
-            return [(cid, sim, subdocs.matched_view(sub)) for cid, sim, sub in
-                    subdocs.best_units(self.conn, vector, self.unit_ids, self.subs, k, exclude=exclude)]
+            return [
+                (cid, sim, subdocs.matched_view(sub))
+                for cid, sim, sub in subdocs.best_units(
+                    self.conn, vector, self.unit_ids, self.subs, k, exclude=exclude
+                )
+            ]
         hits = nearest(self.conn, vector, self.ids, k + (1 if exclude else 0))
         return [(cid, sim, None) for cid, sim in hits if cid != exclude][:k]
 
@@ -80,12 +107,25 @@ class Ranker:
     def like(self, card_id: str, k: int) -> list[Hit]:
         """Cards similar to one card: its own vector (U-max: its U-mean vector) is the query."""
         if card_id not in self.ids:
-            raise ModelError("this card exceeds the model's context under this template (not truncated)")
-        return self.query(vectors_for(self.conn, {card_id: self.ids[card_id]})[card_id], k, exclude=card_id)
+            raise ModelError(
+                "this card exceeds the model's context under this template (not truncated)"
+            )
+        return self.query(
+            vectors_for(self.conn, {card_id: self.ids[card_id]})[card_id],
+            k,
+            exclude=card_id,
+        )
 
 
-def search(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], text: str, template: str = DEFAULT_TEMPLATE,
-           k: int = 10, status: str = "open", progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:
+def search(
+    conn: sqlite3.Connection,
+    profiles: list[EmbeddingProfile],
+    text: str,
+    template: str = DEFAULT_TEMPLATE,
+    k: int = 10,
+    status: str = "open",
+    progress: Callable[..., None] = lambda *_: None,
+) -> dict[str, Any]:
     """Top-k cards per profile for a free-text query; errors are reported per profile."""
     check(template)
     cards = card_rows.load(conn, status=status)
@@ -100,22 +140,40 @@ def search(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], text: str
             ranker = Ranker(embedder, cards, template)
             per_profile[profile.name] = ranker.text(text, k)
             # The query embedding was the last call recorded on this connection.
-            calls[profile.name] = conn.execute("SELECT max(id) FROM model_calls").fetchone()[0]
+            calls[profile.name] = conn.execute(
+                "SELECT max(id) FROM model_calls"
+            ).fetchone()[0]
         except ModelError as exc:
             errors[profile.name] = str(exc)
     out = _decorate(conn, per_profile)
-    out.update({"errors": errors, "query_calls": calls, "template": template, "k": k, "cards_searched": len(cards),
-                "strategy": STRATEGIES[template]})
+    out.update(
+        {
+            "errors": errors,
+            "query_calls": calls,
+            "template": template,
+            "k": k,
+            "cards_searched": len(cards),
+            "strategy": STRATEGIES[template],
+        }
+    )
     return out
 
 
-def similar_to(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], card_id: str,
-               template: str = DEFAULT_TEMPLATE, k: int = 5,
-               progress: Callable[..., None] = lambda *_: None) -> dict[str, Any]:
+def similar_to(
+    conn: sqlite3.Connection,
+    profiles: list[EmbeddingProfile],
+    card_id: str,
+    template: str = DEFAULT_TEMPLATE,
+    k: int = 5,
+    progress: Callable[..., None] = lambda *_: None,
+) -> dict[str, Any]:
     """Cards most similar to one card (document vs document), per profile."""
     check(template)
     cards = card_rows.load(conn, status="open")
-    anchor = next((c for c in cards if c["id"] == card_id), None) or card_rows.load_by_ids(conn, [card_id])[0]
+    anchor = (
+        next((c for c in cards if c["id"] == card_id), None)
+        or card_rows.load_by_ids(conn, [card_id])[0]
+    )
     if all(c["id"] != card_id for c in cards):
         cards.append(anchor)
     per_profile: dict[str, list[Hit]] = {}
@@ -123,12 +181,25 @@ def similar_to(conn: sqlite3.Connection, profiles: list[EmbeddingProfile], card_
     for i, profile in enumerate(profiles):
         step = nested(progress, i, len(profiles), profile.name)
         step(f"vectors for {len(cards)} cards ({template}; embedding any that are new)")
-        embedder = Embedder(profile, conn, label=f"similar to {anchor.get('short_link') or card_id}",
-                            progress=step)
+        embedder = Embedder(
+            profile,
+            conn,
+            label=f"similar to {anchor.get('short_link') or card_id}",
+            progress=step,
+        )
         try:
-            per_profile[profile.name] = Ranker(embedder, cards, template).like(card_id, k)
+            per_profile[profile.name] = Ranker(embedder, cards, template).like(
+                card_id, k
+            )
         except ModelError as exc:
             errors[profile.name] = str(exc)
     out = _decorate(conn, per_profile)
-    out.update({"errors": errors, "template": template, "k": k, "strategy": STRATEGIES[template]})
+    out.update(
+        {
+            "errors": errors,
+            "template": template,
+            "k": k,
+            "strategy": STRATEGIES[template],
+        }
+    )
     return out

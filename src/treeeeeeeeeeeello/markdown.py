@@ -27,7 +27,7 @@ from . import highlight
 
 def _bracket_inline(state: StateInline, silent: bool) -> bool:
     """\\( inline \\) and \\[ display \\] inside a line of text."""
-    opener = state.src[state.pos:state.pos + 2]
+    opener = state.src[state.pos : state.pos + 2]
     if opener not in ("\\(", "\\["):
         return False
     closer = "\\)" if opener == "\\(" else "\\]"
@@ -35,8 +35,10 @@ def _bracket_inline(state: StateInline, silent: bool) -> bool:
     if end < 0 or end == state.pos + 2:
         return False
     if not silent:
-        token = state.push("math_inline" if opener == "\\(" else "math_inline_double", "math", 0)
-        token.content = state.src[state.pos + 2:end].strip()
+        token = state.push(
+            "math_inline" if opener == "\\(" else "math_inline_double", "math", 0
+        )
+        token.content = state.src[state.pos + 2 : end].strip()
         token.markup = opener
     state.pos = end + 2
     return True
@@ -44,7 +46,7 @@ def _bracket_inline(state: StateInline, silent: bool) -> bool:
 
 def _bracket_block(state: StateBlock, start: int, end: int, silent: bool) -> bool:
     """A \\[ … \\] display block starting a line, possibly spanning lines."""
-    first = state.src[state.bMarks[start] + state.tShift[start]:state.eMarks[start]]
+    first = state.src[state.bMarks[start] + state.tShift[start] : state.eMarks[start]]
     if not first.startswith("\\["):
         return False
     body, line = first[2:], start
@@ -52,7 +54,10 @@ def _bracket_block(state: StateBlock, start: int, end: int, silent: bool) -> boo
         line += 1
         if line >= end:
             return False
-        body += "\n" + state.src[state.bMarks[line] + state.tShift[line]:state.eMarks[line]]
+        body += (
+            "\n"
+            + state.src[state.bMarks[line] + state.tShift[line] : state.eMarks[line]]
+        )
     if silent:
         return True
     token = state.push("math_block", "math", 0)
@@ -66,23 +71,40 @@ def _bracket_block(state: StateBlock, start: int, end: int, silent: bool) -> boo
 
 @cache
 def _parser(dollars: bool) -> MarkdownIt:
-    def fenced(code: str, lang: str, _attrs: str) -> str:  # ```lang blocks get highlighted
+    def fenced(
+        code: str, lang: str, _attrs: str
+    ) -> str:  # ```lang blocks get highlighted
         return highlight.block(code, lang.strip() or None) if lang.strip() else ""
 
     md = (
-        MarkdownIt("commonmark", {"html": False, "linkify": True, "typographer": False, "highlight": fenced})
+        MarkdownIt(
+            "commonmark",
+            {"html": False, "linkify": True, "typographer": False, "highlight": fenced},
+        )
         .enable(["table", "strikethrough", "linkify"])
         .use(tasklists_plugin)
         # Registers the math token renderers; with dollars=False its $ rules are disabled below.
-        .use(dollarmath_plugin, allow_labels=False, allow_space=False, allow_digits=False, double_inline=True)
+        .use(
+            dollarmath_plugin,
+            allow_labels=False,
+            allow_space=False,
+            allow_digits=False,
+            double_inline=True,
+        )
     )
     if not dollars:
         md.disable(["math_inline", "math_block"])
     md.inline.ruler.before("escape", "math_bracket_inline", _bracket_inline)
-    md.block.ruler.before("fence", "math_bracket_block", _bracket_block,
-                          {"alt": ["paragraph", "reference", "blockquote", "list"]})
+    md.block.ruler.before(
+        "fence",
+        "math_bracket_block",
+        _bracket_block,
+        {"alt": ["paragraph", "reference", "blockquote", "list"]},
+    )
 
-    def link_open(renderer, tokens, idx, options, env):  # external links open in a new tab
+    def link_open(
+        renderer, tokens, idx, options, env
+    ):  # external links open in a new tab
         tokens[idx].attrSet("target", "_blank")
         tokens[idx].attrSet("rel", "noopener noreferrer")
         return renderer.renderToken(tokens, idx, options, env)

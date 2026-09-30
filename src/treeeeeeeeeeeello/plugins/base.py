@@ -42,12 +42,16 @@ class PluginContext:
     conn: sqlite3.Connection
     cards: list[Card]
     as_of: datetime = field(default_factory=lambda: datetime.now(UTC))
-    embedder: Any = None  # plugins.vectors.Embedder bound to this run (embedding plugins)
+    embedder: Any = (
+        None  # plugins.vectors.Embedder bound to this run (embedding plugins)
+    )
     progress: Any = field(default=lambda _msg: None)
 
     def require_embedder(self, plugin: str) -> Any:
         if self.embedder is None:
-            raise PluginError(f"{plugin} needs an embedding profile ([embedding] in workspaces.config.toml)")
+            raise PluginError(
+                f"{plugin} needs an embedding profile ([embedding] in workspaces.config.toml)"
+            )
         return self.embedder
 
 
@@ -75,7 +79,9 @@ def check_params(plugin: Plugin, params: dict[str, Any]) -> dict[str, Any]:
     props = schema.get("properties", {})
     unknown = set(params) - set(props)
     if unknown:
-        raise PluginError(f"{plugin.name}: unknown params {sorted(unknown)}; accepted: {sorted(props)}")
+        raise PluginError(
+            f"{plugin.name}: unknown params {sorted(unknown)}; accepted: {sorted(props)}"
+        )
     missing = [k for k in schema.get("required", []) if k not in params]
     if missing:
         raise PluginError(f"{plugin.name}: missing required params {missing}")

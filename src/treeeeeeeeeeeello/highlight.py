@@ -25,13 +25,17 @@ def _lexer(filename: str | None = None, language: str | None = None, code: str =
     return TextLexer()
 
 
-def code_lines(code: str, filename: str | None = None, language: str | None = None) -> list[str]:
+def code_lines(
+    code: str, filename: str | None = None, language: str | None = None
+) -> list[str]:
     """Highlighted HTML, one entry per source line (for line-numbered views)."""
     if len(code) > MAX_HIGHLIGHT_CHARS:
         from markupsafe import escape
 
         return [str(escape(line)) for line in code.split("\n")]
-    html = _highlight(code, _lexer(filename, language, code), HtmlFormatter(nowrap=True))
+    html = _highlight(
+        code, _lexer(filename, language, code), HtmlFormatter(nowrap=True)
+    )
     return html.rstrip("\n").split("\n")
 
 

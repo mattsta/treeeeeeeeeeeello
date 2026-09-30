@@ -16,11 +16,68 @@ MAX_INLINE_TEXT_BYTES = 2_000_000
 MARKDOWN_EXTS = {".md", ".markdown", ".mdown", ".mkd"}
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".avif"}
 TEXT_EXTS = {
-    ".txt", ".log", ".csv", ".tsv", ".json", ".jsonl", ".yaml", ".yml", ".toml", ".ini", ".cfg", ".xml",
-    ".html", ".htm", ".css", ".scss", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".py", ".rb", ".go",
-    ".rs", ".java", ".kt", ".c", ".h", ".cc", ".cpp", ".hpp", ".cs", ".swift", ".sh", ".bash", ".zsh",
-    ".fish", ".sql", ".lua", ".pl", ".php", ".r", ".ex", ".exs", ".erl", ".hs", ".ml", ".clj", ".el",
-    ".vim", ".diff", ".patch", ".tex", ".rst", ".org", ".svg", ".graphql", ".proto", ".tf", ".nix",
+    ".txt",
+    ".log",
+    ".csv",
+    ".tsv",
+    ".json",
+    ".jsonl",
+    ".yaml",
+    ".yml",
+    ".toml",
+    ".ini",
+    ".cfg",
+    ".xml",
+    ".html",
+    ".htm",
+    ".css",
+    ".scss",
+    ".js",
+    ".mjs",
+    ".cjs",
+    ".ts",
+    ".tsx",
+    ".jsx",
+    ".py",
+    ".rb",
+    ".go",
+    ".rs",
+    ".java",
+    ".kt",
+    ".c",
+    ".h",
+    ".cc",
+    ".cpp",
+    ".hpp",
+    ".cs",
+    ".swift",
+    ".sh",
+    ".bash",
+    ".zsh",
+    ".fish",
+    ".sql",
+    ".lua",
+    ".pl",
+    ".php",
+    ".r",
+    ".ex",
+    ".exs",
+    ".erl",
+    ".hs",
+    ".ml",
+    ".clj",
+    ".el",
+    ".vim",
+    ".diff",
+    ".patch",
+    ".tex",
+    ".rst",
+    ".org",
+    ".svg",
+    ".graphql",
+    ".proto",
+    ".tf",
+    ".nix",
 }
 # Served as text/plain with a sandbox CSP: these could otherwise run script in our origin.
 ACTIVE_EXTS = {".html", ".htm", ".svg", ".xml", ".js", ".mjs", ".cjs", ".xhtml"}
@@ -55,15 +112,24 @@ def classify(name: str, mime_type: str | None) -> str:
         return "image"
     if ext == ".pdf" or mime == "application/pdf":
         return "pdf"
-    if ext in TEXT_EXTS or mime.startswith("text/") or mime in ("application/json", "application/xml"):
+    if (
+        ext in TEXT_EXTS
+        or mime.startswith("text/")
+        or mime in ("application/json", "application/xml")
+    ):
         return "text"
     return "binary"
 
 
 def _from_row(row: sqlite3.Row) -> Attachment:
     return Attachment(
-        id=row["id"], card_id=row["card_id"], name=row["name"] or row["id"], mime_type=row["mime_type"],
-        bytes=row["bytes"], trello_url=row["url"], local_path=row["local_path"],
+        id=row["id"],
+        card_id=row["card_id"],
+        name=row["name"] or row["id"],
+        mime_type=row["mime_type"],
+        bytes=row["bytes"],
+        trello_url=row["url"],
+        local_path=row["local_path"],
         kind=classify(row["name"] or "", row["mime_type"]),
     )
 
@@ -82,7 +148,12 @@ def get(conn: sqlite3.Connection, attachment_id: str) -> Attachment:
 
 
 def for_card(conn: sqlite3.Connection, card_id: str) -> list[Attachment]:
-    return [_from_row(r) for r in conn.execute(f"{_SELECT} WHERE a.card_id = ? ORDER BY a.date, a.id", (card_id,))]
+    return [
+        _from_row(r)
+        for r in conn.execute(
+            f"{_SELECT} WHERE a.card_id = ? ORDER BY a.date, a.id", (card_id,)
+        )
+    ]
 
 
 def inventory(conn: sqlite3.Connection, missing_only: bool = False) -> list[dict]:
@@ -100,7 +171,9 @@ def inventory(conn: sqlite3.Connection, missing_only: bool = False) -> list[dict
     ).fetchall()
     out = []
     for r in rows:
-        state = "stored" if r["local_path"] else ("failed" if r["errors"] else "missing")
+        state = (
+            "stored" if r["local_path"] else ("failed" if r["errors"] else "missing")
+        )
         if missing_only and state == "stored":
             continue
         out.append({"state": state, **dict(r)})
@@ -114,15 +187,21 @@ def local_file(data_dir: Path, attachment: Attachment) -> Path:
     root = data_dir.resolve()
     path = (root / attachment.local_path).resolve()
     if not path.is_relative_to(root):
-        raise PermissionError(f"refusing path outside the data dir: {attachment.local_path}")
+        raise PermissionError(
+            f"refusing path outside the data dir: {attachment.local_path}"
+        )
     if not path.is_file():
-        raise FileNotFoundError(f"{attachment.local_path} is recorded but missing on disk")
+        raise FileNotFoundError(
+            f"{attachment.local_path} is recorded but missing on disk"
+        )
     return path
 
 
 def read_text(path: Path) -> str:
     if path.stat().st_size > MAX_INLINE_TEXT_BYTES:
-        raise ValueError(f"file is larger than {MAX_INLINE_TEXT_BYTES // 1_000_000} MB; open it directly")
+        raise ValueError(
+            f"file is larger than {MAX_INLINE_TEXT_BYTES // 1_000_000} MB; open it directly"
+        )
     return path.read_bytes().decode("utf-8", errors="replace")
 
 

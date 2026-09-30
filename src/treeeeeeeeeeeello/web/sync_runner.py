@@ -34,7 +34,9 @@ class SyncRunner:
         self.env_file = env_file
         self.status = SyncStatus()
         self._lock = threading.Lock()
-        self.on_finished: Callable[[], None] = lambda: None  # e.g. live pages refetch the new mirror
+        self.on_finished: Callable[[], None] = lambda: (
+            None
+        )  # e.g. live pages refetch the new mirror
 
     def start(self, workspaces: list[str] | None = None, full: bool = False) -> bool:
         with self._lock:
@@ -42,7 +44,9 @@ class SyncRunner:
                 return False
             self.status = SyncStatus(running=True, started_at=utcnow())
         names = workspaces or sorted(self.config.workspaces)
-        threading.Thread(target=self._run, args=(names, full), daemon=True, name="trello-sync").start()
+        threading.Thread(
+            target=self._run, args=(names, full), daemon=True, name="trello-sync"
+        ).start()
         return True
 
     def _log(self, line: str) -> None:
@@ -52,11 +56,16 @@ class SyncRunner:
 
     def _run(self, names: list[str], full: bool) -> None:
         try:
-            with TrelloClient(load_credentials(self.env_file)) as client, Store(self.config.db_path) as store:
+            with (
+                TrelloClient(load_credentials(self.env_file)) as client,
+                Store(self.config.db_path) as store,
+            ):
                 for name in names:
                     ws = self.config.workspace(name)
                     self._log(f"▸ {name} ({ws.organization})")
-                    report = WorkspaceSync(client, store, self.config, ws, progress=self._log).run(full=full)
+                    report = WorkspaceSync(
+                        client, store, self.config, ws, progress=self._log
+                    ).run(full=full)
                     self.status.run_ids.append(report.run_id)
                     self._log(
                         f"  done: {report.boards_fetched} fetched, {len(report.boards_skipped)} unchanged, "

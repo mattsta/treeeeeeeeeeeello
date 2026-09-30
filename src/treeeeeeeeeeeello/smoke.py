@@ -19,21 +19,50 @@ from urllib.parse import urljoin, urlsplit
 
 import httpx
 
-START = ["/", "/sources", "/report", "/report?grain=year", "/explore", "/eval", "/jobs", "/audit", "/models", "/runs",
-         "/search?q=a", "/synthetic/new", "/ops", "/procs", "/live/status.json", "/healthz"]
+START = [
+    "/",
+    "/sources",
+    "/report",
+    "/report?grain=year",
+    "/explore",
+    "/eval",
+    "/jobs",
+    "/audit",
+    "/models",
+    "/runs",
+    "/search?q=a",
+    "/synthetic/new",
+    "/ops",
+    "/procs",
+    "/live/status.json",
+    "/healthz",
+]
 SKIP = re.compile(r"^/(static|assets)/|/raw$|/run$|\.csv$|^/api/|/cancel$|/debug/")
-MODEL = re.compile(r"/similar$|^/search/semantic|^/explore/(data|compare)\.json|^/explore/sweeps")
-BROKEN = ("Something failed on the server", "TemplateSyntaxError", "UndefinedError", "Traceback (most recent")
+MODEL = re.compile(
+    r"/similar$|^/search/semantic|^/explore/(data|compare)\.json|^/explore/sweeps"
+)
+BROKEN = (
+    "Something failed on the server",
+    "TemplateSyntaxError",
+    "UndefinedError",
+    "Traceback (most recent",
+)
 # Trello ids (24 hex), numbers, local card ids, and shortLinks (8 characters mixing
 # letters with digits or capitals, so words like "progress" stay words).
-ID = re.compile(r"^(?:[0-9a-f]{24}|[0-9]+|local-[0-9a-f]+|(?=[A-Za-z0-9]*[A-Z0-9])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{8})$")
+ID = re.compile(
+    r"^(?:[0-9a-f]{24}|[0-9]+|local-[0-9a-f]+|(?=[A-Za-z0-9]*[A-Z0-9])(?=[A-Za-z0-9]*[a-z])[A-Za-z0-9]{8})$"
+)
 
 
 def pattern(path: str) -> str:
     """/b/5cb1f3…/columns → /b/:id/columns (a page kind, whatever the ids)."""
     parts = urlsplit(path)
     segments = ["/".join(":id" if ID.match(s) else s for s in parts.path.split("/"))]
-    return segments[0] + ("?" + "&".join(sorted(k.split("=")[0] for k in parts.query.split("&"))) if parts.query else "")
+    return segments[0] + (
+        "?" + "&".join(sorted(k.split("=")[0] for k in parts.query.split("&")))
+        if parts.query
+        else ""
+    )
 
 
 class Links(HTMLParser):
@@ -44,7 +73,9 @@ class Links(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         a = dict(attrs)
         for key in ("href", "hx-get"):
-            if (value := a.get(key)) and not value.startswith(("#", "javascript:", "mailto:")):
+            if (value := a.get(key)) and not value.startswith(
+                ("#", "javascript:", "mailto:")
+            ):
                 self.found.append(value)
 
 
@@ -56,18 +87,30 @@ class Result:
 
     def summary(self) -> dict[str, Any]:
         slowest = sorted(self.checked, key=lambda c: -c["ms"])[:10]
-        return {"pages": len(self.checked), "patterns": len({c["pattern"] for c in self.checked}),
-                "failures": self.failures, "slowest": slowest, "skipped": dict(self.skipped)}
+        return {
+            "pages": len(self.checked),
+            "patterns": len({c["pattern"] for c in self.checked}),
+            "failures": self.failures,
+            "slowest": slowest,
+            "skipped": dict(self.skipped),
+        }
 
 
-def crawl(base: str, max_pages: int = 250, per_pattern: int = 3, models: bool = False,
-          timeout: float = 60) -> Result:
+def crawl(
+    base: str,
+    max_pages: int = 250,
+    per_pattern: int = 3,
+    models: bool = False,
+    timeout: float = 60,
+) -> Result:
     base = base.rstrip("/")
     result = Result()
     seen_urls: set[str] = set()
     per: Counter = Counter()
     queue: deque[tuple[str, str]] = deque((u, "start") for u in START)
-    with httpx.Client(timeout=timeout, follow_redirects=True, headers={"HX-Request": "false"}) as http:
+    with httpx.Client(
+        timeout=timeout, follow_redirects=True, headers={"HX-Request": "false"}
+    ) as http:
         while queue and len(result.checked) < max_pages:
             path, found_on = queue.popleft()
             if path in seen_urls:
@@ -87,17 +130,36 @@ def crawl(base: str, max_pages: int = 250, per_pattern: int = 3, models: bool = 
             content_type = ""
             try:
                 response = http.get(base + path)
-                status, body, content_type = response.status_code, response.text, response.headers.get("content-type", "")
+                status, body, content_type = (
+                    response.status_code,
+                    response.text,
+                    response.headers.get("content-type", ""),
+                )
             except httpx.HTTPError as exc:
                 status, body = 0, f"{type(exc).__name__}: {exc}"
             ms = round((time.monotonic() - start) * 1000, 1)
-            result.checked.append({"url": path, "pattern": kind, "status": status, "ms": ms})
-            problem = (f"HTTP {status}" if status == 0 or status >= 400 else
-                       next((f"page shows {marker!r}" for marker in BROKEN if marker in body), None))
+            result.checked.append(
+                {"url": path, "pattern": kind, "status": status, "ms": ms}
+            )
+            problem = (
+                f"HTTP {status}"
+                if status == 0 or status >= 400
+                else next(
+                    (f"page shows {marker!r}" for marker in BROKEN if marker in body),
+                    None,
+                )
+            )
             if problem:
                 excerpt = re.sub(r"<[^>]+>", " ", body)
                 excerpt = re.sub(r"\s+", " ", excerpt).strip()[:300]
-                result.failures.append({"url": path, "found_on": found_on, "problem": problem, "excerpt": excerpt})
+                result.failures.append(
+                    {
+                        "url": path,
+                        "found_on": found_on,
+                        "problem": problem,
+                        "excerpt": excerpt,
+                    }
+                )
                 continue
             if "html" not in content_type:
                 continue

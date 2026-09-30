@@ -25,7 +25,9 @@ from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 
-HEADER_RE = re.compile(r"^x-rate-limit-(?P<bucket>[a-z-]+)-(?P<kind>interval-ms|max|remaining)$")
+HEADER_RE = re.compile(
+    r"^x-rate-limit-(?P<bucket>[a-z-]+)-(?P<kind>interval-ms|max|remaining)$"
+)
 
 
 @dataclass

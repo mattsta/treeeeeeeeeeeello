@@ -211,12 +211,13 @@ class:
 ```python
 from treeeeeeeeeeeello.interchange.adapters import Adapter
 
+
 class Linear(Adapter):
-    name = "linear"                # used as --from linear
+    name = "linear"  # used as --from linear
     system = "linear"
     description = "Linear issues export (JSON)"
 
-    def convert(self, path, options):   # → a TIX document (dict)
+    def convert(self, path, options):  # → a TIX document (dict)
         ...
 ```
 

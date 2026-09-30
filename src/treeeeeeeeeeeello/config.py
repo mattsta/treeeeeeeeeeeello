@@ -101,10 +101,10 @@ class ModelConfig:
 
 # [server] tuning (measured with `treeeeeeeeeeeello loadtest`; see docs/LIVE.md).
 SERVER_DEFAULTS: dict[str, float] = {
-    "threads": 64,            # worker threads for sync routes
-    "live_tick_ms": 100,      # cursors and presence batched per room this often
-    "lease_ttl_s": 15,        # an editing lease lives this long after its last renewal
-    "slow_request_ms": 500,   # requests slower than this are logged
+    "threads": 64,  # worker threads for sync routes
+    "live_tick_ms": 100,  # cursors and presence batched per room this often
+    "lease_ttl_s": 15,  # an editing lease lives this long after its last renewal
+    "slow_request_ms": 500,  # requests slower than this are logged
 }
 
 
@@ -137,7 +137,9 @@ class AppConfig:
             return self.workspaces[name]
         except KeyError:
             known = ", ".join(sorted(self.workspaces)) or "(none configured)"
-            raise ConfigError(f"unknown workspace {name!r}; configured: {known}") from None
+            raise ConfigError(
+                f"unknown workspace {name!r}; configured: {known}"
+            ) from None
 
 
 def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppConfig:
@@ -151,36 +153,63 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
     doc = tomllib.loads(config_path.read_text())
     settings = doc.get("settings", {})
     base = config_path.parent
-    resolved_data_dir = data_dir or base / settings.get("data_dir", str(DEFAULT_DATA_DIR))
+    resolved_data_dir = data_dir or base / settings.get(
+        "data_dir", str(DEFAULT_DATA_DIR)
+    )
 
     workspaces = {}
     for name, ws in doc.get("workspaces", {}).items():
         if "organization" not in ws:
-            raise ConfigError(f"workspace {name!r} needs an `organization` (id or short name)")
+            raise ConfigError(
+                f"workspace {name!r} needs an `organization` (id or short name)"
+            )
         workspaces[name] = WorkspaceConfig(
             name=name,
             organization=ws["organization"],
             include_closed_boards=ws.get("include_closed_boards", False),
             boards=tuple(ws.get("boards", ())),
-            download_attachments=ws.get("download_attachments", settings.get("download_attachments", True)),
+            download_attachments=ws.get(
+                "download_attachments", settings.get("download_attachments", True)
+            ),
         )
     models = None
     if (m := doc.get("models")) is not None:
         if not m.get("base_url"):
-            raise ConfigError("[models] needs base_url (an OpenAI-compatible API, e.g. http://localhost:11434/v1)")
-        unknown = set(m) - {"base_url", "chat_model", "embed_model", "api_key_env", "timeout_s"}
+            raise ConfigError(
+                "[models] needs base_url (an OpenAI-compatible API, e.g. http://localhost:11434/v1)"
+            )
+        unknown = set(m) - {
+            "base_url",
+            "chat_model",
+            "embed_model",
+            "api_key_env",
+            "timeout_s",
+        }
         if unknown:
             raise ConfigError(f"[models] unknown keys {sorted(unknown)}")
         models = ModelConfig(**m)
     server = doc.get("server", {})
     interchange = doc.get("interchange", {})
     if unknown := set(interchange) - {"adapters"}:
-        raise ConfigError(f"[interchange] unknown keys {sorted(unknown)}; known: ['adapters']")
+        raise ConfigError(
+            f"[interchange] unknown keys {sorted(unknown)}; known: ['adapters']"
+        )
     adapter_dirs = tuple((base / d).resolve() for d in interchange.get("adapters", []))
     if unknown := set(server) - set(SERVER_DEFAULTS):
-        raise ConfigError(f"[server] unknown keys {sorted(unknown)}; known: {sorted(SERVER_DEFAULTS)}")
+        raise ConfigError(
+            f"[server] unknown keys {sorted(unknown)}; known: {sorted(SERVER_DEFAULTS)}"
+        )
     for key, value in server.items():
         if not isinstance(value, (int, float)) or value <= 0:
-            raise ConfigError(f"[server] {key} must be a positive number, not {value!r}")
-    return AppConfig(path=config_path, data_dir=resolved_data_dir, workspaces=workspaces, models=models,
-                     embedding=doc.get("embedding", {}), server=server, adapter_dirs=adapter_dirs)
+            raise ConfigError(
+                f"[server] {key} must be a positive number, not {value!r}"
+            )
+    return AppConfig(
+        path=config_path,
+        data_dir=resolved_data_dir,
+        workspaces=workspaces,
+        models=models,
+        embedding=doc.get("embedding", {}),
+        server=server,
+        adapter_dirs=adapter_dirs,
+    )

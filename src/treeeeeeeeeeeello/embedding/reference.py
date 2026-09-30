@@ -41,17 +41,36 @@ class ReferenceResult:
     versions: dict[str, str]
 
 
-def encode(model: str, texts: list[str], prompt_name: str | None = None, prompt: str | None = None,
-           trust_remote_code: bool = False, timeout_s: float = 1800) -> ReferenceResult:
+def encode(
+    model: str,
+    texts: list[str],
+    prompt_name: str | None = None,
+    prompt: str | None = None,
+    trust_remote_code: bool = False,
+    timeout_s: float = 1800,
+) -> ReferenceResult:
     worker = resources.files(__package__).joinpath("reference_worker.py")
     command = ["uv", "run", "--isolated", "--no-project", "--python", REFERENCE_PYTHON]
     for package in REFERENCE_PACKAGES:
         command += ["--with", package]
     command += ["python", str(worker)]
-    request = {"model": model, "texts": texts, "prompt_name": prompt_name, "prompt": prompt,
-               "trust_remote_code": trust_remote_code}
-    done = subprocess.run(command, input=json.dumps(request), capture_output=True, text=True, timeout=timeout_s)
+    request = {
+        "model": model,
+        "texts": texts,
+        "prompt_name": prompt_name,
+        "prompt": prompt,
+        "trust_remote_code": trust_remote_code,
+    }
+    done = subprocess.run(
+        command,
+        input=json.dumps(request),
+        capture_output=True,
+        text=True,
+        timeout=timeout_s,
+    )
     if done.returncode != 0:
-        raise ReferenceError(f"reference worker failed ({done.returncode}):\n{done.stderr[-2000:]}")
+        raise ReferenceError(
+            f"reference worker failed ({done.returncode}):\n{done.stderr[-2000:]}"
+        )
     data: dict[str, Any] = json.loads(done.stdout)
     return ReferenceResult(**data)

@@ -18,7 +18,9 @@ from .test_report import seed
 @pytest.fixture
 def config(tmp_path: Path):
     path = tmp_path / "workspaces.config.toml"
-    path.write_text('[settings]\ndata_dir = "data"\n\n[workspaces.one]\norganization = "org"\n')
+    path.write_text(
+        '[settings]\ndata_dir = "data"\n\n[workspaces.one]\norganization = "org"\n'
+    )
     cfg = load_config(path)
     store = Store(cfg.db_path)
     layer = LocalLayer(store.conn, actor="test")
@@ -35,16 +37,21 @@ def by_name(checks: list[doctor.Check]) -> dict[str, doctor.Check]:
 def test_a_healthy_store(config) -> None:
     checks = by_name(doctor.run(config))
     assert checks["integrity (quick_check)"].status == "ok"
-    assert checks["local edits"].status == "ok" and "1 patches match" in checks["local edits"].detail
+    assert (
+        checks["local edits"].status == "ok"
+        and "1 patches match" in checks["local edits"].detail
+    )
     assert checks["op log is append-only"].status == "ok"
-    assert checks["last sync"].status == "warn"  # never synced: says so, and how to fix it
+    assert (
+        checks["last sync"].status == "warn"
+    )  # never synced: says so, and how to fix it
     assert "fetch-all" in checks["last sync"].fix
     assert doctor.worst(list(checks.values())) == "warn"
 
 
 def test_patches_that_disagree_with_the_op_log_are_found_and_repaired(config) -> None:
     store = Store(config.db_path)
-    store.conn.execute("UPDATE local_patches SET patch = '{\"name\": \"tampered\"}'")
+    store.conn.execute('UPDATE local_patches SET patch = \'{"name": "tampered"}\'')
     store.conn.commit()
     check = by_name(doctor.run(config))["local edits"]
     assert check.status == "fail" and "local repair" in check.fix
@@ -53,10 +60,13 @@ def test_patches_that_disagree_with_the_op_log_are_found_and_repaired(config) ->
     assert by_name(doctor.run(config))["local edits"].status == "ok"
 
 
-@pytest.mark.parametrize("body, message", [
-    ("[server]\nthreadz = 4\n", "unknown keys"),
-    ("[server]\nthreads = 0\n", "positive number"),
-])
+@pytest.mark.parametrize(
+    "body, message",
+    [
+        ("[server]\nthreadz = 4\n", "unknown keys"),
+        ("[server]\nthreads = 0\n", "positive number"),
+    ],
+)
 def test_server_settings_are_validated(tmp_path: Path, body: str, message: str) -> None:
     path = tmp_path / "c.toml"
     path.write_text(body)
@@ -68,7 +78,9 @@ def test_server_settings_default_and_override(tmp_path: Path) -> None:
     path = tmp_path / "c.toml"
     path.write_text("[server]\nthreads = 8\n")
     cfg = load_config(path)
-    assert cfg.server_setting("threads") == 8 and cfg.server_setting("lease_ttl_s") == 15
+    assert (
+        cfg.server_setting("threads") == 8 and cfg.server_setting("lease_ttl_s") == 15
+    )
 
 
 def test_ops_actions_run_as_jobs(web_server: WebServer) -> None:

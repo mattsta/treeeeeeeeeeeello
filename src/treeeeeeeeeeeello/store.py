@@ -12,7 +12,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from importlib import resources
 from pathlib import Path
-from typing import Any
+from typing import Any, Self
 
 from . import normalize
 from .client import CallRecord
@@ -41,7 +41,9 @@ class SchemaOutdated(RuntimeError):
 def recorded_schema_version(db_path: Path) -> str | None:
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        row = conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+        row = conn.execute(
+            "SELECT value FROM meta WHERE key = 'schema_version'"
+        ).fetchone()
         return row[0] if row else None
     except sqlite3.OperationalError:
         return None
@@ -64,6 +66,7 @@ def ensure_schema(db_path: Path, allow_upgrade: bool = True) -> str | None:
     Store(db_path).close()
     return current or "none"
 
+
 # Object kinds that belong to a board and are fully re-listed on every board
 # fetch, so their absence in a fetch means Trello deleted them.
 BOARD_SCOPED_KINDS = ("list", "card", "label", "checklist", "custom_field")
@@ -74,7 +77,9 @@ def utcnow() -> str:
 
 
 def content_hash(raw: dict[str, Any]) -> str:
-    canonical = json.dumps(normalize.hashable(raw), sort_keys=True, separators=(",", ":"))
+    canonical = json.dumps(
+        normalize.hashable(raw), sort_keys=True, separators=(",", ":")
+    )
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
@@ -88,11 +93,15 @@ class RecordResult:
     seq: int | None = None
 
 
-def connect(path: Path, check_same_thread: bool = True, read_only: bool = False) -> sqlite3.Connection:
+def connect(
+    path: Path, check_same_thread: bool = True, read_only: bool = False
+) -> sqlite3.Connection:
     """A connection tuned for one writer (sync) alongside readers/local edits.
     read_only=True opens with SQLite's mode=ro: every write raises."""
     target = f"file:{path}?mode=ro" if read_only else str(path)
-    conn = sqlite3.connect(target, timeout=30, check_same_thread=check_same_thread, uri=read_only)
+    conn = sqlite3.connect(
+        target, timeout=30, check_same_thread=check_same_thread, uri=read_only
+    )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
     return conn
@@ -106,8 +115,10 @@ class Store:
         if init_schema:
             self.conn.execute("PRAGMA journal_mode = WAL")
             self._migrate()
-            for schema in (resources.files(__package__) / "schema.sql",
-                           resources.files(__package__) / "plugins" / "schema.sql"):
+            for schema in (
+                resources.files(__package__) / "schema.sql",
+                resources.files(__package__) / "plugins" / "schema.sql",
+            ):
                 self.conn.executescript(schema.read_text())
             self.conn.execute(
                 "INSERT INTO meta (key, value) VALUES ('schema_version', ?)"
@@ -121,7 +132,9 @@ class Store:
         idempotent schema is (re)applied. Only for changes CREATE ... IF NOT
         EXISTS can't express (reshaping an existing table)."""
         try:
-            row = self.conn.execute("SELECT value FROM meta WHERE key = 'schema_version'").fetchone()
+            row = self.conn.execute(
+                "SELECT value FROM meta WHERE key = 'schema_version'"
+            ).fetchone()
         except sqlite3.OperationalError:
             return  # brand-new store: the schema creates everything
         current = int(row[0]) if row else 0
@@ -132,7 +145,7 @@ class Store:
     def close(self) -> None:
         self.conn.close()
 
-    def __enter__(self) -> Store:
+    def __enter__(self) -> Self:
         return self
 
     def __exit__(self, *exc: object) -> None:
@@ -180,7 +193,9 @@ class Store:
             )
         return int(cur.lastrowid or 0)
 
-    def finish_run(self, run_id: int, status: str, error: str | None = None, **counters: float) -> None:
+    def finish_run(
+        self, run_id: int, status: str, error: str | None = None, **counters: float
+    ) -> None:
         sets = ", ".join(f"{k} = ?" for k in counters)
         with self.transaction() as conn:
             conn.execute(
@@ -233,8 +248,16 @@ class Store:
             "INSERT INTO object_versions"
             " (kind, id, board_id, sync_run_id, observed_at, deleted, content_hash, raw)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-            (kind, raw["id"], board_id, run_id, utcnow(), int(deleted), digest,
-             json.dumps(raw, sort_keys=True)),
+            (
+                kind,
+                raw["id"],
+                board_id,
+                run_id,
+                utcnow(),
+                int(deleted),
+                digest,
+                json.dumps(raw, sort_keys=True),
+            ),
         )
         seq = cur.lastrowid
         self.conn.execute(
@@ -247,7 +270,9 @@ class Store:
         normalize.apply(kind, self.conn, raw, deleted)
         return RecordResult(changed=True, seq=seq)
 
-    def tombstone_missing(self, board_id: str, kind: str, seen: Iterable[str], run_id: int) -> int:
+    def tombstone_missing(
+        self, board_id: str, kind: str, seen: Iterable[str], run_id: int
+    ) -> int:
         """Mark objects of `kind` on this board that a full fetch didn't return as deleted."""
         seen_ids = set(seen)
         rows = self.conn.execute(
@@ -258,7 +283,9 @@ class Store:
         count = 0
         for row in rows:
             if row["id"] not in seen_ids:
-                self.record(kind, json.loads(row["raw"]), run_id, board_id, deleted=True)
+                self.record(
+                    kind, json.loads(row["raw"]), run_id, board_id, deleted=True
+                )
                 count += 1
         return count
 
@@ -291,9 +318,13 @@ class Store:
     # --- sync cursors ------------------------------------------------------------
 
     def sync_state(self, board_id: str) -> sqlite3.Row | None:
-        return self.conn.execute("SELECT * FROM sync_state WHERE board_id = ?", (board_id,)).fetchone()
+        return self.conn.execute(
+            "SELECT * FROM sync_state WHERE board_id = ?", (board_id,)
+        ).fetchone()
 
-    def save_sync_state(self, board_id: str, workspace: str, **fields: str | None) -> None:
+    def save_sync_state(
+        self, board_id: str, workspace: str, **fields: str | None
+    ) -> None:
         cols = ["board_id", "workspace", *fields]
         values = [board_id, workspace, *fields.values()]
         updates = ", ".join(f"{c} = excluded.{c}" for c in cols[1:])
@@ -310,7 +341,9 @@ class Store:
             "SELECT * FROM attachment_files WHERE attachment_id = ?", (attachment_id,)
         ).fetchone()
 
-    def record_attachment_error(self, attachment_id: str, card_id: str, error: str, run_id: int) -> None:
+    def record_attachment_error(
+        self, attachment_id: str, card_id: str, error: str, run_id: int
+    ) -> None:
         self.conn.execute(
             "INSERT INTO attachment_errors (attachment_id, card_id, at, sync_run_id, error) VALUES (?, ?, ?, ?, ?)",
             (attachment_id, card_id, utcnow(), run_id, error),
@@ -318,7 +351,13 @@ class Store:
         self.conn.commit()
 
     def record_attachment_file(
-        self, attachment_id: str, card_id: str, local_path: str, size: int, sha256: str, run_id: int
+        self,
+        attachment_id: str,
+        card_id: str,
+        local_path: str,
+        size: int,
+        sha256: str,
+        run_id: int,
     ) -> None:
         self.conn.execute(
             "INSERT OR REPLACE INTO attachment_files"
@@ -329,7 +368,9 @@ class Store:
         self.conn.commit()
 
 
-def backup_to(db_path: Path, attachments_dir: Path | None, dest: Path) -> tuple[Path, int]:
+def backup_to(
+    db_path: Path, attachments_dir: Path | None, dest: Path
+) -> tuple[Path, int]:
     """Consistent online copy of the store (committed WAL content included) and,
     if given, the attachment files into `dest`. Returns (store copy, files copied)."""
     import shutil

@@ -18,15 +18,21 @@ def connect_readonly(db_path: Path, allow_upgrade: bool = True) -> sqlite3.Conne
     """Read-only connection. An outdated store schema is upgraded first (a
     notice goes to stderr), or refused when allow_upgrade=False."""
     if not db_path.exists():
-        raise FileNotFoundError(f"no local store at {db_path}; run `treeeeeeeeeeeello fetch-all` first")
+        raise FileNotFoundError(
+            f"no local store at {db_path}; run `treeeeeeeeeeeello fetch-all` first"
+        )
     if (old := store.ensure_schema(db_path, allow_upgrade)) is not None:
-        print(f"upgraded store schema v{old} → v{store.SCHEMA_VERSION}", file=sys.stderr)
+        print(
+            f"upgraded store schema v{old} → v{store.SCHEMA_VERSION}", file=sys.stderr
+        )
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
     return conn
 
 
-def rows(conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] | list[Any] = ()) -> list[Record]:
+def rows(
+    conn: sqlite3.Connection, sql: str, params: tuple[Any, ...] | list[Any] = ()
+) -> list[Record]:
     return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 
@@ -43,8 +49,9 @@ def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Recor
         " (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND c.closed = 1) AS archived_cards,"
         " s.last_fetched_at"
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
-        " WHERE b.deleted = 0" + ("" if include_closed else " AND b.closed = 0") +
-        " ORDER BY b.name",
+        " WHERE b.deleted = 0"
+        + ("" if include_closed else " AND b.closed = 0")
+        + " ORDER BY b.name",
     )
 
 
@@ -58,7 +65,9 @@ def board_scope(conn: sqlite3.Connection, board: str | None) -> list[str] | None
     return found
 
 
-def lists(conn: sqlite3.Connection, board: str | None = None, include_closed: bool = False) -> list[Record]:
+def lists(
+    conn: sqlite3.Connection, board: str | None = None, include_closed: bool = False
+) -> list[Record]:
     where = ["l.deleted = 0"]
     params: list[Any] = []
     if (board_ids := board_scope(conn, board)) is not None:
@@ -99,8 +108,16 @@ def cards(
         params += board_ids
     for kind, ref, clause in (
         ("list", list_ref, "c.list_id IN ({})"),
-        ("label", label, "EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id IN ({}))"),
-        ("member", member, "EXISTS (SELECT 1 FROM card_members cm WHERE cm.card_id = c.id AND cm.member_id IN ({}))"),
+        (
+            "label",
+            label,
+            "EXISTS (SELECT 1 FROM card_labels cl WHERE cl.card_id = c.id AND cl.label_id IN ({}))",
+        ),
+        (
+            "member",
+            member,
+            "EXISTS (SELECT 1 FROM card_members cm WHERE cm.card_id = c.id AND cm.member_id IN ({}))",
+        ),
     ):
         if ref is None:
             continue
@@ -119,8 +136,10 @@ def cards(
         case "archived":
             where.append("c.closed = 1")
         case "overdue":
-            where.append("c.closed = 0 AND c.due IS NOT NULL AND c.due_complete = 0"
-                         " AND c.due < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+            where.append(
+                "c.closed = 0 AND c.due IS NOT NULL AND c.due_complete = 0"
+                " AND c.due < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
+            )
         case "due-complete":
             where.append("c.due_complete = 1")
         case "all":
@@ -144,8 +163,11 @@ def cards(
 def card_detail(conn: sqlite3.Connection, selector: str) -> Record:
     card_id = refs.resolve_one(conn, "card", selector)
     card = rows(conn, "SELECT * FROM card_overview WHERE id = ?", (card_id,))[0]
-    base = rows(conn, "SELECT short_link AS ref, description, start, created_at, deleted FROM cards WHERE id = ?",
-                (card_id,))[0]
+    base = rows(
+        conn,
+        "SELECT short_link AS ref, description, start, created_at, deleted FROM cards WHERE id = ?",
+        (card_id,),
+    )[0]
     card.update(base)
     card["members"] = rows(
         conn,
@@ -154,10 +176,19 @@ def card_detail(conn: sqlite3.Connection, selector: str) -> Record:
         (card_id,),
     )
     card["checklists"] = [
-        {**cl, "items": rows(conn, "SELECT name, state, due FROM check_items WHERE checklist_id = ? ORDER BY pos",
-                             (cl["id"],))}
-        for cl in rows(conn, "SELECT id, name FROM checklists WHERE card_id = ? AND deleted = 0 ORDER BY pos",
-                       (card_id,))
+        {
+            **cl,
+            "items": rows(
+                conn,
+                "SELECT name, state, due FROM check_items WHERE checklist_id = ? ORDER BY pos",
+                (cl["id"],),
+            ),
+        }
+        for cl in rows(
+            conn,
+            "SELECT id, name FROM checklists WHERE card_id = ? AND deleted = 0 ORDER BY pos",
+            (card_id,),
+        )
     ]
     card["custom_fields"] = rows(
         conn,
@@ -174,7 +205,9 @@ def card_detail(conn: sqlite3.Connection, selector: str) -> Record:
         (card_id,),
     )
     card["comments"] = rows(
-        conn, "SELECT date, username, text FROM comments WHERE card_id = ? ORDER BY date", (card_id,)
+        conn,
+        "SELECT date, username, text FROM comments WHERE card_id = ? ORDER BY date",
+        (card_id,),
     )
     card["activity"] = rows(
         conn,
@@ -197,7 +230,9 @@ def history(conn: sqlite3.Connection, kind: str, object_id: str) -> list[Record]
     out = []
     for version in versions:
         raw = json.loads(version.pop("raw"))
-        version["changed"] = sorted(k for k in raw.keys() | previous.keys() if raw.get(k) != previous.get(k))
+        version["changed"] = sorted(
+            k for k in raw.keys() | previous.keys() if raw.get(k) != previous.get(k)
+        )
         out.append(version)
         previous = raw
     return out
@@ -205,13 +240,27 @@ def history(conn: sqlite3.Connection, kind: str, object_id: str) -> list[Record]
 
 def status(conn: sqlite3.Connection) -> Record:
     counts = {
-        table: conn.execute(f"SELECT count(*) FROM {table}" +
-                            (" WHERE deleted = 0" if table in ("boards", "lists", "cards") else "")).fetchone()[0]
-        for table in ("boards", "lists", "cards", "checklists", "check_items", "attachments", "actions",
-                      "members", "object_versions", "api_calls")
+        table: conn.execute(
+            f"SELECT count(*) FROM {table}"
+            + (" WHERE deleted = 0" if table in ("boards", "lists", "cards") else "")
+        ).fetchone()[0]
+        for table in (
+            "boards",
+            "lists",
+            "cards",
+            "checklists",
+            "check_items",
+            "attachments",
+            "actions",
+            "members",
+            "object_versions",
+            "api_calls",
+        )
     }
     counts["comments"] = conn.execute("SELECT count(*) FROM comments").fetchone()[0]
-    counts["attachment_files_stored"] = conn.execute("SELECT count(*) FROM attachment_files").fetchone()[0]
+    counts["attachment_files_stored"] = conn.execute(
+        "SELECT count(*) FROM attachment_files"
+    ).fetchone()[0]
     counts["attachment_files_missing"] = conn.execute(
         "SELECT count(*) FROM attachments a WHERE a.is_upload = 1"
         " AND NOT EXISTS (SELECT 1 FROM attachment_files f WHERE f.attachment_id = a.id)"
@@ -227,7 +276,9 @@ def status(conn: sqlite3.Connection) -> Record:
     }
 
 
-def api_calls(conn: sqlite3.Connection, run_id: int | None = None, limit: int = 50) -> list[Record]:
+def api_calls(
+    conn: sqlite3.Connection, run_id: int | None = None, limit: int = 50
+) -> list[Record]:
     if run_id is None:
         latest = conn.execute("SELECT max(id) FROM sync_runs").fetchone()[0]
         run_id = latest
@@ -246,12 +297,23 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
     `exact` is set when q resolves to exactly one card or board by ref, so
     callers can jump straight to it."""
     q = q.strip()
-    out: Record = {"q": q, "exact": None, "cards": [], "boards": [], "attachments": [], "comments": []}
+    out: Record = {
+        "q": q,
+        "exact": None,
+        "cards": [],
+        "boards": [],
+        "attachments": [],
+        "comments": [],
+    }
     if not q:
         return out
     for kind in ("card", "board"):
         found = refs.resolve_many(conn, kind, q)
-        if len(found) == 1 and not out["exact"] and (kind == "card" or not refs.resolve_many(conn, "card", q)):
+        if (
+            len(found) == 1
+            and not out["exact"]
+            and (kind == "card" or not refs.resolve_many(conn, "card", q))
+        ):
             out["exact"] = {"kind": kind, "id": found[0]}
     like = f"%{q}%"
     ref_ids = refs.resolve_many(conn, "card", q)
@@ -299,16 +361,28 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
 def export_state(conn: sqlite3.Connection) -> Record:
     """Nested board → lists → cards document of current state (interop / UI seed)."""
     out: Record = {"boards": []}
-    for board in rows(conn, "SELECT id, name, closed, url FROM boards WHERE deleted = 0 ORDER BY name"):
-        board["labels"] = rows(conn, "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0",
-                               (board["id"],))
+    for board in rows(
+        conn, "SELECT id, name, closed, url FROM boards WHERE deleted = 0 ORDER BY name"
+    ):
+        board["labels"] = rows(
+            conn,
+            "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0",
+            (board["id"],),
+        )
         board["lists"] = []
-        for lst in rows(conn, "SELECT id, name, closed, pos FROM lists WHERE board_id = ? AND deleted = 0"
-                              " ORDER BY pos", (board["id"],)):
+        for lst in rows(
+            conn,
+            "SELECT id, name, closed, pos FROM lists WHERE board_id = ? AND deleted = 0"
+            " ORDER BY pos",
+            (board["id"],),
+        ):
             lst["cards"] = [
                 card_detail(conn, c["id"])
-                for c in rows(conn, "SELECT id FROM cards WHERE list_id = ? AND deleted = 0 ORDER BY pos",
-                              (lst["id"],))
+                for c in rows(
+                    conn,
+                    "SELECT id FROM cards WHERE list_id = ? AND deleted = 0 ORDER BY pos",
+                    (lst["id"],),
+                )
             ]
             board["lists"].append(lst)
         out["boards"].append(board)

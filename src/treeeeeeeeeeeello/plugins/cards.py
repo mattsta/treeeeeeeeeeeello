@@ -14,7 +14,7 @@ def parse_ts(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        return datetime.fromisoformat(value.replace("Z", "+00:00")).astimezone(UTC)
+        return datetime.fromisoformat(value).astimezone(UTC)
     except ValueError:
         return None
 
@@ -41,7 +41,9 @@ def load(
     if workspaces:
         where.append(
             "b.workspace_id IN (SELECT id FROM workspaces WHERE id IN ({0}) OR name IN ({0}))".format(
-                ", ".join("?" for _ in workspaces)))
+                ", ".join("?" for _ in workspaces)
+            )
+        )
         params += workspaces * 2
     if status == "open":
         where.append("c.closed = 0")

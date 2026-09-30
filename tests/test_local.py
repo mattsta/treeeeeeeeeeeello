@@ -12,8 +12,12 @@ from .test_report import seed
 
 
 def patches(layer: LocalLayer) -> list[tuple]:
-    return sorted(tuple(r) for r in layer.conn.execute(
-        "SELECT kind, id, board_id, patch, is_new, last_op_id FROM local_patches"))
+    return sorted(
+        tuple(r)
+        for r in layer.conn.execute(
+            "SELECT kind, id, board_id, patch, is_new, last_op_id FROM local_patches"
+        )
+    )
 
 
 def test_incremental_fold_equals_full_rebuild(tmp_path: Path) -> None:
@@ -29,7 +33,11 @@ def test_incremental_fold_equals_full_rebuild(tmp_path: Path) -> None:
             if choice < 0.35:
                 ops.append(layer.update("card", rng.choice(cards), name=f"name {step}"))
             elif choice < 0.55:
-                ops.append(layer.move_card(rng.choice(cards), rng.choice(["l1", "l2", "l3"]), None, None))
+                ops.append(
+                    layer.move_card(
+                        rng.choice(cards), rng.choice(["l1", "l2", "l3"]), None, None
+                    )
+                )
             elif choice < 0.65:
                 ops.append(layer.toggle_check_item(rng.choice(["i1", "i2", "i3"])))
             elif choice < 0.72:

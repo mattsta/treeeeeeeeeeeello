@@ -43,14 +43,21 @@ log = logging.getLogger("treeeeeeeeeeeello.jobs")
 class Cancelled(Exception):
     """Raised inside a job (at a progress step) once it has been cancelled."""
 
-MAX_KEPT = 200        # jobs remembered (metadata, steps, errors)
-MAX_RESULTS = 24      # of those, how many keep their result in memory
-MAX_STEPS = 400       # step lines kept per job
-LOG_EVERY_S = 2.0     # at most one progress line per job per interval in the server log
+
+MAX_KEPT = 200  # jobs remembered (metadata, steps, errors)
+MAX_RESULTS = 24  # of those, how many keep their result in memory
+MAX_STEPS = 400  # step lines kept per job
+LOG_EVERY_S = 2.0  # at most one progress line per job per interval in the server log
 
 # Which lane a job kind runs in (anything else: "compute").
 LANES = ("model", "compute", "ops")
-LANE_OF = {"similar": "model", "search": "model", "eval": "model", "embed": "model", "ops": "ops"}
+LANE_OF = {
+    "similar": "model",
+    "search": "model",
+    "eval": "model",
+    "embed": "model",
+    "ops": "ops",
+}
 
 
 def lane_of(kind: str) -> str:
@@ -64,7 +71,7 @@ class Job:
     key: str
     title: str
     params: dict[str, Any]
-    status: str = "queued"          # queued | running | done | failed | cancelled
+    status: str = "queued"  # queued | running | done | failed | cancelled
     created_at: str = field(default_factory=utcnow)
     started_at: str | None = None
     finished_at: str | None = None
@@ -96,11 +103,32 @@ class Job:
 
     def view(self, steps: bool = False) -> dict[str, Any]:
         """JSON-safe summary (never the result)."""
-        out = {k: getattr(self, k) for k in ("id", "kind", "lane", "key", "title", "params", "status", "created_at",
-                                            "started_at", "finished_at", "seconds", "message", "done", "total",
-                                            "error")}
+        out = {
+            k: getattr(self, k)
+            for k in (
+                "id",
+                "kind",
+                "lane",
+                "key",
+                "title",
+                "params",
+                "status",
+                "created_at",
+                "started_at",
+                "finished_at",
+                "seconds",
+                "message",
+                "done",
+                "total",
+                "error",
+            )
+        }
         out["percent"] = self.percent
-        out["elapsed"] = round(time.monotonic() - self._started, 1) if self.status == "running" else self.seconds
+        out["elapsed"] = (
+            round(time.monotonic() - self._started, 1)
+            if self.status == "running"
+            else self.seconds
+        )
         if steps:
             out["steps"] = self.steps
             out["traceback"] = self.traceback
@@ -110,6 +138,7 @@ class Job:
 @dataclass
 class JobContext:
     """What a job function gets: its own connection and a progress reporter."""
+
     conn: sqlite3.Connection
     job: Job
     progress: Callable[..., None]
@@ -122,27 +151,52 @@ class JobQueue:
         self._fns: dict[int, Callable[[JobContext], Any]] = {}
         self._ids = itertools.count(1)
         self._lock = threading.Lock()
-        self._queues: dict[str, queue.Queue[int]] = {lane: queue.Queue() for lane in LANES}
+        self._queues: dict[str, queue.Queue[int]] = {
+            lane: queue.Queue() for lane in LANES
+        }
         for lane in LANES:
-            threading.Thread(target=self._work, args=(lane,), daemon=True, name=f"jobs-{lane}").start()
+            threading.Thread(
+                target=self._work, args=(lane,), daemon=True, name=f"jobs-{lane}"
+            ).start()
 
     # ------------------------------------------------------------------ submit
-    def submit(self, kind: str, key: str, title: str, fn: Callable[[JobContext], Any],
-               params: dict[str, Any] | None = None) -> Job:
+    def submit(
+        self,
+        kind: str,
+        key: str,
+        title: str,
+        fn: Callable[[JobContext], Any],
+        params: dict[str, Any] | None = None,
+    ) -> Job:
         """Queue `fn` unless a job with this key is queued, running, or done with
         its result still in memory (then that job is returned). Failed and cancelled jobs are retried."""
         with self._lock:
             for job in reversed(self._jobs.values()):
-                if job.key == key and job.status in ("queued", "running", "done") and not job.cancel_requested \
-                        and (job.status != "done" or job.result is not None):
+                if (
+                    job.key == key
+                    and job.status in ("queued", "running", "done")
+                    and not job.cancel_requested
+                    and (job.status != "done" or job.result is not None)
+                ):
                     return job
             job = Job(next(self._ids), kind, key, title, params or {})
             self._jobs[job.id] = job
             self._fns[job.id] = fn
             self._trim()
         position = self.ahead_of(job)
-        log.info("job #%d queued in %s lane: %s%s", job.id, job.lane, title, f" (behind {position})" if position else "")
-        job.steps.append((utcnow(), f"queued in the {job.lane} lane{f' behind {position} job(s)' if position else ''}"))
+        log.info(
+            "job #%d queued in %s lane: %s%s",
+            job.id,
+            job.lane,
+            title,
+            f" (behind {position})" if position else "",
+        )
+        job.steps.append(
+            (
+                utcnow(),
+                f"queued in the {job.lane} lane{f' behind {position} job(s)' if position else ''}",
+            )
+        )
         self._queues[job.lane].put(job.id)
         return job
 
@@ -174,11 +228,17 @@ class JobQueue:
 
     def ahead_of(self, job: Job) -> int:
         """Unfinished jobs submitted earlier in the same lane (only those delay it)."""
-        return sum(1 for j in list(self._jobs.values()) if not j.finished and j.id < job.id and j.lane == job.lane)
+        return sum(
+            1
+            for j in list(self._jobs.values())
+            if not j.finished and j.id < job.id and j.lane == job.lane
+        )
 
     def lanes(self) -> dict[str, dict[str, Any]]:
         """Per lane: queued, running (title), for /ops."""
-        out: dict[str, dict[str, Any]] = {lane: {"queued": 0, "running": None} for lane in LANES}
+        out: dict[str, dict[str, Any]] = {
+            lane: {"queued": 0, "running": None} for lane in LANES
+        }
         for j in list(self._jobs.values()):
             if j.status == "queued":
                 out[j.lane]["queued"] += 1
@@ -223,33 +283,60 @@ class JobQueue:
         log.info("job #%d started: %s", job.id, job.title)
         conn = connect(self.db_path, check_same_thread=False, read_only=self.read_only)
         try:
-            job.result = fn(JobContext(conn, job, lambda message, done=None, total=None:
-                                       self._progress(job, message, done, total)))
+            job.result = fn(
+                JobContext(
+                    conn,
+                    job,
+                    lambda message, done=None, total=None: self._progress(
+                        job, message, done, total
+                    ),
+                )
+            )
             job.status = "done"
         except Cancelled:
             conn.close()
             self._finish_cancelled(job, job.cancel_requested or "cancelled")
             return
         except Exception as exc:  # noqa: BLE001 — every failure is recorded and shown
-            job.status, job.error, job.traceback = "failed", f"{type(exc).__name__}: {exc}", traceback.format_exc()
+            job.status, job.error, job.traceback = (
+                "failed",
+                f"{type(exc).__name__}: {exc}",
+                traceback.format_exc(),
+            )
             log.error("job #%d failed: %s\n%s", job.id, job.error, job.traceback)
         conn.close()
-        job.finished_at, job.seconds = utcnow(), round(time.monotonic() - job._started, 1)
-        job.message = f"finished in {job.seconds}s" if job.status == "done" else f"failed: {job.error}"
+        job.finished_at, job.seconds = (
+            utcnow(),
+            round(time.monotonic() - job._started, 1),
+        )
+        job.message = (
+            f"finished in {job.seconds}s"
+            if job.status == "done"
+            else f"failed: {job.error}"
+        )
         job.steps.append((job.finished_at, job.message))
         if job.status == "done":
             log.info("job #%d done in %ss: %s", job.id, job.seconds, job.title)
 
-    def _progress(self, job: Job, message: str, done: int | None = None, total: int | None = None) -> None:
+    def _progress(
+        self, job: Job, message: str, done: int | None = None, total: int | None = None
+    ) -> None:
         if job.cancel_requested:
             raise Cancelled(job.cancel_requested)
         job.message, job.done, job.total = message, done, total
         if len(job.steps) < MAX_STEPS:
-            job.steps.append((utcnow(), message if done is None else f"{message} ({job.percent}%)"))
+            job.steps.append(
+                (utcnow(), message if done is None else f"{message} ({job.percent}%)")
+            )
         now = time.monotonic()
         if now - job._logged >= LOG_EVERY_S or (done is not None and done == total):
             job._logged = now
-            log.info("job #%d: %s%s", job.id, message, "" if job.percent is None else f" ({job.percent}%)")
+            log.info(
+                "job #%d: %s%s",
+                job.id,
+                message,
+                "" if job.percent is None else f" ({job.percent}%)",
+            )
 
 
 def setup_logging(log_file: Path | None = None) -> None:
@@ -258,23 +345,35 @@ def setup_logging(log_file: Path | None = None) -> None:
     if root.handlers:
         return
     root.setLevel(logging.INFO)
-    fmt = logging.Formatter("%(asctime)s %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S")
+    fmt = logging.Formatter(
+        "%(asctime)s %(levelname)s %(name)s: %(message)s", "%Y-%m-%d %H:%M:%S"
+    )
     handlers: list[logging.Handler] = [logging.StreamHandler()]
     if log_file is not None:
         from logging.handlers import RotatingFileHandler
 
         log_file.parent.mkdir(parents=True, exist_ok=True)
-        handlers.append(RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3))
+        handlers.append(
+            RotatingFileHandler(log_file, maxBytes=5_000_000, backupCount=3)
+        )
     for handler in handlers:
         handler.setFormatter(fmt)
         root.addHandler(handler)
     root.propagate = False
 
 
-def nested(progress: Callable[..., None], index: int, count: int, label: str) -> Callable[..., None]:
+def nested(
+    progress: Callable[..., None], index: int, count: int, label: str
+) -> Callable[..., None]:
     """Progress for step `index` of `count` (e.g. one model of three): prefixes its
     messages and folds its own done/total into the overall percentage."""
+
     def report(message: str, done: int | None = None, total: int | None = None) -> None:
         within = done / total if done is not None and total else 0.0
-        progress(f"{label} ({index + 1}/{count}): {message}", int(100 * (index + within)), 100 * count)
+        progress(
+            f"{label} ({index + 1}/{count}): {message}",
+            int(100 * (index + within)),
+            100 * count,
+        )
+
     return report

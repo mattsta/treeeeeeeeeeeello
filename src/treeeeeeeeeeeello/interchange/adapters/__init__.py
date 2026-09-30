@@ -41,7 +41,9 @@ class Adapter:
     # --- helpers adapters share -------------------------------------------------
 
     @staticmethod
-    def source(key: str, system: str, name: str | None = None, url: str | None = None) -> dict[str, Any]:
+    def source(
+        key: str, system: str, name: str | None = None, url: str | None = None
+    ) -> dict[str, Any]:
         out: dict[str, Any] = {"key": key, "system": system}
         if name:
             out["name"] = name
@@ -53,8 +55,10 @@ class Adapter:
     def check_options(given: dict[str, str], known: dict[str, str]) -> None:
         unknown = set(given) - set(known)
         if unknown:
-            raise AdapterError(f"unknown option(s) {sorted(unknown)}; this adapter takes: "
-                               + (", ".join(f"{k} ({v})" for k, v in known.items()) or "none"))
+            raise AdapterError(
+                f"unknown option(s) {sorted(unknown)}; this adapter takes: "
+                + (", ".join(f"{k} ({v})" for k, v in known.items()) or "none")
+            )
 
 
 def slugify(text: str) -> str:
@@ -62,9 +66,23 @@ def slugify(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "_"
 
 
-ISO = re.compile(r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$")
-DATE_FORMATS = ("%Y/%m/%d", "%m/%d/%Y", "%m/%d/%y", "%d.%m.%Y", "%b %d, %Y", "%B %d, %Y", "%d %b %Y", "%d %B %Y",
-                "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M", "%m/%d/%Y %H:%M", "%d/%b/%y %I:%M %p")
+ISO = re.compile(
+    r"^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$"
+)
+DATE_FORMATS = (
+    "%Y/%m/%d",
+    "%m/%d/%Y",
+    "%m/%d/%y",
+    "%d.%m.%Y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%d %b %Y",
+    "%d %B %Y",
+    "%Y-%m-%d %H:%M:%S",
+    "%Y-%m-%d %H:%M",
+    "%m/%d/%Y %H:%M",
+    "%d/%b/%y %I:%M %p",
+)
 
 
 def iso_time(value: str | None) -> str | None:
@@ -82,12 +100,22 @@ def iso_time(value: str | None) -> str | None:
             parsed = datetime.strptime(text, fmt)
         except ValueError:
             continue
-        return parsed.strftime("%Y-%m-%dT%H:%M:%S" if parsed.hour or parsed.minute else "%Y-%m-%d")
+        return parsed.strftime(
+            "%Y-%m-%dT%H:%M:%S" if parsed.hour or parsed.minute else "%Y-%m-%d"
+        )
     return None
 
 
 PALETTE = {  # hue (degrees) of each board colour; nearest wins
-    "red": 0, "orange": 30, "yellow": 55, "lime": 90, "green": 130, "sky": 185, "blue": 212, "purple": 275, "pink": 325,
+    "red": 0,
+    "orange": 30,
+    "yellow": 55,
+    "lime": 90,
+    "green": 130,
+    "sky": 185,
+    "blue": 212,
+    "purple": 275,
+    "pink": 325,
 }
 
 
@@ -96,12 +124,15 @@ def palette_color(hex_color: str | None) -> str | None:
     m = re.fullmatch(r"#?([0-9a-fA-F]{6})", hex_color or "")
     if not m:
         return None
-    r, g, b = (int(m.group(1)[i:i + 2], 16) / 255 for i in (0, 2, 4))
+    r, g, b = (int(m.group(1)[i : i + 2], 16) / 255 for i in (0, 2, 4))
     h, lightness, s = colorsys.rgb_to_hls(r, g, b)
     if s < 0.15 or lightness < 0.12:
         return "black"
     hue = h * 360
-    return min(PALETTE, key=lambda name: min(abs(hue - PALETTE[name]), 360 - abs(hue - PALETTE[name])))
+    return min(
+        PALETTE,
+        key=lambda name: min(abs(hue - PALETTE[name]), 360 - abs(hue - PALETTE[name])),
+    )
 
 
 def builtins() -> dict[str, type[Adapter]]:
@@ -126,10 +157,17 @@ def discover(directories: tuple[Path, ...]) -> dict[str, type[Adapter]]:
             sys.modules[module_name] = module
             try:
                 spec.loader.exec_module(module)
-            except Exception as exc:  # noqa: BLE001 - a broken adapter is named, not fatal
-                raise AdapterError(f"could not load adapter file {file}: {type(exc).__name__}: {exc}") from exc
+            except Exception as exc:
+                raise AdapterError(
+                    f"could not load adapter file {file}: {type(exc).__name__}: {exc}"
+                ) from exc
             for value in vars(module).values():
-                if isinstance(value, type) and issubclass(value, Adapter) and value is not Adapter and value.name:
+                if (
+                    isinstance(value, type)
+                    and issubclass(value, Adapter)
+                    and value is not Adapter
+                    and value.name
+                ):
                     found[value.name] = value
     return found
 
@@ -141,5 +179,7 @@ def all_adapters(config: AppConfig | None = None) -> dict[str, type[Adapter]]:
 def get(name: str, config: AppConfig | None = None) -> Adapter:
     adapters = all_adapters(config)
     if name not in adapters:
-        raise AdapterError(f"no adapter {name!r}; available: {', '.join(sorted(adapters))}")
+        raise AdapterError(
+            f"no adapter {name!r}; available: {', '.join(sorted(adapters))}"
+        )
     return adapters[name]()

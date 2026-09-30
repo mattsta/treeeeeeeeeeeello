@@ -38,7 +38,7 @@ def created_at_from_id(trello_id: str) -> str | None:
     """Trello ids are Mongo ObjectIds: the first 8 hex chars are a Unix timestamp."""
     try:
         seconds = int(trello_id[:8], 16)
-    except (ValueError, TypeError):
+    except ValueError, TypeError:
         return None
     return datetime.fromtimestamp(seconds, UTC).isoformat().replace("+00:00", "Z")
 
@@ -81,7 +81,9 @@ def _mark_deleted(conn: sqlite3.Connection, table: str, object_id: str) -> None:
 # --- per-kind projections ----------------------------------------------------
 
 
-def apply_workspace(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> None:
+def apply_workspace(
+    conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool
+) -> None:
     _upsert(
         conn,
         "workspaces",
@@ -131,7 +133,10 @@ def apply_board(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) ->
     conn.execute("DELETE FROM board_members WHERE board_id = ?", (raw["id"],))
     conn.executemany(
         "INSERT OR IGNORE INTO board_members (board_id, member_id, member_type) VALUES (?, ?, ?)",
-        [(raw["id"], m["idMember"], m.get("memberType")) for m in raw.get("memberships") or []],
+        [
+            (raw["id"], m["idMember"], m.get("memberType"))
+            for m in raw.get("memberships") or []
+        ],
     )
 
 
@@ -153,7 +158,9 @@ def apply_label(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) ->
     )
 
 
-def apply_custom_field(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> None:
+def apply_custom_field(
+    conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool
+) -> None:
     if deleted:
         _mark_deleted(conn, "custom_fields", raw["id"])
         return
@@ -277,7 +284,9 @@ def apply_card(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> 
     )
 
 
-def apply_checklist(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> None:
+def apply_checklist(
+    conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool
+) -> None:
     checklist_id = raw["id"]
     if deleted:
         _mark_deleted(conn, "checklists", checklist_id)
@@ -321,7 +330,12 @@ def apply_action(conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -
     if creator and creator.get("id"):
         conn.execute(
             "INSERT OR IGNORE INTO members (id, username, full_name, raw) VALUES (?, ?, ?, ?)",
-            (creator["id"], creator.get("username"), creator.get("fullName"), _j(creator)),
+            (
+                creator["id"],
+                creator.get("username"),
+                creator.get("fullName"),
+                _j(creator),
+            ),
         )
     _upsert(
         conn,
@@ -371,7 +385,9 @@ CURRENT_STATE_TABLES = (
 )
 
 
-def apply(kind: str, conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool) -> None:
+def apply(
+    kind: str, conn: sqlite3.Connection, raw: dict[str, Any], deleted: bool
+) -> None:
     """Project one ledger record: Trello JSON here, TIX records (marked "$tix": 1,
     from any other source) by interchange.project. Both fill the same tables."""
     if raw.get("$tix") == 1:

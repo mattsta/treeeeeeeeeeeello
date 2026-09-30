@@ -66,14 +66,22 @@ def _trim(text: str, start: int, end: int) -> tuple[int, int]:
     return start, end
 
 
-def _split(text: str, start: int, end: int, level: int, measure: Callable[[str], int],
-           budget: int) -> list[tuple[int, int]]:
+def _split(
+    text: str,
+    start: int,
+    end: int,
+    level: int,
+    measure: Callable[[str], int],
+    budget: int,
+) -> list[tuple[int, int]]:
     if measure(text[start:end]) <= budget:
         return [(start, end)]
     if level == len(SEPARATORS):
         return _hard_split(text, start, end, measure, budget)
     _, pattern = SEPARATORS[level]
-    cuts = [m.end() for m in pattern.finditer(text, start, end) if start < m.end() < end]
+    cuts = [
+        m.end() for m in pattern.finditer(text, start, end) if start < m.end() < end
+    ]
     if not cuts:
         return _split(text, start, end, level + 1, measure, budget)
     pieces: list[tuple[int, int]] = []
@@ -82,20 +90,22 @@ def _split(text: str, start: int, end: int, level: int, measure: Callable[[str],
     return _merge(text, pieces, measure, budget)
 
 
-def _merge(text: str, pieces: list[tuple[int, int]], measure: Callable[[str], int],
-           budget: int) -> list[tuple[int, int]]:
+def _merge(
+    text: str, pieces: list[tuple[int, int]], measure: Callable[[str], int], budget: int
+) -> list[tuple[int, int]]:
     """Join adjacent pieces while the joined span still fits."""
     merged: list[tuple[int, int]] = []
     for s, e in pieces:
-        if merged and measure(text[merged[-1][0]:e]) <= budget:
+        if merged and measure(text[merged[-1][0] : e]) <= budget:
             merged[-1] = (merged[-1][0], e)
         else:
             merged.append((s, e))
     return merged
 
 
-def _hard_split(text: str, start: int, end: int, measure: Callable[[str], int],
-                budget: int) -> list[tuple[int, int]]:
+def _hard_split(
+    text: str, start: int, end: int, measure: Callable[[str], int], budget: int
+) -> list[tuple[int, int]]:
     """Last resort for a run with no whitespace (e.g. a huge URL or base64):
     the longest prefix that fits, found by binary search, repeatedly."""
     out = []

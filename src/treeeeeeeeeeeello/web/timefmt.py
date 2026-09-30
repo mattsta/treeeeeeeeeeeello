@@ -6,14 +6,21 @@ from datetime import UTC, datetime
 
 from markupsafe import Markup, escape
 
-UNITS = ((365 * 86400, "y"), (30 * 86400, "mo"), (7 * 86400, "w"), (86400, "d"), (3600, "h"), (60, "m"))
+UNITS = (
+    (365 * 86400, "y"),
+    (30 * 86400, "mo"),
+    (7 * 86400, "w"),
+    (86400, "d"),
+    (3600, "h"),
+    (60, "m"),
+)
 
 
 def parse(value: str | None) -> datetime | None:
     if not value:
         return None
     try:
-        parsed = datetime.fromisoformat(str(value).replace("Z", "+00:00"))
+        parsed = datetime.fromisoformat(str(value))
     except ValueError:
         return None
     return parsed if parsed.tzinfo else parsed.replace(tzinfo=UTC)
@@ -31,7 +38,11 @@ def relative(when: datetime, now: datetime | None = None) -> str:
     return "in 1m" if future else "1m ago"
 
 
-FORMATS = {"seconds": "%Y-%m-%d %H:%M:%S UTC", "minutes": "%Y-%m-%d %H:%M UTC", "date": "%Y-%m-%d"}
+FORMATS = {
+    "seconds": "%Y-%m-%d %H:%M:%S UTC",
+    "minutes": "%Y-%m-%d %H:%M UTC",
+    "date": "%Y-%m-%d",
+}
 
 
 def ago(value: str | None, precision: str = "seconds", empty: str = "never") -> Markup:
@@ -43,5 +54,7 @@ def ago(value: str | None, precision: str = "seconds", empty: str = "never") -> 
         return Markup(escape(empty if not value else value))
     iso = escape(when.isoformat())
     exact = when.astimezone(UTC).strftime(FORMATS[precision])
-    return Markup(f'<time class="ts" datetime="{iso}" title="{iso}">{exact}</time>'
-                  f' <span class="ago" data-ts="{iso}">({escape(relative(when))})</span>')
+    return Markup(
+        f'<time class="ts" datetime="{iso}" title="{iso}">{exact}</time>'
+        f' <span class="ago" data-ts="{iso}">({escape(relative(when))})</span>'
+    )

@@ -23,7 +23,9 @@ from typing import Any
 from . import Adapter, AdapterError, slugify
 
 TASK = re.compile(r"^(?P<indent>\s*)[-*+] \[(?P<mark>[ xX])\] (?P<text>.*)$")
-EXPLICIT_ID = re.compile(r"\s*(?:\^(?P<caret>[A-Za-z0-9-]+)|\{#(?P<brace>[A-Za-z0-9_-]+)\})\s*$")
+EXPLICIT_ID = re.compile(
+    r"\s*(?:\^(?P<caret>[A-Za-z0-9-]+)|\{#(?P<brace>[A-Za-z0-9_-]+)\})\s*$"
+)
 TAG = re.compile(r"(?<!\S)#([\w/-]+)")
 PERSON = re.compile(r"(?<!\S)@([\w.-]+)")
 
@@ -44,20 +46,44 @@ class MarkdownTasks(Adapter):
         people: dict[str, dict[str, Any]] = {}
         for file in files:
             self._file(file, path, boards, people)
-        return {"format": "tix/1",
-                "source": self.source(options.get("key") or f"md-{slugify(path.stem)}", "markdown", path.name),
-                "complete": True, "people": list(people.values()),
-                "boards": [b | {"lists": list(b["lists"].values()), "labels": list(b["labels"].values()),
-                                "people": sorted(b["people"])} for b in boards.values() if b["cards"]]}
+        return {
+            "format": "tix/1",
+            "source": self.source(
+                options.get("key") or f"md-{slugify(path.stem)}", "markdown", path.name
+            ),
+            "complete": True,
+            "people": list(people.values()),
+            "boards": [
+                b
+                | {
+                    "lists": list(b["lists"].values()),
+                    "labels": list(b["labels"].values()),
+                    "people": sorted(b["people"]),
+                }
+                for b in boards.values()
+                if b["cards"]
+            ],
+        }
 
     def _file(self, file: Path, root: Path, boards: dict, people: dict) -> None:
         board = list_ = card = None
         relative = file.relative_to(root) if root.is_dir() else Path(file.name)
 
         def open_board(name: str) -> dict[str, Any]:
-            bid = slugify(str(relative.with_suffix(""))) + ("/" + slugify(name) if name != file.stem else "")
-            return boards.setdefault(bid, {"id": bid, "name": name, "lists": {}, "labels": {}, "cards": [],
-                                           "people": set()})
+            bid = slugify(str(relative.with_suffix(""))) + (
+                "/" + slugify(name) if name != file.stem else ""
+            )
+            return boards.setdefault(
+                bid,
+                {
+                    "id": bid,
+                    "name": name,
+                    "lists": {},
+                    "labels": {},
+                    "cards": [],
+                    "people": set(),
+                },
+            )
 
         for line in file.read_text(encoding="utf-8").splitlines():
             if line.startswith("# "):
@@ -66,44 +92,73 @@ class MarkdownTasks(Adapter):
             if line.startswith("## "):
                 board = board or open_board(file.stem)
                 name = line[3:].strip()
-                list_ = board["lists"].setdefault(slugify(name), {"id": slugify(name), "name": name})
+                list_ = board["lists"].setdefault(
+                    slugify(name), {"id": slugify(name), "name": name}
+                )
                 card = None
                 continue
             task = TASK.match(line)
             if task and not task["indent"]:
                 board = board or open_board(file.stem)
-                list_ = list_ or board["lists"].setdefault("tasks", {"id": "tasks", "name": "Tasks"})
+                list_ = list_ or board["lists"].setdefault(
+                    "tasks", {"id": "tasks", "name": "Tasks"}
+                )
                 text = task["text"]
                 explicit = EXPLICIT_ID.search(text)
                 if explicit:
-                    text = text[:explicit.start()]
+                    text = text[: explicit.start()]
                 labels = TAG.findall(text)
                 names = PERSON.findall(text)
                 title = PERSON.sub("", TAG.sub("", text)).strip() or text.strip()
                 cid = explicit and (explicit["caret"] or explicit["brace"])
-                card = {"id": f"{board['id']}/{cid or list_['id'] + '/' + slugify(title)}", "name": title,
-                        "list": list_["id"]}
+                card = {
+                    "id": f"{board['id']}/{cid or list_['id'] + '/' + slugify(title)}",
+                    "name": title,
+                    "list": list_["id"],
+                }
                 if task["mark"] in "xX":
                     labels.append("done")
                 for label in labels:
-                    board["labels"].setdefault(slugify(label), {"id": slugify(label), "name": label,
-                                                                "color": "green" if label == "done" else None})
+                    board["labels"].setdefault(
+                        slugify(label),
+                        {
+                            "id": slugify(label),
+                            "name": label,
+                            "color": "green" if label == "done" else None,
+                        },
+                    )
                 if labels:
                     card["labels"] = [slugify(x) for x in dict.fromkeys(labels)]
                 for name in names:
-                    people.setdefault(slugify(name), {"id": slugify(name), "name": name, "handle": name})
+                    people.setdefault(
+                        slugify(name),
+                        {"id": slugify(name), "name": name, "handle": name},
+                    )
                     board["people"].add(slugify(name))
                 if names:
                     card["people"] = [slugify(x) for x in names]
                 if any(c["id"] == card["id"] for c in board["cards"]):
-                    card["id"] += f"~{sum(1 for c in board['cards'] if c['id'].startswith(card['id']))}"
+                    card["id"] += (
+                        f"~{sum(1 for c in board['cards'] if c['id'].startswith(card['id']))}"
+                    )
                 board["cards"].append(card)
             elif task and card is not None:
-                checklist = (card.setdefault("checklists", [{"id": "tasks", "name": "Tasks", "items": []}]))[0]
-                checklist["items"].append({"id": f"i{len(checklist['items']) + 1}", "name": task["text"].strip(),
-                                           "done": task["mark"] in "xX"})
+                checklist = (
+                    card.setdefault(
+                        "checklists", [{"id": "tasks", "name": "Tasks", "items": []}]
+                    )
+                )[0]
+                checklist["items"].append(
+                    {
+                        "id": f"i{len(checklist['items']) + 1}",
+                        "name": task["text"].strip(),
+                        "done": task["mark"] in "xX",
+                    }
+                )
             elif card is not None and line.startswith(("  ", "\t")) and line.strip():
-                card["description"] = (card.get("description", "") + "\n" + line.strip()).strip()
+                card["description"] = (
+                    card.get("description", "") + "\n" + line.strip()
+                ).strip()
             elif not line.strip():
                 continue
             else:

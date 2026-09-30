@@ -30,7 +30,15 @@ from .client import TrelloClient
 from .config import AppConfig, WorkspaceConfig
 from .store import BOARD_SCOPED_KINDS, Store, utcnow
 
-NESTED_BOARD_KEYS = ("lists", "labels", "members", "customFields", "checklists", "cards", "actions")
+NESTED_BOARD_KEYS = (
+    "lists",
+    "labels",
+    "members",
+    "customFields",
+    "checklists",
+    "cards",
+    "actions",
+)
 
 Progress = Callable[[str], None]
 
@@ -54,7 +62,9 @@ class SyncReport:
 def board_matches(board: dict[str, Any], selectors: tuple[str, ...]) -> bool:
     if not selectors:
         return True
-    return any(s in (board["id"], board.get("shortLink"), board.get("name")) for s in selectors)
+    return any(
+        s in (board["id"], board.get("shortLink"), board.get("name")) for s in selectors
+    )
 
 
 def safe_filename(name: str) -> str:
@@ -99,13 +109,19 @@ class WorkspaceSync:
         self.client.observer = lambda call: self.store.log_call(run_id, call)
         requests_before = self.client.request_count
         wait_before = self.client.limiter.total_waited_s
-        download = self.workspace.download_attachments if download_attachments is None else download_attachments
+        download = (
+            self.workspace.download_attachments
+            if download_attachments is None
+            else download_attachments
+        )
         selectors = board_selectors or self.workspace.boards
 
         try:
             org = self.client.organization(self.workspace.organization)
             with self.store.transaction():
-                report.versions_added += self.store.record("workspace", org, run_id, None).changed
+                report.versions_added += self.store.record(
+                    "workspace", org, run_id, None
+                ).changed
 
             boards = self.client.organization_boards(
                 self.workspace.organization, self.workspace.include_closed_boards
@@ -115,25 +131,42 @@ class WorkspaceSync:
                     continue
                 report.boards_seen += 1
                 state = self.store.sync_state(board["id"])
-                unchanged = state is not None and state["date_last_activity"] == board.get("dateLastActivity")
+                unchanged = state is not None and state[
+                    "date_last_activity"
+                ] == board.get("dateLastActivity")
                 if unchanged and not full:
                     report.boards_skipped.append(board["name"])
                     self.progress(f"· {board['name']}: unchanged since last sync")
                 else:
-                    self._sync_board(board["id"], run_id, report, full=full, last_action_id=(
-                        None if full or state is None else state["last_action_id"]))
+                    self._sync_board(
+                        board["id"],
+                        run_id,
+                        report,
+                        full=full,
+                        last_action_id=(
+                            None if full or state is None else state["last_action_id"]
+                        ),
+                    )
                 # Every board, changed or not: files missing locally (never fetched,
                 # or a previous download failed/was interrupted) are fetched now.
                 if download:
                     self._download_attachments(board["id"], run_id, report)
         except BaseException as exc:
-            self._finish(report, requests_before, wait_before, status="failed", error=repr(exc))
+            self._finish(
+                report, requests_before, wait_before, status="failed", error=repr(exc)
+            )
             raise
         self._finish(report, requests_before, wait_before, status="ok")
         return report
 
-    def _finish(self, report: SyncReport, requests_before: int, wait_before: float, status: str,
-                error: str | None = None) -> None:
+    def _finish(
+        self,
+        report: SyncReport,
+        requests_before: int,
+        wait_before: float,
+        status: str,
+        error: str | None = None,
+    ) -> None:
         report.requests = self.client.request_count - requests_before
         report.rate_wait_s = round(self.client.limiter.total_waited_s - wait_before, 2)
         self.store.finish_run(
@@ -150,7 +183,12 @@ class WorkspaceSync:
         )
 
     def _sync_board(
-        self, board_id: str, run_id: int, report: SyncReport, full: bool, last_action_id: str | None
+        self,
+        board_id: str,
+        run_id: int,
+        report: SyncReport,
+        full: bool,
+        last_action_id: str | None,
     ) -> None:
         snapshot = self.client.board_snapshot(board_id)
         cards = self.client.board_cards(board_id)
@@ -158,7 +196,9 @@ class WorkspaceSync:
         added = 0
 
         with self.store.transaction():
-            board_raw = {k: v for k, v in snapshot.items() if k not in NESTED_BOARD_KEYS}
+            board_raw = {
+                k: v for k, v in snapshot.items() if k not in NESTED_BOARD_KEYS
+            }
             added += self.store.record("board", board_raw, run_id, board_id).changed
             for member in snapshot.get("members") or []:
                 added += self.store.record("member", member, run_id, None).changed
@@ -177,15 +217,20 @@ class WorkspaceSync:
                     added += self.store.record(kind, item, run_id, board_id).changed
 
             tombstones = sum(
-                self.store.tombstone_missing(board_id, kind, ids, run_id) for kind, ids in seen.items()
+                self.store.tombstone_missing(board_id, kind, ids, run_id)
+                for kind, ids in seen.items()
             )
 
             newest_action_id = last_action_id
             new_actions = 0
-            for index, action in enumerate(self.client.board_actions(board_id, since=last_action_id)):
+            for index, action in enumerate(
+                self.client.board_actions(board_id, since=last_action_id)
+            ):
                 if index == 0:
                     newest_action_id = action["id"]
-                new_actions += self.store.record("action", action, run_id, board_id).changed
+                new_actions += self.store.record(
+                    "action", action, run_id, board_id
+                ).changed
 
             now = utcnow()
             fields: dict[str, str | None] = {
@@ -206,7 +251,9 @@ class WorkspaceSync:
             f"{tombstones} deleted, {new_actions} new actions"
         )
 
-    def _download_attachments(self, board_id: str, run_id: int, report: SyncReport) -> None:
+    def _download_attachments(
+        self, board_id: str, run_id: int, report: SyncReport
+    ) -> None:
         rows = self.store.conn.execute(
             "SELECT a.id, a.card_id, a.name, a.url FROM attachments a JOIN cards c ON c.id = a.card_id"
             " WHERE c.board_id = ? AND a.is_upload = 1",
@@ -215,17 +262,26 @@ class WorkspaceSync:
         for row in rows:
             if self.store.attachment_file(row["id"]):
                 continue
-            relative = Path("attachments") / row["card_id"] / row["id"] / safe_filename(row["name"] or "file")
+            relative = (
+                Path("attachments")
+                / row["card_id"]
+                / row["id"]
+                / safe_filename(row["name"] or "file")
+            )
             destination = self.config.data_dir / relative
             try:
                 size = self.client.download(row["url"], destination)
             except (httpx.HTTPError, OSError) as exc:
                 # Recorded and retried next sync; one bad file doesn't abort the import.
-                self.store.record_attachment_error(row["id"], row["card_id"], f"{type(exc).__name__}: {exc}", run_id)
+                self.store.record_attachment_error(
+                    row["id"], row["card_id"], f"{type(exc).__name__}: {exc}", run_id
+                )
                 report.attachments_failed += 1
                 self.progress(f"  ✗ {row['name']}: {exc}")
                 continue
             digest = hashlib.sha256(destination.read_bytes()).hexdigest()
-            self.store.record_attachment_file(row["id"], row["card_id"], str(relative), size, digest, run_id)
+            self.store.record_attachment_file(
+                row["id"], row["card_id"], str(relative), size, digest, run_id
+            )
             report.attachments_downloaded += 1
             self.progress(f"  ↓ {relative} ({size} bytes)")

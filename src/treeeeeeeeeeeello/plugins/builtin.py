@@ -19,17 +19,33 @@ class TextSelector:
     description: str = "Cards whose name or description contains any (or all) of the given terms, or a regex."
 
     def params_schema(self) -> dict[str, Any]:
-        return {"properties": {
-            "any": {"type": "array", "default": [], "description": "match if any term appears"},
-            "all": {"type": "array", "default": [], "description": "match only if every term appears"},
-            "regex": {"type": "string", "default": "", "description": "Python regex (case-insensitive)"},
-            "fields": {"type": "array", "default": ["name", "description"]},
-        }}
+        return {
+            "properties": {
+                "any": {
+                    "type": "array",
+                    "default": [],
+                    "description": "match if any term appears",
+                },
+                "all": {
+                    "type": "array",
+                    "default": [],
+                    "description": "match only if every term appears",
+                },
+                "regex": {
+                    "type": "string",
+                    "default": "",
+                    "description": "Python regex (case-insensitive)",
+                },
+                "fields": {"type": "array", "default": ["name", "description"]},
+            }
+        }
 
     def run(self, ctx: PluginContext, params: dict[str, Any]) -> list[Result]:
         any_terms = [t.lower() for t in params["any"]]
         all_terms = [t.lower() for t in params["all"]]
-        pattern = re.compile(params["regex"], re.IGNORECASE) if params["regex"] else None
+        pattern = (
+            re.compile(params["regex"], re.IGNORECASE) if params["regex"] else None
+        )
         if not (any_terms or all_terms or pattern):
             raise ValueError("text: give at least one of any / all / regex")
         out = []
@@ -44,7 +60,9 @@ class TextSelector:
             if pattern and not match:
                 continue
             why = hits or all_terms or ([match.group(0)] if match else [])
-            out.append(Result(card["id"], 1.0, "text: " + ", ".join(f"'{w}'" for w in why)))
+            out.append(
+                Result(card["id"], 1.0, "text: " + ", ".join(f"'{w}'" for w in why))
+            )
         return out
 
 
@@ -66,7 +84,9 @@ class StaleSelector:
                 continue
             idle = (ctx.as_of - last).days
             if idle >= params["days"]:
-                out.append(Result(card["id"], 1.0, f"stale: idle {idle}d", {"idle_days": idle}))
+                out.append(
+                    Result(card["id"], 1.0, f"stale: idle {idle}d", {"idle_days": idle})
+                )
         return out
 
 
@@ -75,16 +95,23 @@ class LabelSelector:
     name: str = "label"
     version: str = "1"
     kind: str = "selector"
-    description: str = "Cards carrying any of the given labels (name or color, case-insensitive)."
+    description: str = (
+        "Cards carrying any of the given labels (name or color, case-insensitive)."
+    )
 
     def params_schema(self) -> dict[str, Any]:
-        return {"properties": {"any": {"type": "array", "default": []}}, "required": ["any"]}
+        return {
+            "properties": {"any": {"type": "array", "default": []}},
+            "required": ["any"],
+        }
 
     def run(self, ctx: PluginContext, params: dict[str, Any]) -> list[Result]:
         wanted = {w.lower() for w in params["any"]}
         out = []
         for card in ctx.cards:
-            hits = [label for label in card["labels"] if label and label.lower() in wanted]
+            hits = [
+                label for label in card["labels"] if label and label.lower() in wanted
+            ]
             if hits:
                 out.append(Result(card["id"], 1.0, "label: " + ", ".join(hits)))
         return out
@@ -107,13 +134,23 @@ class HasSelector:
     }
 
     def params_schema(self) -> dict[str, Any]:
-        return {"properties": {"any": {"type": "array", "default": [], "description": ", ".join(self.FEATURES)}},
-                "required": ["any"]}
+        return {
+            "properties": {
+                "any": {
+                    "type": "array",
+                    "default": [],
+                    "description": ", ".join(self.FEATURES),
+                }
+            },
+            "required": ["any"],
+        }
 
     def run(self, ctx: PluginContext, params: dict[str, Any]) -> list[Result]:
         unknown = set(params["any"]) - set(self.FEATURES)
         if unknown:
-            raise ValueError(f"has: unknown features {sorted(unknown)}; use {sorted(self.FEATURES)}")
+            raise ValueError(
+                f"has: unknown features {sorted(unknown)}; use {sorted(self.FEATURES)}"
+            )
         out = []
         for card in ctx.cards:
             hits = [f for f in params["any"] if self.FEATURES[f](card)]
@@ -138,15 +175,30 @@ class PriorityV1:
     description: str = "Weighted, explained priority from due pressure, recency, checklist progress, discussion."
 
     def params_schema(self) -> dict[str, Any]:
-        return {"properties": {
-            "weights": {"type": "object", "default": {"due": 3.0, "activity": 1.0, "progress": 1.0,
-                                                       "discussion": 0.5}},
-            "horizon_days": {"type": "number", "default": 14},
-            "half_life_days": {"type": "number", "default": 30},
-        }}
+        return {
+            "properties": {
+                "weights": {
+                    "type": "object",
+                    "default": {
+                        "due": 3.0,
+                        "activity": 1.0,
+                        "progress": 1.0,
+                        "discussion": 0.5,
+                    },
+                },
+                "horizon_days": {"type": "number", "default": 14},
+                "half_life_days": {"type": "number", "default": 30},
+            }
+        }
 
     def run(self, ctx: PluginContext, params: dict[str, Any]) -> list[Result]:
-        weights = {"due": 0.0, "activity": 0.0, "progress": 0.0, "discussion": 0.0, **params["weights"]}
+        weights = {
+            "due": 0.0,
+            "activity": 0.0,
+            "progress": 0.0,
+            "discussion": 0.0,
+            **params["weights"],
+        }
         unknown = set(weights) - {"due", "activity", "progress", "discussion"}
         if unknown:
             raise ValueError(f"priority.v1: unknown weights {sorted(unknown)}")
@@ -160,9 +212,19 @@ class PriorityV1:
             }
             contrib = {k: weights[k] * v for k, v in parts.items()}
             score = round(sum(contrib.values()), 3)
-            top = [f"{k} {v:.2f}" for k, v in sorted(contrib.items(), key=lambda kv: -kv[1]) if v >= 0.01]
-            out.append(Result(card["id"], score, f"priority {score:.2f}" + (f" ({', '.join(top)})" if top else ""),
-                              {"components": parts, "weights": weights}))
+            top = [
+                f"{k} {v:.2f}"
+                for k, v in sorted(contrib.items(), key=lambda kv: -kv[1])
+                if v >= 0.01
+            ]
+            out.append(
+                Result(
+                    card["id"],
+                    score,
+                    f"priority {score:.2f}" + (f" ({', '.join(top)})" if top else ""),
+                    {"components": parts, "weights": weights},
+                )
+            )
         return out
 
     @staticmethod
@@ -191,4 +253,10 @@ class PriorityV1:
         return 1 - done / total
 
 
-BUILTINS = [TextSelector(), StaleSelector(), LabelSelector(), HasSelector(), PriorityV1()]
+BUILTINS = [
+    TextSelector(),
+    StaleSelector(),
+    LabelSelector(),
+    HasSelector(),
+    PriorityV1(),
+]

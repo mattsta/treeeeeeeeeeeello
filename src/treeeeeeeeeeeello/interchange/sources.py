@@ -31,21 +31,41 @@ def sources(conn: sqlite3.Connection) -> list[dict[str, Any]]:
         FROM boards b WHERE b.deleted = 0 GROUP BY key ORDER BY key != 'trello', name""").fetchall()
     out = []
     for r in rows:
-        run = conn.execute("SELECT * FROM sync_runs WHERE workspace = ? ORDER BY id DESC LIMIT 1",
-                           (f"import:{r['key']}",)).fetchone() if r["key"] != "trello" else conn.execute(
-            "SELECT * FROM sync_runs WHERE workspace NOT LIKE 'import:%' ORDER BY id DESC LIMIT 1").fetchone()
-        out.append({"key": r["key"], "name": r["name"], "system": r["system"], "boards": r["boards"],
-                    "open_cards": r["open_cards"] or 0,
-                    "board_list": sorted(json.loads(r["board_list"]), key=lambda b: b["name"].lower()),
-                    "last_run": dict(run) if run else None})
+        run = (
+            conn.execute(
+                "SELECT * FROM sync_runs WHERE workspace = ? ORDER BY id DESC LIMIT 1",
+                (f"import:{r['key']}",),
+            ).fetchone()
+            if r["key"] != "trello"
+            else conn.execute(
+                "SELECT * FROM sync_runs WHERE workspace NOT LIKE 'import:%' ORDER BY id DESC LIMIT 1"
+            ).fetchone()
+        )
+        out.append(
+            {
+                "key": r["key"],
+                "name": r["name"],
+                "system": r["system"],
+                "boards": r["boards"],
+                "open_cards": r["open_cards"] or 0,
+                "board_list": sorted(
+                    json.loads(r["board_list"]), key=lambda b: b["name"].lower()
+                ),
+                "last_run": dict(run) if run else None,
+            }
+        )
     return out
 
 
-def save_upload(data_dir: Path, filename: str, payload: bytes, adapter: str, options: dict[str, str]) -> dict[str, Any]:
+def save_upload(
+    data_dir: Path, filename: str, payload: bytes, adapter: str, options: dict[str, str]
+) -> dict[str, Any]:
     """Keep an uploaded file (a .zip is unpacked, refusing paths that escape its
     folder) and record how it is to be converted."""
     if len(payload) > MAX_UPLOAD_BYTES:
-        raise UploadError(f"the file is {len(payload) // 1_000_000} MB; the limit is {MAX_UPLOAD_BYTES // 1_000_000} MB")
+        raise UploadError(
+            f"the file is {len(payload) // 1_000_000} MB; the limit is {MAX_UPLOAD_BYTES // 1_000_000} MB"
+        )
     name = re.sub(r"[^A-Za-z0-9._-]+", "_", Path(filename or "upload").name) or "upload"
     upload_id = datetime.now(UTC).strftime("%Y%m%dT%H%M%S%f") + "-" + name[:40]
     folder = data_dir / "imports" / upload_id
@@ -58,11 +78,19 @@ def save_upload(data_dir: Path, filename: str, payload: bytes, adapter: str, opt
             for member in archive.infolist():
                 target = (root / member.filename).resolve()
                 if root.resolve() not in target.parents and target != root.resolve():
-                    raise UploadError(f"refusing {member.filename!r}: it would land outside the upload folder")
+                    raise UploadError(
+                        f"refusing {member.filename!r}: it would land outside the upload folder"
+                    )
             archive.extractall(root)
         path = root
-    meta = {"id": upload_id, "file": name, "input": str(path.relative_to(folder)), "adapter": adapter,
-            "options": options, "uploaded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")}
+    meta = {
+        "id": upload_id,
+        "file": name,
+        "input": str(path.relative_to(folder)),
+        "adapter": adapter,
+        "options": options,
+        "uploaded_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    }
     (folder / "meta.json").write_text(json.dumps(meta, indent=2))
     return meta
 
@@ -74,7 +102,9 @@ def upload(data_dir: Path, upload_id: str) -> tuple[dict[str, Any], Path]:
     folder = data_dir / "imports" / upload_id
     meta = json.loads((folder / "meta.json").read_text())
     path = folder / meta["input"]
-    if meta["adapter"] == "tix" and path.is_dir():  # an unpacked zip: its (one) TIX document
+    if (
+        meta["adapter"] == "tix" and path.is_dir()
+    ):  # an unpacked zip: its (one) TIX document
         docs = sorted(path.rglob("*.tix.json")) or sorted(path.rglob("*.json"))
         if not docs:
             raise UploadError("the zip has no .tix.json document")
@@ -85,9 +115,13 @@ def upload(data_dir: Path, upload_id: str) -> tuple[dict[str, Any], Path]:
 def uploads(data_dir: Path, limit: int = 20) -> list[dict[str, Any]]:
     folder = data_dir / "imports"
     metas = []
-    for meta_file in sorted(folder.glob("*/meta.json"), reverse=True)[:limit] if folder.exists() else []:
+    for meta_file in (
+        sorted(folder.glob("*/meta.json"), reverse=True)[:limit]
+        if folder.exists()
+        else []
+    ):
         try:
             metas.append(json.loads(meta_file.read_text()))
-        except (OSError, ValueError):
+        except OSError, ValueError:
             continue
     return metas

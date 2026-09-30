@@ -35,13 +35,17 @@ def import_map() -> str:
     react = f"{ESM}/react@{REACT_VERSION}"
     dom = f"{ESM}/react-dom@{REACT_VERSION}"
     deps = f"?deps=react@{REACT_VERSION}"
-    return json.dumps({"imports": {
-        "react": react,
-        "react/": f"{react}/",
-        "react-dom": f"{dom}{deps}",
-        "react-dom/client": f"{dom}/client{deps}",
-        "react-dom/": f"{dom}/",
-    }})
+    return json.dumps(
+        {
+            "imports": {
+                "react": react,
+                "react/": f"{react}/",
+                "react-dom": f"{dom}{deps}",
+                "react-dom/client": f"{dom}/client{deps}",
+                "react-dom/": f"{dom}/",
+            }
+        }
+    )
 
 
 def module_cdn_prefix() -> str:
@@ -65,13 +69,15 @@ def content_security_policy() -> str:
     """Only the two CDNs, inline runner code, and the transpiled blob module.
     No connect-src to this server: the frame can't read the store."""
     cdns = f"{ESM} {JSDELIVR}"
-    return "; ".join([
-        "default-src 'none'",
-        f"script-src 'unsafe-inline' {cdns} blob:",
-        f"style-src 'unsafe-inline' {cdns}",
-        "img-src https: data: blob:",
-        "font-src https: data:",
-        f"connect-src {cdns}",
-        "base-uri 'none'",
-        "form-action 'none'",
-    ])
+    return "; ".join(
+        [
+            "default-src 'none'",
+            f"script-src 'unsafe-inline' {cdns} blob:",
+            f"style-src 'unsafe-inline' {cdns}",
+            "img-src https: data: blob:",
+            "font-src https: data:",
+            f"connect-src {cdns}",
+            "base-uri 'none'",
+            "form-action 'none'",
+        ]
+    )

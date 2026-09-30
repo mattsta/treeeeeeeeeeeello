@@ -38,8 +38,23 @@ def command(profile: EmbeddingProfile, extra: tuple[str, ...] = ()) -> list[str]
     binary = shutil.which("llama-server")
     if not binary:
         raise ServerError("llama-server not found on PATH (install llama.cpp)")
-    cmd = [binary, "-m", str(profile.gguf), "--embeddings", "--host", "127.0.0.1", "--port", str(profile.port),
-           "-c", str(profile.context), "-b", str(profile.context), "-ub", str(profile.context), "--no-webui"]
+    cmd = [
+        binary,
+        "-m",
+        str(profile.gguf),
+        "--embeddings",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        str(profile.port),
+        "-c",
+        str(profile.context),
+        "-b",
+        str(profile.context),
+        "-ub",
+        str(profile.context),
+        "--no-webui",
+    ]
     if profile.pooling:
         cmd += ["--pooling", profile.pooling]
     cmd += [*profile.server_args, *extra]
@@ -67,9 +82,19 @@ def _adopt_unregistered(data_dir: Path, profile: EmbeddingProfile) -> procs.Proc
     for pid in procs.listeners(profile.port):
         cmd = procs.command_line(pid) or ""
         if looks_like_llama(cmd) and str(profile.gguf) in cmd:
-            log.info("adopting unregistered llama-server pid %d for %s", pid, profile.name)
-            return procs.adopt(proc_name(profile), "embed", pid, port=profile.port, health_url=health_url(profile),
-                               match="llama-server", data_dir=data_dir, log_path=log_file(data_dir, profile))
+            log.info(
+                "adopting unregistered llama-server pid %d for %s", pid, profile.name
+            )
+            return procs.adopt(
+                proc_name(profile),
+                "embed",
+                pid,
+                port=profile.port,
+                health_url=health_url(profile),
+                match="llama-server",
+                data_dir=data_dir,
+                log_path=log_file(data_dir, profile),
+            )
     return None
 
 
@@ -80,21 +105,36 @@ def running_pid(data_dir: Path | None, profile: EmbeddingProfile) -> int | None:
     return proc.pid if proc else None
 
 
-def start(data_dir: Path, profile: EmbeddingProfile, wait_s: float = 120, extra: tuple[str, ...] = ()) -> int:
+def start(
+    data_dir: Path,
+    profile: EmbeddingProfile,
+    wait_s: float = 120,
+    extra: tuple[str, ...] = (),
+) -> int:
     if not profile.gguf.exists():
         raise ServerError(f"{profile.name}: model file not found: {profile.gguf}")
     if (pid := running_pid(data_dir, profile)) and healthy(profile):
         return pid
     try:
-        return procs.spawn(proc_name(profile), "embed", command(profile, extra), log_path=log_file(data_dir, profile),
-                           port=profile.port, health_url=health_url(profile), match="llama-server",
-                           data_dir=data_dir, wait_s=wait_s).pid
+        return procs.spawn(
+            proc_name(profile),
+            "embed",
+            command(profile, extra),
+            log_path=log_file(data_dir, profile),
+            port=profile.port,
+            health_url=health_url(profile),
+            match="llama-server",
+            data_dir=data_dir,
+            wait_s=wait_s,
+        ).pid
     except procs.ProcError as exc:
         raise ServerError(str(exc)) from exc
 
 
 def stop(data_dir: Path | None, profile: EmbeddingProfile) -> bool:
-    running_pid(data_dir, profile)  # adopts an unregistered server of ours so it can be stopped
+    running_pid(
+        data_dir, profile
+    )  # adopts an unregistered server of ours so it can be stopped
     return procs.stop(proc_name(profile))
 
 
@@ -107,6 +147,8 @@ def restart(data_dir: Path, profile: EmbeddingProfile) -> int:
 
 def tokenize_count(profile: EmbeddingProfile, text: str) -> int:
     """Exact token count with the model's own tokenizer (llama-server /tokenize)."""
-    response = httpx.post(f"http://127.0.0.1:{profile.port}/tokenize", json={"content": text}, timeout=30)
+    response = httpx.post(
+        f"http://127.0.0.1:{profile.port}/tokenize", json={"content": text}, timeout=30
+    )
     response.raise_for_status()
     return len(response.json()["tokens"])
