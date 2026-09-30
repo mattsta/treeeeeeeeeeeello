@@ -169,19 +169,28 @@
     });
   }
 
-  // Relative ages next to exact timestamps: "(3m ago)" / "(in 2d)", kept live.
-  var AGE_UNITS = [[365 * 86400, "y"], [30 * 86400, "mo"], [7 * 86400, "w"], [86400, "d"], [3600, "h"], [60, "m"]];
+  // Durations: "7y 5mo", "3h 12m", "4.2s". Mirrors timespan.breakdown (Python).
+  var SPAN_UNITS = [["y", 365 * 86400], ["mo", 30 * 86400], ["d", 86400], ["h", 3600], ["m", 60], ["s", 1]];
+  window.span = function (seconds, parts) {
+    seconds = Math.abs(seconds);
+    if (seconds < 10) return (Math.round(seconds * 10) / 10) + "s";
+    var rest = Math.floor(seconds), lead = 0, out = [];
+    while (rest < SPAN_UNITS[lead][1]) lead++;
+    SPAN_UNITS.slice(lead, lead + (parts || 2)).forEach(function (u) {
+      var amount = Math.floor(rest / u[1]);
+      rest -= amount * u[1];
+      if (amount) out.push(amount + u[0]);
+    });
+    return out.join(" ");
+  };
+
+  // Relative ages next to exact timestamps: "(3d 4h ago)" / "(in 2d)", kept live.
   function relative(ts) {
     var seconds = (Date.now() - Date.parse(ts)) / 1000, future = seconds < 0;
     seconds = Math.abs(seconds);
     if (seconds < 45) return "just now";
-    for (var i = 0; i < AGE_UNITS.length; i++) {
-      if (seconds >= AGE_UNITS[i][0]) {
-        var n = Math.floor(seconds / AGE_UNITS[i][0]) + AGE_UNITS[i][1];
-        return future ? "in " + n : n + " ago";
-      }
-    }
-    return future ? "in 1m" : "1m ago";
+    var n = window.span(Math.max(60, Math.floor(seconds / 60) * 60));
+    return future ? "in " + n : n + " ago";
   }
   function refreshAges(root) {
     (root || document).querySelectorAll(".ago[data-ts]").forEach(function (el) {
@@ -370,7 +379,7 @@
   window.jobLine = function (job, ahead) {
     if (job.status === "queued") return "Job #" + job.id + " queued (" + ahead + " ahead): " + job.title;
     var pct = job.percent == null ? "" : " · " + job.percent + "%";
-    return "Job #" + job.id + " · " + job.message + pct + " · " + (job.elapsed == null ? 0 : job.elapsed) + "s";
+    return "Job #" + job.id + " · " + job.message + pct + " · " + window.span(job.elapsed || 0);
   };
 
   document.addEventListener("htmx:responseError", function (evt) {

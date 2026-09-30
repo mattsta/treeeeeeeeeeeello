@@ -1,4 +1,4 @@
-"""One way to show timestamps: relative ("3d ago" / "in 2h"), exact on hover."""
+"""One way to show timestamps: relative ("3d 4h ago" / "in 2h"), exact on hover."""
 
 from __future__ import annotations
 
@@ -6,14 +6,7 @@ from datetime import UTC, datetime
 
 from markupsafe import Markup, escape
 
-UNITS = (
-    (365 * 86400, "y"),
-    (30 * 86400, "mo"),
-    (7 * 86400, "w"),
-    (86400, "d"),
-    (3600, "h"),
-    (60, "m"),
-)
+from ..timespan import breakdown
 
 
 def parse(value: str | None) -> datetime | None:
@@ -31,11 +24,14 @@ def relative(when: datetime, now: datetime | None = None) -> str:
     future, seconds = seconds < 0, abs(seconds)
     if seconds < 45:
         return "just now"
-    for size, unit in UNITS:
-        if seconds >= size:
-            amount = int(seconds // size)
-            return f"in {amount}{unit}" if future else f"{amount}{unit} ago"
-    return "in 1m" if future else "1m ago"
+    # Minute precision: a live-refreshed "(3m 12s ago)" would be stale in 30 s.
+    span = breakdown(max(60, seconds // 60 * 60))
+    return f"in {span}" if future else f"{span} ago"
+
+
+def duration(seconds: float | None, empty: str = "") -> str:
+    """Jinja filter: an elapsed time or uptime in seconds → "1h 4m" / "4.2s"."""
+    return empty if seconds is None else breakdown(seconds)
 
 
 FORMATS = {

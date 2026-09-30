@@ -301,6 +301,7 @@ def create_app(
     templates.env.globals["static"] = static_url
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
     templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
+    templates.env.filters["duration"] = timefmt.duration  # seconds → "1h 4m"
     templates.env.filters["trello_md"] = lambda text: Markup(
         markdown.render(text, trello=True)
     )

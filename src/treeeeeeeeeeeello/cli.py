@@ -1360,10 +1360,9 @@ def known_ports() -> list[int]:
 
 
 def human_uptime(seconds: int) -> str:
-    for unit, size in (("d", 86400), ("h", 3600), ("m", 60)):
-        if seconds >= size:
-            return f"{seconds // size}{unit}"
-    return f"{seconds}s"
+    from .timespan import breakdown
+
+    return breakdown(seconds)
 
 
 @procs_app.command("list")

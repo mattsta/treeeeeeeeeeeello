@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from . import procs
+from .timespan import breakdown
 from .config import AppConfig
 from .local import LocalLayer
 from .store import SCHEMA_VERSION, recorded_schema_version
@@ -151,7 +152,7 @@ def run(
             Check(
                 "last sync",
                 "warn" if age is None or age > SYNC_WARN_DAYS or failed else "ok",
-                (f"{age:.1f} days ago" if age is not None else "never")
+                (f"{breakdown(age * 86400)} ago" if age is not None else "never")
                 + (f"; {failed} failed since" if failed else ""),
                 "press Sync now (or `treeeeeeeeeeeello fetch-all`)"
                 if age is None or age > SYNC_WARN_DAYS or failed

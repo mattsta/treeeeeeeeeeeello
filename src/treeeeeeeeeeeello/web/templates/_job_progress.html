@@ -10,6 +10,6 @@
   <div class="job-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" {% if job.percent is not none %}aria-valuenow="{{ job.percent }}"{% endif %}>
     <span style="width: {{ job.percent if job.percent is not none else 100 }}%" class="{{ '' if job.percent is not none else 'indeterminate' }}"></span>
   </div>
-  <div class="small">{{ job.message }}{% if job.percent is not none %} · <b>{{ job.percent }}%</b>{% endif %}{% if job.elapsed is not none %} · {{ job.elapsed }}s{% endif %}</div>
+  <div class="small">{{ job.message }}{% if job.percent is not none %} · <b>{{ job.percent }}%</b>{% endif %}{% if job.elapsed is not none %} · {{ job.elapsed | duration }}{% endif %}</div>
   {% endif %}
 </div>

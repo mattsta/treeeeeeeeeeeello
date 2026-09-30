@@ -13,7 +13,7 @@
       <td class="{{ 'error-text' if j.status == 'failed' else '' }}">{{ j.error if j.status == 'failed' else j.message }}</td>
       <td>{% if j.percent is not none %}<div class="job-bar mini"><span style="width: {{ j.percent }}%"></span></div> {{ j.percent }}%{% endif %}</td>
       <td>{{ j.created_at | ts }}</td>
-      <td>{% if j.elapsed is not none %}{{ j.elapsed }}s{% endif %}</td>
+      <td>{{ j.elapsed | duration }}</td>
       <td>{% if j.status in ("queued", "running") %}<button class="small" hx-post="/jobs/{{ j.id }}/cancel" hx-swap="none" title="Queued: dropped. Running: stops at its next step (work already saved is kept).">Cancel</button>{% endif %}</td>
     </tr>
     {% endfor %}

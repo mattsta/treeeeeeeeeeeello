@@ -1,10 +1,10 @@
 {% set r = ops.requests %}{% set l = ops.live %}{% set d = ops.db %}{% set j = ops.jobs %}
 <div id="ops-panel" hx-get="/ops" hx-trigger="every 3s" hx-swap="outerHTML">
   <section class="stats report-stats">
-    <div class="stat"><b>{{ (r.uptime_s // 3600) }}h {{ (r.uptime_s % 3600) // 60 }}m</b><span>up · pid {{ ops.pid }}{{ " · read-only" if ops.read_only }}</span></div>
+    <div class="stat"><b>{{ r.uptime_s | duration }}</b><span>up · pid {{ ops.pid }}{{ " · read-only" if ops.read_only }}</span></div>
     <div class="stat"><b>{{ r.in_flight }}</b><span>requests in flight · {{ ops.threads }} worker threads</span></div>
     <div class="stat"><b>{{ l.clients }}</b><span>live pages · {{ l.rooms }} rooms · {{ l.leases }} leases</span></div>
-    <div class="stat"><b>{{ j.queued }}</b><span>jobs queued{% if j.running_title %} · running {{ j.running_for_s }}s: {{ j.running_title[:40] }}{% endif %}</span></div>
+    <div class="stat"><b>{{ j.queued }}</b><span>jobs queued{% if j.running_title %} · running {{ j.running_for_s | duration }}: {{ j.running_title[:40] }}{% endif %}</span></div>
     <div class="stat"><b>{{ d.file_mb }} MB</b><span>store · WAL {{ d.wal_mb }} MB · {{ d.op_log }} local ops</span></div>
     <div class="stat {{ 'ops-bad' if r.errors }}"><b>{{ r.errors | length }}</b><span>server errors since start</span></div>
   </section>

@@ -7,6 +7,7 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
+from ..timespan import days as span_days
 from .base import PluginContext, Result
 from .cards import parse_ts
 
@@ -85,7 +86,12 @@ class StaleSelector:
             idle = (ctx.as_of - last).days
             if idle >= params["days"]:
                 out.append(
-                    Result(card["id"], 1.0, f"stale: idle {idle}d", {"idle_days": idle})
+                    Result(
+                        card["id"],
+                        1.0,
+                        f"stale: idle {span_days(idle * 86400)}",
+                        {"idle_days": idle},
+                    )
                 )
         return out
 
