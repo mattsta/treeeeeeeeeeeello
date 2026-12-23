@@ -66,6 +66,17 @@ def test_available_memory_excludes_models_in_use() -> None:
     assert resources.darwin_available(VM_STAT, 99 * used) == 120_000 * page
 
 
+def test_a_busy_model_is_not_subtracted_twice() -> None:
+    """Counters measured on one machine with the same 20 GB model idle, then busy
+    (its pages move from the file cache to wired memory)."""
+    line = "page size of 16384 bytes\nPages free: {}.\nPages speculative: {}.\nPages inactive: {}.\nPages wired down: {}.\nFile-backed pages: {}.\n"
+    idle = line.format(112113, 32566, 3282019, 437479, 2662368)
+    busy = line.format(71495, 101606, 2622839, 1658350, 1554530)
+    held = 20 * GB
+    a, b = (resources.darwin_available(v, held) / GB for v in (idle, busy))
+    assert 25 < a < 27 and 26 < b < 29
+
+
 def test_real_measurement_is_plausible() -> None:
     now = resources.memory()
     assert now is not None and 0 < now.available < now.total

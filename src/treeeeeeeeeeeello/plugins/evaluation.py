@@ -20,6 +20,7 @@ from collections.abc import Callable
 from typing import Any
 
 from ..embedding.profiles import EmbeddingProfile
+from ..embedding.server import ServerError
 from ..jobs import nested
 from ..models import ModelError
 from ..store import utcnow
@@ -188,6 +189,8 @@ def run(
                 ranker = Ranker(
                     embedder, cards, template
                 )  # same ranking as search (incl. U-max / MaxP)
+            except ServerError:
+                raise  # no server: a run without this model would compare nothing fairly
             except ModelError as exc:
                 coverage[strategy] = {
                     "cards": 0,

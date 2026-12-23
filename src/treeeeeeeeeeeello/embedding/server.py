@@ -17,12 +17,13 @@ from pathlib import Path
 import httpx
 
 from .. import procs, resources
+from ..models import ModelError
 from .profiles import EmbeddingProfile
 
 log = logging.getLogger("treeeeeeeeeeeello.embed")
 
 
-class ServerError(RuntimeError):
+class ServerError(ModelError):
     pass
 
 

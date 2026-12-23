@@ -19,6 +19,7 @@ from pathlib import Path
 GB = 1_000_000_000
 OVERHEAD_BYTES = 2 * GB  # context, compute buffers and the process itself
 LARGE_SERVER_BYTES = 4 * GB  # a model server holding more than this is "a big one"
+SYSTEM_WIRED_BYTES = 8 * GB  # wired memory macOS itself may account for
 RESERVE_SHARE = 0.10  # of all memory, kept free unless a reserve is configured
 PRESSURE = {1: "normal", 2: "warning", 4: "critical"}
 
@@ -77,10 +78,16 @@ def parse_vm_stat(text: str) -> tuple[int, dict[str, int]]:
 
 def darwin_available(vm_stat: str, mapped_by_servers: int) -> int:
     """Memory macOS can hand out without pushing anyone's data to swap: free pages
-    plus file cache, less the model files that running servers are using."""
+    plus file cache, less the model files that running servers are using.
+
+    An idle server's model sits in the file cache. While it computes, the GPU driver
+    wires those pages, which takes them out of the cache: whatever is wired beyond
+    the system's own share is therefore not subtracted a second time."""
     page, n = parse_vm_stat(vm_stat)
     free = n.get("Pages free", 0) + n.get("Pages speculative", 0)
-    cache = max(0, n.get("File-backed pages", 0) * page - mapped_by_servers)
+    wired_models = max(0, n.get("Pages wired down", 0) * page - SYSTEM_WIRED_BYTES)
+    in_cache = max(0, mapped_by_servers - wired_models)
+    cache = max(0, n.get("File-backed pages", 0) * page - in_cache)
     inactive = n.get("Pages inactive", 0) * page
     return free * page + min(cache, inactive)
 

@@ -4,8 +4,17 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
+from treeeeeeeeeeeello import resources
+from treeeeeeeeeeeello.embedding.profiles import EmbeddingProfile
+from treeeeeeeeeeeello.embedding.server import ServerError
+from treeeeeeeeeeeello.local import LocalLayer
 from treeeeeeeeeeeello.plugins import evaluation
 from treeeeeeeeeeeello.store import Store
+
+from .conftest import free_port
+from .test_report import seed
 
 
 def test_progress_and_next_query(tmp_path: Path) -> None:
@@ -45,3 +54,21 @@ def test_progress_and_next_query(tmp_path: Path) -> None:
     for card, query in (("c", 2), ("e", 3)):
         evaluation.judge(conn, query, card, 0)
     assert evaluation.next_to_judge(conn, 1) is None
+
+
+def test_a_run_without_a_model_server_fails(tmp_path: Path, monkeypatch) -> None:
+    """A model whose server can't start fails the run; it is never left out quietly."""
+    conn = Store(tmp_path / "store.sqlite3").conn
+    LocalLayer(conn, actor="test")
+    seed(conn)
+    conn.execute(
+        "INSERT INTO eval_queries (id, text, created_at) VALUES (1, 'one', 'now')"
+    )
+    gguf = tmp_path / "m.gguf"
+    gguf.write_bytes(b"x")
+    profile = EmbeddingProfile("m", gguf, "r", free_port(), 512, data_dir=tmp_path)
+    full = resources.Memory(100, 0, "normal")
+    monkeypatch.setattr(resources, "memory", lambda: full)
+    with pytest.raises(ServerError, match="must stay free"):
+        evaluation.run(conn, [profile], ["T0"], 5)
+    assert evaluation.latest_run(conn) is None
