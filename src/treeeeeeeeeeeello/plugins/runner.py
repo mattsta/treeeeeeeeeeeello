@@ -30,7 +30,9 @@ def registry() -> dict[str, Plugin]:
     }
     for ep in entry_points(group=ENTRY_POINT_GROUP):
         obj = ep.load()
-        plugin = obj() if callable(obj) and not isinstance(obj, Plugin) else obj
+        # A class has the attributes of a Plugin too, but only an instance is one.
+        ready = isinstance(obj, Plugin) and not isinstance(obj, type)
+        plugin = obj if ready or not callable(obj) else obj()
         if not isinstance(plugin, Plugin):
             raise PluginError(f"entry point {ep.name!r} did not provide a Plugin")
         plugins[plugin.name] = plugin
