@@ -11,6 +11,7 @@
     {% if s.error %}{{ s.error }}{% else %}synced {{ s.finished_at | ts }}{% endif %}
   </span>
   {% endif %}
+  {% set auto = request.app.state.config.schedule %}{% if not read_only and (auto.sync_every_hours or auto.backup_every_hours) %}<span hx-get="/schedule/badge" hx-trigger="load" hx-target="this" hx-swap="outerHTML"></span>{% endif %}
   {% if read_only %}<span class="muted">sync disabled</span>{% else %}<button type="submit" title="Pull the latest state from Trello (read-only)">Sync now</button>{% endif %}
 </form>
 {% endif %}

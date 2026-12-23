@@ -8,6 +8,7 @@ from typing import Annotated
 import typer
 
 from .commands import (
+    backups,
     cluster,
     embed,
     eval,
@@ -59,6 +60,7 @@ for group in (
     sync,
     store,
     storage,
+    backups,
     read,
     report,
     serve,

@@ -702,3 +702,7 @@ h2.h-card { font-size: 14px; margin: 0; }
 .columns.pinning .cards.pinnable { min-height: 48px; }
 .badge.pinned { background: var(--local-soft); color: var(--local); font-weight: 600; }
 .badge.pinned button { background: none; border: 0; padding: 0 2px; color: inherit; font: inherit; cursor: pointer; }
+
+/* Backups */
+.backups-page pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.backups-page .row { margin-bottom: 10px; }

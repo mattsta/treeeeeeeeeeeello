@@ -14,6 +14,15 @@ data_dir = "data"          # SQLite store + downloaded attachments (gitignored)
 [workspaces.personal]
 organization = "your-workspace-short-name"
 
+# What the web server does by itself while it runs (never with --read-only). Without
+# this section, nothing. Leave a line out to turn that part off. `treeeeeeeeeeeello
+# backups schedule` shows what ran last, what runs next, and the last failure.
+# [schedule]
+# sync_every_hours = 6       # sync every workspace this long after the last good sync
+# backup_every_hours = 24    # back up the store and attachments into data/backups/
+# backup_keep = 7            # keep this many scheduled backups (default: all);
+#                            # backups you make yourself are never removed
+
 # A chat model for llm.categorize, optional (README, Categorizing with a chat model).
 # [models]
 # base_url = "http://127.0.0.1:8080/v1"

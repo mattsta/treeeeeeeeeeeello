@@ -550,8 +550,9 @@ they can be previewed and imported again.
   checksums, and every recorded model call.
 
   It exits 1 if anything fails. The same checks run from `/ops`, which also
-  has buttons to checkpoint the WAL, take a backup (`data/backups/<time>`),
-  rebuild every synthetic board, and start or stop each embedding server.
+  has buttons to checkpoint the WAL, take a backup (see
+  [Backups and the schedule](#backups-and-the-schedule)), rebuild
+  every synthetic board, and start or stop each embedding server.
   Each of these runs as a job.
 
 - **`[server]`** in the config tunes `threads` (64), `live_tick_ms` (100),
@@ -562,6 +563,46 @@ they can be previewed and imported again.
   template error. The test suite runs it against a seeded store.
 - **`treeeeeeeeeeeello loadtest --max-p95-ms 150`** exits 1 if any request kind or
   op delivery has a p95 over the threshold, or if anything errored.
+
+### Backups and the schedule
+
+```sh
+uv run treeeeeeeeeeeello backups create             # store + attachment files → data/backups/<time>
+uv run treeeeeeeeeeeello backups list               # when, size, schema, attachments, scheduled or manual
+uv run treeeeeeeeeeeello backups verify             # every backup, or name some; exit 1 if one is bad
+uv run treeeeeeeeeeeello backups prune --keep 7     # old scheduled ones; shows them and asks first
+uv run treeeeeeeeeeeello backups restore 2026-05-01T120000Z
+uv run treeeeeeeeeeeello backups schedule           # last and next sync and backup, last failure
+uv run treeeeeeeeeeeello backup some/dir            # a plain copy, usable with --data-dir
+```
+
+The web server can sync and back up by itself while it runs. This is off until
+you add a section to `workspaces.config.toml` (leave a line out to turn that part
+off) and restart the server:
+
+```toml
+[schedule]
+sync_every_hours = 6
+backup_every_hours = 24
+backup_keep = 7
+```
+
+What is due comes from what is recorded (the last good sync of every workspace,
+the newest full backup), so restarting the server neither skips nor repeats a
+run, and a sync or backup made by hand counts. A failed run is shown in the top
+bar and on `/backups`, and is tried again after 5 minutes, then 10, 20, and so
+on. A read-only server runs nothing.
+
+- **Making.** A backup is copied under a temporary name, checked, and only then
+  given its name, so what you see listed is complete.
+- **Pruning** deletes only scheduled backups beyond `backup_keep`: never one you
+  made or renamed, and never the newest good one.
+- **Restoring** happens in the terminal, with the web server stopped (`/backups`
+  shows the exact commands). It refuses a bad backup, and a store that a server,
+  a sync or any other program is using. It backs up the current store first,
+  puts back the attachment files without deleting others, checks the result, and
+  puts the original back if anything fails. To undo a restore, restore the
+  `before-restore` backup it names.
 
 ## Capacity
 

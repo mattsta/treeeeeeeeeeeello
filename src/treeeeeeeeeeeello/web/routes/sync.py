@@ -1,4 +1,4 @@
-"""Syncing the Trello mirror (read-only towards Trello) and its progress."""
+"""Syncing the Trello mirror (read-only towards Trello), its progress, and the schedule."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import Annotated
 from fastapi import FastAPI, Form, Request
 from fastapi.responses import HTMLResponse
 
+from ... import schedule
 from ..deps import Web
 
 
@@ -28,4 +29,16 @@ def register(app: FastAPI, web: Web) -> None:
             headers=None
             if web.syncer.status.running
             else {"HX-Trigger": "syncFinished"},
+        )
+
+    @app.get("/schedule.json")
+    def schedule_json():
+        """Last and next automatic sync and backup, and the last failure of each."""
+        return {**schedule.status(web.config), "read_only": web.read_only}
+
+    @app.get("/schedule/badge", response_class=HTMLResponse)
+    def schedule_badge(request: Request):
+        """A warning in the top bar while an automatic sync or backup keeps failing."""
+        return web.render(
+            request, "_schedule_badge.html", schedule=schedule.status(web.config)
         )

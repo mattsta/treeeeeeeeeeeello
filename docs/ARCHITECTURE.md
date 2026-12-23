@@ -174,6 +174,30 @@ any `sync_runs` row still marked `running` belongs to a dead process. It marks
 those runs `failed` ("interrupted …"), and the incremental cursors resume
 from the last board that committed.
 
+## Backups and the schedule
+
+`backups.py` makes, lists, verifies, prunes and restores the directories in
+`<data_dir>/backups/`. Each holds a copy of the store, the attachment files, and a
+`manifest.json` with its kind (`scheduled`, `manual`, or `before-restore`), its
+schema version, and row and file counts.
+
+- **Create** works in `.partial-<pid>-…`, runs `quick_check` on the copy, and
+  renames it last. The next backup clears what a dead process left behind.
+- **Restore** takes the sync lock and an exclusive SQLite lock on the live store
+  and holds both until the swap, so nothing can be written after the safety backup.
+  The restored files are prepared next to the ones they replace; the swap is only
+  renames, each with an undo step. The old `-wal` and `-shm` move away before the
+  new store arrives, because SQLite would replay an old log into it. A live store
+  too damaged to copy is kept byte for byte and marked as damaged.
+
+`schedule.py` is a thread in the web server (started in the app's lifespan, never
+read-only) that looks every 30 s for due work. Syncs go through `SyncRunner`,
+backups through the job queue. Successes are read from `sync_runs` and the
+manifests. Failures are kept in `<data_dir>/schedule.json`, since some leave no row
+(missing credentials, a full disk). An attempt is recorded as interrupted before
+it starts, so a crash also backs off. `<data_dir>/schedule.lock` lets only one of
+several servers do the work.
+
 ## Schema versions
 
 `meta.schema_version` records which `schema.sql` a store was built with.

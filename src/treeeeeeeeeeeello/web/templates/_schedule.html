@@ -1,0 +1,22 @@
+<section class="section" id="schedule">
+  <h2>Schedule</h2>
+  {% if read_only %}<p class="muted">This server is read-only: it runs nothing by itself.</p>{% endif %}
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>what</th><th>every</th><th>last</th><th>next</th><th>last failure</th></tr>
+    {% for kind in ("sync", "backup") %}{% set p = schedule[kind] %}
+    <tr>
+      <td>{{ kind }}</td>
+      <td>{% if p.every_hours %}{{ (p.every_hours * 3600) | duration }}{% else %}<span class="muted">not automatic</span>{% endif %}</td>
+      <td>{% if kind == "sync" and syncing %}<span class="badge">running</span> {% endif %}{{ p.last | ts }}</td>
+      <td>{% if p.note %}<span class="error-text">{{ p.note }}</span>{% elif not p.next or read_only %}<span class="muted">never</span>
+        {% elif p.due %}due now{% else %}{{ p.next | ts }}{% endif %}</td>
+      <td>{% if p.last_failure %}{{ p.last_failure.at | ts }}
+        {% if p.failures %}<span class="badge warn">{{ p.failures }} in a row, retrying</span>{% endif %}
+        <div class="{{ 'error-text' if p.failures else 'muted' }}">{{ p.last_failure.error }}</div>{% else %}<span class="muted">none</span>{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  <p class="muted small">Set in the <code>[schedule]</code> section of workspaces.config.toml, read when the server starts, and run only while it runs.
+    Scheduled backups kept: {{ schedule.backup_keep or "all" }}. A sync or backup made by hand counts too.
+    CLI: <code>treeeeeeeeeeeello backups schedule</code> · JSON: <a href="/schedule.json">/schedule.json</a></p>
+</section>

@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block title %}Restore {{ b.name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page backups-page">
+  <h1>Restore <code>{{ b.name }}</code></h1>
+  <p>Made {{ b.created_at | ts }} ({{ b.kind }}), {{ "%.1f" | format(b.size / 1e6) }} MB.</p>
+  <p>This server has the store open, so restoring happens in the terminal. Stop the server, restore, and start it again:</p>
+  <pre><code>{{ commands | join("\n") }}</code></pre>
+  <p>Restoring replaces the whole store, including local edits, recorded model calls and sync history made since this backup.
+    The command:</p>
+  <ul>
+    <li>checks the backup first, and refuses a damaged one;</li>
+    <li>backs up the current store and attachments, so you can go back the same way;</li>
+    <li>puts back the backup's attachment files, and deletes no others;</li>
+    <li>checks the result, and puts the original back if anything fails.</li>
+  </ul>
+  <p><a href="/backups">All backups</a></p>
+</div>
+{% endblock %}

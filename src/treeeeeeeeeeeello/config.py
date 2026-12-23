@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import tomllib
 from dataclasses import dataclass, field
@@ -123,6 +124,15 @@ class ModelConfig:
     server: ChatServerConfig | None = None
 
 
+@dataclass(frozen=True)
+class ScheduleConfig:
+    """[schedule]: what the web server does by itself. Unset means never."""
+
+    sync_every_hours: float | None = None
+    backup_every_hours: float | None = None
+    backup_keep: int | None = None  # scheduled backups to keep (unset: all)
+
+
 # [server] tuning (measured with `treeeeeeeeeeeello loadtest`; see docs/LIVE.md).
 SERVER_DEFAULTS: dict[str, float] = {
     "threads": 64,  # worker threads for sync routes
@@ -144,6 +154,7 @@ class AppConfig:
     server: dict = field(default_factory=dict)
     """[interchange]: `adapters` = directories with your own TIX adapters (*.py), relative to the config."""
     adapter_dirs: tuple[Path, ...] = ()
+    schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
 
     def server_setting(self, key: str) -> float:
         return self.server.get(key, SERVER_DEFAULTS[key])
@@ -192,6 +203,26 @@ def _models(m: dict, base: Path) -> ModelConfig:
         s["server_args"] = tuple(str(a) for a in s.get("server_args", ()))
         m["server"] = ChatServerConfig(**s)
     return ModelConfig(**m)
+
+
+def _schedule(given: dict) -> ScheduleConfig:
+    known = set(ScheduleConfig.__dataclass_fields__)
+    if unknown := set(given) - known:
+        raise ConfigError(
+            f"[schedule] unknown keys {sorted(unknown)}; known: {sorted(known)}"
+        )
+    for key, value in given.items():
+        number = isinstance(value, (int, float)) and not isinstance(value, bool)
+        if key == "backup_keep":
+            if not number or not isinstance(value, int) or value < 1:
+                raise ConfigError(
+                    f"[schedule] backup_keep must be a whole number of at least 1, not {value!r}"
+                )
+        elif not number or not math.isfinite(value) or value <= 0:
+            raise ConfigError(
+                f"[schedule] {key} must be a positive number of hours, not {value!r}"
+            )
+    return ScheduleConfig(**given)
 
 
 def _layer(doc: dict, over: dict) -> dict:
@@ -267,4 +298,5 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
         embedding=doc.get("embedding", {}),
         server=server,
         adapter_dirs=adapter_dirs,
+        schedule=_schedule(doc.get("schedule", {})),
     )

@@ -15,6 +15,7 @@ from treeeeeeeeeeeello.config import DB_FILENAME, AppConfig
 from treeeeeeeeeeeello.local import LocalLayer
 from treeeeeeeeeeeello.store import Store, SyncBusy, backup_to
 
+from .conftest import cli
 from .test_report import seed
 
 
@@ -393,3 +394,42 @@ def test_when_even_undoing_fails_the_originals_are_kept(
     name = conn.execute("SELECT name FROM cards WHERE id = 'c1'").fetchone()[0]
     conn.close()
     assert name == "the original"
+
+
+# --- command line ------------------------------------------------------------------------
+
+
+def test_command_line(config: AppConfig, tmp_path: Path) -> None:
+    settings = tmp_path / "c.toml"
+    settings.write_text("")
+
+    def run(*args: str, ok: bool = True):
+        done = cli(*args, config=settings, data_dir=config.data_dir)
+        assert done.returncode == (0 if ok else 1), done.stdout + done.stderr
+        assert "Traceback" not in done.stderr
+        return done
+
+    made = json.loads(run("backups", "create", "--json").stdout)
+    assert [b["name"] for b in json.loads(run("backups", "list", "--json").stdout)] == [
+        made["name"]
+    ]
+    assert json.loads(run("backups", "verify", "--json").stdout)[0]["ok"] is True
+    assert "[schedule] backup_keep" in run("backups", "prune", ok=False).stderr
+    run("backups", "restore", "nope", "--yes", ok=False)
+
+    rename_card(config, "later")
+    refused = run("backups", "restore", made["name"], ok=False)  # no answer: no
+    assert "Replace" in refused.stderr and card(config) == "later"
+    run("backups", "restore", made["name"], "--yes", "--json")
+    assert card(config) == "card c1"
+
+    for day in (1, 2):
+        scheduled(config, day)
+    asked = run("backups", "prune", "--keep", "1", ok=False)
+    assert "day-01  2026" in asked.stderr and "day-02  2026" not in asked.stderr
+    pruned = json.loads(run("backups", "prune", "--keep=1", "--yes", "--json").stdout)
+    assert pruned["deleted"] == ["day-01"]
+
+    run("backup", str(tmp_path / "copy"))  # the old command, unchanged
+    assert not (tmp_path / "copy" / backups.MANIFEST).exists()
+    run("backups", "verify", str(tmp_path / "copy"))

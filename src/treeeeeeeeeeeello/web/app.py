@@ -32,6 +32,7 @@ from ..config import AppConfig
 from ..jobs import JobQueue, setup_logging
 from ..local import LocalLayer
 from ..plugins import synthetic as plugin_synthetic
+from ..schedule import Scheduler
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import live, routes, timefmt, views
 from .deps import Web, is_htmx, log
@@ -144,9 +145,14 @@ def create_app(
             config.server_setting("threads")
         )
         await hub.start()
+        scheduler = None if read_only else Scheduler(config, jobs, syncer)
+        if scheduler is not None:
+            scheduler.start()
         try:
             yield
         finally:
+            if scheduler is not None:
+                await anyio.to_thread.run_sync(scheduler.stop)
             await hub.stop()
 
     app = FastAPI(

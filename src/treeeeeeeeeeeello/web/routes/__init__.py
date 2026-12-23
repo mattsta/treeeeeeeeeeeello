@@ -12,6 +12,7 @@ from __future__ import annotations
 from . import (
     attachments,
     audit,
+    backups,
     boards,
     bulk,
     cards,
@@ -35,6 +36,7 @@ AREAS = (
     live,
     ops,
     storage,
+    backups,
     sources,
     boards,
     synthetic,

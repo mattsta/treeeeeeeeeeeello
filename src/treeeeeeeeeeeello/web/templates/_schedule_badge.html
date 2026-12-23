@@ -1,0 +1,3 @@
+{% for kind in ("sync", "backup") if schedule[kind].failures %}
+<a class="badge warn" href="/backups#schedule" title="{{ schedule[kind].last_failure.error }}">⚠ scheduled {{ kind }} failed</a>
+{% endfor %}

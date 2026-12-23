@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Backups · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page backups-page">
+  <h1>Backups <span class="muted small">copies of the store and attachment files in {{ folder }}</span></h1>
+  {% include "_schedule.html" %}
+  <section class="section">
+    <h2>Backups</h2>
+    {% if not read_only %}
+    <div class="row">
+      <button class="small" hx-post="/backups" hx-target="#backup-job">Back up now</button>
+      {% if old %}
+      <form hx-post="/backups/prune" hx-target="#backup-job"
+            hx-confirm="Delete {{ old | length }} scheduled backup(s) beyond the newest {{ schedule.backup_keep }}: {{ old | map(attribute='name') | join(', ') }}? The newest good one is always kept.">
+        {% for b in old %}<input type="hidden" name="names" value="{{ b.name }}">{% endfor %}
+        <button type="submit" class="small">Delete {{ old | length }} old scheduled backup(s)</button>
+      </form>
+      {% endif %}
+    </div>
+    <div id="backup-job"></div>
+    {% endif %}
+    {% if backups %}
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>name</th><th>made</th><th>kind</th><th class="num">size</th><th class="num">schema</th><th class="num">attachments</th><th>checked</th><th><span class="sr-only">actions</span></th></tr>
+      {% for b in backups %}
+      <tr>
+        <td><code>{{ b.name }}</code></td>
+        <td>{{ b.created_at | ts }}</td>
+        <td><span class="badge {{ 'warn' if b.damaged }}" {% if b.damaged %}title="{{ b.damaged }}"{% endif %}>{{ b.kind }}{{ ", damaged" if b.damaged }}</span></td>
+        <td class="num">{{ "%.1f" | format(b.size / 1e6) }} MB</td>
+        <td class="num">{{ "v" ~ b.schema_version if b.schema_version else "?" }}</td>
+        <td class="num">{{ b.attachments if b.attachments is not none else "not included" }}</td>
+        <td>{% if b.name in checked %}{{ checked[b.name] | ts }}{% elif b.manifest %}<span class="muted">when made</span>{% else %}<span class="muted">no manifest</span>{% endif %}</td>
+        <td>{% if not read_only %}<button class="small" hx-post="/backups/{{ b.name | urlencode }}/verify" hx-target="#backup-job" aria-label="Verify {{ b.name }}">Verify</button>{% endif %}
+          <a href="/backups/{{ b.name | urlencode }}/restore" aria-label="Restore {{ b.name }}">Restore…</a></td>
+      </tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+    <p class="muted small">Only scheduled backups are ever deleted automatically. CLI: <code>treeeeeeeeeeeello backups list | create | verify | prune | restore</code></p>
+  </section>
+</div>
+{% endblock %}
