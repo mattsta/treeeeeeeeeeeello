@@ -241,12 +241,13 @@ or workspace as TIX, zipped with its attachment files) and keeps it in `data/exp
 ## Browsing the Trello API
 
 The Trello API reference is at https://developer.atlassian.com/cloud/trello/rest/,
-and a saved OpenAPI snapshot lives in `./priv/`:
+and a saved copy of its OpenAPI description is in `./priv/`:
 
 ```sh
 uv run treeeeeeeeeeeello spec paths boards
 uv run treeeeeeeeeeeello spec params "/boards/{id}"
 uv run treeeeeeeeeeeello spec schema Card
+uv run treeeeeeeeeeeello spec download          # optional: the newest one, used from then on
 ```
 
 Or browse it at `/spec`.

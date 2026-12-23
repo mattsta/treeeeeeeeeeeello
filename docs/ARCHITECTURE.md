@@ -67,7 +67,7 @@ haven't promoted to a column is still reachable:
 SELECT name, json_extract(raw, '$.badges.votes') FROM cards;
 ```
 
-To browse the API itself, use the saved OpenAPI snapshot:
+To browse the API itself, from the saved description in `priv/`:
 `treeeeeeeeeeeello spec paths boards`, `spec params /boards/{id}`,
 `spec schema Card`.
 

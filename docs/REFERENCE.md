@@ -364,6 +364,12 @@ Last and next automatic sync and backup, and the last failure of each.
 
 ### spec
 
+#### `spec download`
+
+Fetch the newest API description, used instead of the included one.
+
+`treeeeeeeeeeeello spec download`
+
 #### `spec paths`
 
 GET endpoints, optionally filtered by substring.

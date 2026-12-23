@@ -1,4 +1,4 @@
-"""Introspection over the saved Trello OpenAPI snapshot in ./priv/."""
+"""Introspection over the Trello OpenAPI description in ./priv/."""
 
 from __future__ import annotations
 
@@ -7,7 +7,22 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-DEFAULT_SPEC_GLOB = "priv/trello-api-*.json"
+import httpx
+
+DEFAULT_SPEC_GLOB = "priv/trello-api*.json"
+PUBLISHED = "https://developer.atlassian.com/cloud/trello/swagger.v3.json"
+
+
+def download(to: Path = Path("priv/trello-api.json")) -> Path:
+    """Fetch the newest description; find_spec() prefers it to the included one."""
+    response = httpx.get(PUBLISHED, timeout=60, follow_redirects=True)
+    response.raise_for_status()
+    if "paths" not in response.json():
+        raise ValueError(f"{PUBLISHED} did not answer with an OpenAPI description")
+    to.parent.mkdir(parents=True, exist_ok=True)
+    to.write_bytes(response.content)
+    load_spec.cache_clear()
+    return to
 
 
 def find_spec(explicit: Path | None = None) -> Path:
@@ -15,7 +30,10 @@ def find_spec(explicit: Path | None = None) -> Path:
         return explicit
     candidates = sorted(Path().glob(DEFAULT_SPEC_GLOB))
     if not candidates:
-        raise FileNotFoundError(f"no OpenAPI spec matching {DEFAULT_SPEC_GLOB}")
+        raise FileNotFoundError(
+            "no Trello API description here yet; get it with "
+            "`treeeeeeeeeeeello spec download`"
+        )
     return candidates[-1]
 
 

@@ -5,17 +5,20 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Annotated
 
+import httpx
 import typer
 
 from .. import spec
 from .common import (
     JsonOpt,
+    console,
     emit,
     fail,
 )
 
 spec_app = typer.Typer(
-    no_args_is_help=True, help="Browse the saved Trello OpenAPI spec in ./priv/."
+    no_args_is_help=True,
+    help="Browse the Trello API description in ./priv/.",
 )
 
 SpecOpt = Annotated[
@@ -30,6 +33,15 @@ def _load(spec_file: Path | None) -> dict:
     except (OSError, ValueError) as exc:
         fail(str(exc))
         raise
+
+
+@spec_app.command("download")
+def spec_download() -> None:
+    """Fetch the newest API description, used instead of the included one."""
+    try:
+        console.print(f"saved {spec.download()}")
+    except (OSError, ValueError, httpx.HTTPError) as exc:
+        fail(str(exc))
 
 
 @spec_app.command("paths")
