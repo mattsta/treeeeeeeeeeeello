@@ -1,0 +1,66 @@
+{
+  "source": {"key": "moon", "system": "demo", "name": "Colony HQ"},
+  "workspaces": {"moon": "The Moon", "earth": "Earth Side"},
+  "people": {
+    "mina": "Mina Okafor", "teo": "Teo Lindqvist", "priya": "Priya Raman", "jules": "Jules Marchetti",
+    "sana": "Sana Haddad", "bo": "Bo Tanaka", "ingrid": "Ingrid Vale", "kofi": "Kofi Mensah",
+    "lucia": "Lucia Ferro", "omar": "Omar Brandt", "wren": "Wren Castellan", "dae": "Dae Kowalski"
+  },
+  "labels": {
+    "urgent": "red", "safety": "orange", "waiting": "yellow", "growing": "green", "machines": "blue",
+    "people": "pink", "science": "purple", "supplies": "sky", "outside": "black", "nice to have": "lime"
+  },
+  "fields": {"Effort": "number", "Sector": "list", "Needs suit": "checkbox"},
+  "sectors": ["North", "South", "Dome 1", "Dome 2", "Dome 4", "Outside", "Workshop"],
+  "boards": {
+    "colony": {
+      "name": "Tranquility Commons", "workspace": "moon",
+      "description": "Forty-one people, two finished domes, one cat. Everything that keeps us alive and happy.",
+      "lists": {
+        "inbox": ["Inbox", 14], "today": ["Today", 6], "week": ["This week", 12], "waiting": ["Waiting on Earth", 11],
+        "greenhouse": ["Greenhouse", 24], "kitchen": ["Kitchen", 17], "water": ["Water loop", 13],
+        "air": ["Air and pressure", 15], "power": ["Power", 14], "heat": ["Heat and cold", 9],
+        "rovers": ["Rovers", 18], "suits": ["Airlocks and suits", 16], "construction": ["Construction", 19],
+        "regolith": ["Regolith works", 12], "shop": ["Machine shop", 15], "comms": ["Comms", 11],
+        "software": ["Software", 20], "science": ["Science", 21], "observatory": ["Observatory", 8],
+        "medical": ["Medical", 13], "crew": ["Crew life", 18], "school": ["School", 9], "visitors": ["Visitors", 14],
+        "launch": ["Launch and landing", 10], "stores": ["Stores", 16], "budget": ["Budget", 10],
+        "drills": ["Safety drills", 12], "repairs": ["Small repairs", 24], "someday": ["Someday", 23], "done": ["Done this month", 20]
+      }
+    },
+    "liaison": {
+      "name": "Earth Liaison Office", "workspace": "earth",
+      "description": "The three of us in Lisbon who answer the phone.",
+      "lists": {
+        "requests": ["Requests from the Moon", 12], "suppliers": ["Suppliers", 11], "manifest": ["Next cargo manifest", 12],
+        "press": ["Press and public", 9], "paperwork": ["Permits and paperwork", 8], "sent": ["Sent", 7]
+      }
+    },
+    "landing": {
+      "name": "First Landing", "workspace": "moon", "closed": true,
+      "description": "The first ninety days. Closed when Dome 1 held pressure for a month.",
+      "lists": {"before": ["Before we left", 6], "firstweek": ["First week", 7], "ninety": ["Ninety days", 6]}
+    }
+  },
+  "stories": {
+    "algae bloom": "Water tank 3 turned green. The nutrient mix that leaked back made lettuce leaves yellow, the kitchen lost its salads, the clinic watches iron levels, stores ran out of iron chelate, Earth must send more.",
+    "Biscuit's wheel": "Rover Biscuit grinds when turning left: a wheel bearing full of dust. The machine shop makes a new one, Dome 4 waits for Biscuit to haul bricks, the school trip to the crater rim is postponed.",
+    "solar storm": "A solar storm is forecast in about nine days. Everyone shelters under Dome 1 for a night: drills, batteries, telescope covers, a radio blackout, visitors rebooked, movie night in the shelter.",
+    "Lantern Night": "The yearly festival: paper lanterns in Dome 2, dumplings, a very small brass band, visitors from Earth, a sign-up page, a modest budget.",
+    "airlock B": "The outer door of airlock B hisses. A worn seal, a tiny pressure loss every night, suits rerouted to airlock A, a gasket on the next cargo flight.",
+    "Dome 4": "The new dome: regolith bricks, foundation anchors, heating loops, power lines, and the greenhouse's plans for strawberries once it opens.",
+    "the old dashboard": "Colony status lives on a dashboard nobody understands. Software is replacing it, tile by tile, and everyone has an opinion.",
+    "Captain Whiskers": "The colony cat. Fur in air filters, a tiny pressure suit nobody asked for, a warm spot on the server rack, a birthday."
+  },
+  "anchors": {
+    "algae-tank3": "water", "algae-lettuce": "greenhouse", "algae-menu": "kitchen", "algae-iron": "medical",
+    "algae-chelate": "stores", "algae-earth": "waiting", "algae-sensor": "software", "algae-supplier": "suppliers",
+    "biscuit-wheel": "rovers", "biscuit-bearing": "shop", "biscuit-bricks": "construction", "biscuit-trip": "school", "biscuit-dust": "regolith",
+    "storm-plan": "drills", "storm-batteries": "power", "storm-covers": "observatory", "storm-radio": "comms", "storm-visitors": "visitors", "storm-movie": "crew", "storm-today": "today",
+    "lantern-plan": "crew", "lantern-dumplings": "kitchen", "lantern-budget": "budget", "lantern-signup": "software", "lantern-guests": "visitors", "lantern-press": "press",
+    "airlock-hiss": "suits", "airlock-loss": "air", "airlock-gasket": "stores", "airlock-reroute": "drills", "airlock-manifest": "manifest",
+    "dome4-schedule": "construction", "dome4-bricks": "regolith", "dome4-heating": "heat", "dome4-power": "power", "dome4-strawberries": "greenhouse", "dome4-budget": "budget",
+    "dash-rewrite": "software", "dash-air-tile": "air", "dash-power-tile": "power", "dash-complaints": "inbox",
+    "cat-filters": "air", "cat-suit": "suits", "cat-server": "software", "cat-birthday": "crew", "cat-vet": "medical"
+  }
+}

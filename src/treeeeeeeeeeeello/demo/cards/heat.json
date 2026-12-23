@@ -1,0 +1,92 @@
+[
+  {
+    "key": "dome4-heating",
+    "name": "Heating loops under the Dome 4 floor",
+    "desc": "Six loops of 90 metres, warm water at 35 degrees, fed by waste heat from the south heat exchanger. The floor can't be laid until every loop has held pressure for a day.\n\n- Loops 1 to 3 are down and tested\n- Loop 4 has a kink\n- Loops 5 and 6 wait for bricks ({{biscuit-bricks}})\n\nThe pumps need {{dome4-power}}. The strawberries would like 16 degrees, please ({{dome4-strawberries}}).",
+    "labels": ["machines"],
+    "people": ["ingrid", "dae"],
+    "created": 79, "active": 3, "due": 26,
+    "fields": {"Effort": 8, "Sector": "Dome 4"},
+    "checklists": [{"name": "Loops", "items": ["[x] Loop 1", "[x] Loop 2", "[x] Loop 3", "Loop 4, straighten the kink", "Loop 5", "Loop 6", "Pressure hold, 24 hours"]}],
+    "comments": [
+      {"by": "dae", "at": 10, "text": "The kink is out, but I don't trust that metre of pipe. Cutting in a new piece."},
+      {"by": "ingrid", "at": 9, "text": "Agreed. Nobody wants to lift a floor over one metre."}
+    ]
+  },
+  {
+    "key": "heat-shelter-storm",
+    "name": "Keep the storm shelter at 19 degrees with 41 people in it",
+    "desc": "People give off about 100 watts each, so after midnight the problem is cooling, not heating. Start at 17 and let the crowd do the rest. Power side: {{storm-batteries}}.",
+    "labels": ["safety"],
+    "people": ["ingrid"],
+    "created": 6, "active": 1, "due": 7,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "heat-bunks-north",
+    "name": "North bunks are cold again",
+    "desc": "14 degrees at six in the morning. The radiator valve in room N3 opens only halfway. Extra blankets are in the cupboard by the stairs.",
+    "labels": ["people", "machines"],
+    "people": ["jules"],
+    "created": 20, "active": 5,
+    "fields": {"Effort": 2, "Sector": "North"},
+    "comments": [
+      {"by": "jules", "at": 11, "text": "Slept in a hat. It's a good hat, but still."},
+      {"by": "ingrid", "at": 5, "text": "New valve goes in tomorrow."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "heat-server-rack",
+    "name": "Use the server rack's warm air for the drying room",
+    "desc": "Two kilowatts of free heat, currently enjoyed by one cat ({{cat-server}}). A duct, a small fan, and a separate warm shelf as compensation.",
+    "labels": ["nice to have"],
+    "people": ["bo"],
+    "created": 55, "active": 30,
+    "fields": {"Effort": 3, "Sector": "Dome 2"}
+  },
+  {
+    "key": "heat-radiator-dust",
+    "name": "Dust on the outside radiators, south side",
+    "labels": ["outside"],
+    "people": ["teo"],
+    "created": 40, "active": 17,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  },
+  {
+    "key": "heat-pipe-insulation",
+    "name": "Wrap the bare coolant pipe behind the kitchen",
+    "labels": ["safety"],
+    "people": ["omar"],
+    "created": 73, "active": 42,
+    "from": "repairs"
+  },
+  {
+    "key": "heat-thermostat-war",
+    "name": "One thermostat, eleven opinions (Dome 2 lounge)",
+    "desc": "Proposal: 20 degrees, a locked cover, and a jumper drawer. Whoever finds the key keeps quiet about it.",
+    "labels": ["people"],
+    "people": ["mina"],
+    "created": 178, "active": 104,
+    "comments": [
+      {"by": "kofi", "at": 151, "text": "22 or I bring a tomato plant as a witness."},
+      {"by": "mina", "at": 150, "text": "20. The tomato may wear a jumper."}
+    ]
+  },
+  {
+    "key": "heat-exchanger-spare",
+    "name": "Spare plates for the south heat exchanger",
+    "labels": ["supplies"],
+    "people": ["ingrid"],
+    "created": 212, "active": 133
+  },
+  {
+    "key": "heat-night-blankets",
+    "name": "Thermal blankets over the outdoor valves for lunar night",
+    "desc": "At minus 170 the valve grease turns to stone. Fit before sunset, take off after sunrise, count them both times.",
+    "labels": ["outside", "safety"],
+    "people": ["teo", "jules"],
+    "created": 261, "active": 97,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  }
+]

@@ -1,0 +1,137 @@
+[
+  {
+    "key": "storm-batteries",
+    "name": "All batteries at 100% before the solar storm",
+    "desc": "We fold the solar panels and live on batteries for about 14 hours. Budget for the night:\n\n| Load | kW | 14 h (kWh) |\n|---|---|---|\n| Air and pressure | 9 | 126 |\n| Heating, shelter only | 6 | 84 |\n| Water pumps | 1 | 14 |\n| Lights, kettle, film | 2 | 28 |\n| **Total** | **18** | **252** |\n\nBank A and B together hold 340 kWh. Comfortable, if everybody switches off what they don't need. The full plan: {{storm-plan}}.",
+    "labels": ["urgent", "safety"],
+    "people": ["teo", "ingrid"],
+    "created": 7, "active": 0, "due": 8,
+    "fields": {"Effort": 5, "Sector": "South"},
+    "checklists": [{"name": "Ready for the night", "items": ["[x] Capacity test, bank A", "Capacity test, bank B", "Fold the solar panels", "Laundry and kiln off by noon", "Charge every handheld radio", "Print the switch-off list"]}],
+    "comments": [
+      {"by": "teo", "at": 4, "text": "Bank A gave 171 kWh. Better than the label."},
+      {"by": "jules", "at": 3, "text": "Is the film projector essential?"},
+      {"by": "teo", "at": 3, "text": "It's in the table, isn't it?"}
+    ],
+    "from": "week"
+  },
+  {
+    "key": "dome4-power",
+    "name": "Power lines out to Dome 4",
+    "desc": "180 metres of armoured cable in a covered trench, two circuits, so a digger can only ruin half our day. The trench waits for the foundation anchors, see {{dome4-schedule}}. The heating loops will be the biggest customer: {{dome4-heating}}.",
+    "labels": ["outside", "machines"],
+    "people": ["ingrid"],
+    "created": 103, "active": 5, "due": 19,
+    "fields": {"Effort": 8, "Sector": "Dome 4", "Needs suit": true},
+    "checklists": [{"name": "Cable run", "items": ["[x] Survey the route", "[x] Cable on site", "Dig the trench", "Lay both circuits", "Insulation test", "Connect the switchboard"]}],
+    "comments": [{"by": "ingrid", "at": 23, "text": "Moved the route four metres east. There was a boulder with opinions."}]
+  },
+  {
+    "key": "dash-power-tile",
+    "name": "Power tile: show hours left, not amps",
+    "desc": "Nobody at breakfast thinks in amps. Battery hours left, solar coming in, biggest consumer right now. For {{dash-rewrite}}.",
+    "labels": ["machines", "nice to have"],
+    "people": ["teo", "bo"],
+    "created": 37, "active": 9,
+    "fields": {"Effort": 2},
+    "comments": [
+      {"by": "bo", "at": 14, "text": "Biggest consumer right now is the kettle. It is always the kettle."},
+      {"by": "teo", "at": 9, "text": "Then the tile works."}
+    ]
+  },
+  {
+    "key": "power-panel-dust",
+    "name": "Brush the dust off solar row 3",
+    "desc": "Output is down 11% against row 2. Soft brush, long strokes, away from the hinge. Take a second person.",
+    "labels": ["outside"],
+    "people": ["jules"],
+    "created": 17, "active": 4, "due": -1,
+    "fields": {"Effort": 2, "Sector": "Outside", "Needs suit": true},
+    "from": "repairs"
+  },
+  {
+    "key": "power-panel-hinge",
+    "name": "Hinge on panel 14 sticks halfway when folding",
+    "desc": "It has to fold flat before the storm. Dry lubricant first, new pin if that fails.",
+    "labels": ["outside", "urgent"],
+    "people": ["dae"],
+    "created": 6, "active": 2, "due": 6,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  },
+  {
+    "key": "power-lantern-circuit",
+    "name": "Separate circuit for the Lantern Night lights",
+    "desc": "About 200 small LEDs plus the brass band's one amplifier. Keep them off the greenhouse circuit this time. The evening itself: {{lantern-plan}}.",
+    "labels": ["people"],
+    "people": ["teo"],
+    "created": 32, "active": 13, "due": 20,
+    "fields": {"Effort": 2, "Sector": "Dome 2"}
+  },
+  {
+    "key": "power-breaker-shop",
+    "name": "Machine shop breaker trips when lathe and kiln run together",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 48, "active": 25,
+    "fields": {"Effort": 3, "Sector": "Workshop"},
+    "comments": [{"by": "dae", "at": 25, "text": "Kiln in the morning, lathe in the afternoon. There's a note on the door."}]
+  },
+  {
+    "key": "power-cell-swap",
+    "name": "Replace two weak cells in battery bank B",
+    "labels": ["machines", "supplies"],
+    "people": ["ingrid"],
+    "created": 60, "active": 33,
+    "fields": {"Effort": 3, "Sector": "South"},
+    "from": "waiting"
+  },
+  {
+    "key": "power-socket-map",
+    "name": "Map of every socket, with the ones that lie",
+    "desc": "Eleven sockets in Dome 2 are labelled with the wrong circuit. We found out by switching off the wrong circuit.",
+    "people": ["bo"],
+    "created": 85, "active": 54,
+    "fields": {"Effort": 2, "Sector": "Dome 2"}
+  },
+  {
+    "key": "power-night-budget",
+    "name": "Energy budget for the long lunar night",
+    "desc": "Fourteen days without sun. The reactor carries the base load, batteries the peaks. Aim: no kiln, no laundry after 20:00, grow lights at 80%.",
+    "labels": ["safety"],
+    "people": ["teo", "mina"],
+    "created": 167, "active": 94,
+    "fields": {"Effort": 5}
+  },
+  {
+    "key": "power-reactor-check",
+    "name": "Quarterly reactor check, boring as always",
+    "labels": ["safety", "machines"],
+    "people": ["ingrid"],
+    "created": 129, "active": 113, "due": -115, "due_done": true,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true},
+    "comments": [{"by": "ingrid", "at": 113, "text": "Everything nominal. I brought a book and finished it."}]
+  },
+  {
+    "key": "power-bike-generator",
+    "name": "Exercise bikes that charge something",
+    "labels": ["nice to have", "people"],
+    "people": ["omar"],
+    "created": 254, "active": 149,
+    "comments": [{"by": "teo", "at": 170, "text": "An hour of pedalling makes one pot of tea. I still support it."}],
+    "from": "someday"
+  },
+  {
+    "key": "power-spare-inverter",
+    "name": "Spare inverter",
+    "labels": ["supplies"],
+    "created": 196, "active": 130
+  },
+  {
+    "key": "power-corridor-lights",
+    "name": "Motion sensors for the corridor lights",
+    "desc": "Fitted everywhere. The cat has worked out how to switch on the whole north corridor at four in the morning.",
+    "people": ["bo"],
+    "created": 274, "active": 219,
+    "archived": true
+  }
+]

@@ -1,0 +1,154 @@
+[
+  {
+    "key": "airlock-loss",
+    "name": "We lose 0.3 kPa every night and it comes from airlock B",
+    "desc": "Small, steady, always the same corner. Closing the inner door of airlock B stops it, so the leak is at the outer seal: {{airlock-hiss}}.\n\n| Night | Airlock B in use | Loss (kPa) |\n|---|---|---|\n| 1 | yes | 0.31 |\n| 2 | yes | 0.33 |\n| 3 | inner door shut | 0.02 |\n| 4 | yes | 0.34 |\n\nNobody is in danger, we top up from the reserve. The proper fix is the new gasket ({{airlock-gasket}}). Until then, please use airlock A ({{airlock-reroute}}).",
+    "labels": ["safety", "waiting"],
+    "people": ["omar", "ingrid"],
+    "created": 21, "active": 1,
+    "fields": {"Effort": 3, "Sector": "North"},
+    "checklists": [{"name": "Track it down", "items": ["[x] Log pressure for four nights", "[x] Close inner door and compare", "[x] Soap test on the inner seal", "Repeat after the gasket is in"]}],
+    "comments": [
+      {"by": "omar", "at": 17, "text": "Same dip at the same hour. The night shift goes out through B at 02:00."},
+      {"by": "ingrid", "at": 16, "text": "That was me. Going through A from now on."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "dash-air-tile",
+    "name": "Air tile for the new dashboard: what should it show?",
+    "desc": "The old one shows fourteen numbers and a small unexplained triangle. For {{dash-rewrite}} we want four:\n\n1. Pressure per dome\n2. Oxygen\n3. Carbon dioxide\n4. Hours of reserve\n\nGreen, amber, red. No triangle.",
+    "labels": ["machines"],
+    "people": ["omar", "bo"],
+    "created": 39, "active": 4, "due": 12,
+    "fields": {"Effort": 3},
+    "comments": [
+      {"by": "bo", "at": 13, "text": "First version is up on the test screen. Is 41.2 hours of reserve right?"},
+      {"by": "omar", "at": 12, "text": "Right, and calming. Keep it big."},
+      {"by": "teo", "at": 4, "text": "I miss the triangle."}
+    ]
+  },
+  {
+    "key": "cat-filters",
+    "name": "Air filters in Dome 2 are mostly cat",
+    "desc": "Pulled 60 grams of fur out of intake 5. The filters are rated for dust, not for Captain Whiskers. Coarse mesh in front, brush the cat twice a week, and move the warm blanket away from the vent.",
+    "labels": ["machines", "nice to have"],
+    "people": ["omar"],
+    "created": 64, "active": 6,
+    "fields": {"Effort": 2, "Sector": "Dome 2"},
+    "checklists": [{"name": "Less fur in the air", "items": ["[x] Clean intake 5", "[x] Cut coarse mesh for intakes 4 to 6", "Fit the mesh", "Brushing rota"]}],
+    "comments": [
+      {"by": "wren", "at": 31, "text": "The school would like the fur. For a project. I didn't ask."},
+      {"by": "omar", "at": 30, "text": "Gladly. There's a bag."}
+    ],
+    "from": "repairs"
+  },
+  {
+    "key": "air-co2-school",
+    "name": "Classroom CO2 climbs over 1200 ppm by lunchtime",
+    "desc": "Nine children and one vent. Open the second damper and move the plant shelf away from the intake.",
+    "labels": ["safety", "people"],
+    "people": ["wren", "omar"],
+    "created": 18, "active": 3, "due": 1,
+    "fields": {"Effort": 2, "Sector": "Dome 2"},
+    "comments": [{"by": "wren", "at": 8, "text": "They have learned the word \"ppm\" and now report it hourly."}]
+  },
+  {
+    "key": "air-storm-sealing",
+    "name": "Test the shelter's own air supply for a full night",
+    "desc": "Forty-one people for 14 hours. Run scrubbers 1 and 2 at full load with the main ducts closed, and log CO2 every half hour. Needed before {{storm-plan}}.",
+    "labels": ["safety", "urgent"],
+    "people": ["omar"],
+    "created": 7, "active": 0, "due": 4,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "from": "drills"
+  },
+  {
+    "key": "air-scrubber-3",
+    "name": "Scrubber 3 bed is tired, regenerate or replace",
+    "labels": ["machines"],
+    "people": ["ingrid"],
+    "created": 43, "active": 18,
+    "fields": {"Effort": 5, "Sector": "South"}
+  },
+  {
+    "key": "air-oxygen-candles",
+    "name": "Count the emergency oxygen candles",
+    "desc": "Should be 48. Check the date on every tin, not just the front row.",
+    "labels": ["safety", "supplies"],
+    "people": ["teo"],
+    "created": 29, "active": 20, "due": -20, "due_done": true
+  },
+  {
+    "key": "air-smell-corridor",
+    "name": "South corridor smells of warm socks",
+    "people": ["jules"],
+    "created": 35, "active": 26,
+    "comments": [
+      {"by": "jules", "at": 33, "text": "Update: it was warm socks. Someone is drying them on duct 9."},
+      {"by": "teo", "at": 26, "text": "It is a very good duct."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "air-dome4-ducts",
+    "name": "Ducts for Dome 4, sizes and routes",
+    "desc": "Two trunk lines at 400 mm, a balancing damper at each quarter. They have to be in place before the inner lining goes up, so check dates against {{dome4-schedule}}.",
+    "labels": ["machines"],
+    "people": ["ingrid"],
+    "created": 92, "active": 45, "due": 30,
+    "fields": {"Effort": 8, "Sector": "Dome 4"}
+  },
+  {
+    "key": "air-dome4-leak-test",
+    "name": "Plan the first pressure hold for Dome 4",
+    "labels": ["safety"],
+    "people": ["omar", "ingrid"],
+    "created": 71, "active": 39,
+    "fields": {"Effort": 5, "Sector": "Dome 4", "Needs suit": true}
+  },
+  {
+    "key": "air-humidity",
+    "name": "Dome 1 too humid at night, windows dripping",
+    "desc": "The greenhouse breathes out more water than the condensers can take. Raise the fan speed between 22:00 and 06:00.",
+    "labels": ["growing"],
+    "people": ["kofi"],
+    "created": 139, "active": 98,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "air-fan-bearing",
+    "name": "Fan 7 squeals on start-up",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 157, "active": 121,
+    "fields": {"Effort": 1, "Sector": "Workshop"}
+  },
+  {
+    "key": "air-nitrogen",
+    "name": "Nitrogen reserve down to five months",
+    "desc": "We make our own oxygen but not our own nitrogen. Every little leak costs some. Order two bottles per flight until we're back at nine months.",
+    "labels": ["supplies", "waiting"],
+    "people": ["mina"],
+    "created": 201, "active": 109
+  },
+  {
+    "key": "air-dust-monitor",
+    "name": "Fine dust monitor by airlock A",
+    "desc": "Moon dust is sharp and gets everywhere, lungs included. One sensor at knee height, one at head height, and a sticky mat on the floor.",
+    "labels": ["safety", "science"],
+    "people": ["sana"],
+    "created": 242, "active": 146,
+    "fields": {"Effort": 3, "Sector": "North"}
+  },
+  {
+    "key": "air-alarm-tone",
+    "name": "Pressure alarm sounds exactly like the bread oven",
+    "desc": "Changed the alarm. The oven was here first.",
+    "labels": ["safety"],
+    "people": ["bo"],
+    "created": 318, "active": 291,
+    "archived": true,
+    "comments": [{"by": "lucia", "at": 300, "text": "Twice now I have evacuated a loaf."}]
+  }
+]

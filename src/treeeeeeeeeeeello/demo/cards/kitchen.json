@@ -1,0 +1,169 @@
+[
+  {
+    "key": "algae-menu",
+    "name": "Menu without salad until the lettuce recovers",
+    "desc": "The greenhouse can give us eleven heads this week, not sixty ({{algae-lettuce}}). The clinic wants iron on every plate ({{algae-iron}}), so:\n\n| Day | Instead of salad | Iron from |\n|---|---|---|\n| Mon | Warm lentils, pickled onion | lentils |\n| Wed | White beans, basil, lemon | beans |\n| Fri | Bean sprouts, sesame | sesame, sprouts |\n| Sun | Whatever is still green | hope |\n\nServe something with vitamin C next to it, it helps the iron go in.",
+    "labels": ["growing", "people"],
+    "people": ["lucia"],
+    "created": 12, "active": 1, "due": 2,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "comments": [
+      {"by": "lucia", "at": 9, "text": "Lentil day went well. Second lentil day went quieter."},
+      {"by": "sana", "at": 8, "text": "From the clinic: thank you, please keep going."},
+      {"by": "omar", "at": 4, "text": "I dreamed about a cucumber."}
+    ],
+    "from": "week"
+  },
+  {
+    "key": "lantern-dumplings",
+    "name": "600 dumplings for Lantern Night",
+    "desc": "Forty-one of us plus guests ({{lantern-guests}}), about ten each, and some people are not honest about ten.\n\n- **Filling:** cabbage, mushroom, ginger, tofu\n- **Folding:** three evenings, eight people, music\n- **Freezing:** flat on trays, bagged by fifty\n\nRecipe attached. The overall plan is {{lantern-plan}}, the money is {{lantern-budget}}.",
+    "labels": ["people", "supplies"],
+    "people": ["lucia", "wren"],
+    "created": 44, "active": 2, "due": 22,
+    "fields": {"Effort": 8, "Sector": "Dome 2"},
+    "checklists": [{"name": "Dumpling logistics", "items": ["[x] Test batch of 40", "[x] Reserve 9 kg of flour", "[x] Borrow every tray in the colony", "Folding evening one", "Folding evening two", "Folding evening three", "Clear freezer shelf 2"]}],
+    "comments": [
+      {"by": "wren", "at": 20, "text": "Test batch: 40 made, 40 gone in six minutes. Is that data?"},
+      {"by": "lucia", "at": 19, "text": "That is excellent data."},
+      {"by": "jules", "at": 2, "text": "Signed up for all three folding evenings. My pleats are improving."}
+    ],
+    "attachments": ["dumpling-recipe.md"]
+  },
+  {
+    "key": "kitchen-oven-timer",
+    "name": "Oven two stops ten minutes early, every time",
+    "desc": "The timer says done, the bread says otherwise. Until it's fixed: set it ten minutes long and trust your nose.",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 23, "active": 6,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "comments": [{"by": "dae", "at": 6, "text": "It's the relay, not the timer. Printing a bracket for a new one."}],
+    "from": "repairs"
+  },
+  {
+    "key": "kitchen-storm-meals",
+    "name": "Cold supper for 41 in the storm shelter",
+    "desc": "No cooking under Dome 1 that night, only a kettle. Flatbread, bean spread, pickles, oat bars, a lot of tea. Pack it the afternoon before. Headcount follows {{storm-plan}}, and people will want snacks for {{storm-movie}}.",
+    "labels": ["safety", "people"],
+    "people": ["lucia", "omar"],
+    "created": 6, "active": 0, "due": 8,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "checklists": [{"name": "Pack", "items": ["Flatbread, 90 pieces", "Bean spread, 6 tubs", "Pickles", "Oat bars", "[x] Tea and two kettles", "Allergy boxes, labelled"]}]
+  },
+  {
+    "key": "kitchen-sourdough",
+    "name": "Feed the sourdough starter (yes, on weekends too)",
+    "desc": "Equal weights of flour and water, morning and evening. It's in the jar marked DO NOT CLEAN.",
+    "people": ["jules"],
+    "created": 190, "active": 5,
+    "comments": [
+      {"by": "jules", "at": 40, "text": "Somebody cleaned the jar."},
+      {"by": "lucia", "at": 40, "text": "Backup starter is in the freezer. There is always a backup starter."}
+    ]
+  },
+  {
+    "key": "kitchen-pesto",
+    "name": "Turn nine kilos of basil into pesto",
+    "desc": "Freeze it in ice cube trays. Sunflower seeds instead of pine nuts. The source of the problem: {{greenhouse-basil}}.",
+    "labels": ["growing"],
+    "people": ["lucia"],
+    "created": 15, "active": 11,
+    "fields": {"Effort": 2}
+  },
+  {
+    "key": "kitchen-coffee",
+    "name": "Coffee ration drops to two cups a day",
+    "desc": "We have 11 kg left and the next cargo is weeks away. Two cups each until then. Decaf is unlimited, for whatever that is worth to you.",
+    "labels": ["supplies", "waiting"],
+    "people": ["mina"],
+    "created": 31, "active": 16,
+    "comments": [
+      {"by": "bo", "at": 30, "text": "Is there an appeals process?"},
+      {"by": "mina", "at": 30, "text": "There is. It's decaf."}
+    ],
+    "from": "stores"
+  },
+  {
+    "key": "kitchen-dishwasher",
+    "name": "Dishwasher leaves a white film on the glasses",
+    "labels": ["machines"],
+    "people": ["priya"],
+    "created": 49, "active": 22,
+    "fields": {"Effort": 1, "Sector": "Dome 1"},
+    "comments": [{"by": "priya", "at": 22, "text": "Hard water. Add a spoon of citric acid to the rinse."}]
+  },
+  {
+    "key": "kitchen-allergy-chart",
+    "name": "Redo the allergy chart on the serving hatch",
+    "labels": ["safety", "people"],
+    "people": ["sana"],
+    "created": 38, "active": 27, "due": -25, "due_done": true,
+    "fields": {"Effort": 1}
+  },
+  {
+    "key": "kitchen-freezer-inventory",
+    "name": "Find out what is in freezer three",
+    "desc": "Known: peas. Suspected: soup. There is also a box labelled \"ask Teo\" and Teo doesn't know.",
+    "labels": ["supplies"],
+    "people": ["teo", "omar"],
+    "created": 67, "active": 35,
+    "checklists": [{"name": "Shelves", "items": ["[x] Top shelf, all peas", "[x] Middle shelf, more peas", "Bottom shelf", "The box"]}]
+  },
+  {
+    "key": "kitchen-tofu-press",
+    "name": "Second tofu press, so we stop using the geology samples as weights",
+    "labels": ["machines", "nice to have"],
+    "people": ["dae"],
+    "created": 83, "active": 51,
+    "fields": {"Effort": 2, "Sector": "Workshop"}
+  },
+  {
+    "key": "kitchen-knives",
+    "name": "Sharpen the knives",
+    "created": 57, "active": 43,
+    "people": ["ingrid"]
+  },
+  {
+    "key": "kitchen-spice-order",
+    "name": "Spice list for the next Earth order",
+    "desc": "Cumin, smoked paprika, star anise, white pepper. Everything weighs almost nothing and changes everything. Goes to {{lantern-budget}} only if the festival needs it early.",
+    "labels": ["supplies"],
+    "people": ["lucia"],
+    "created": 142, "active": 95
+  },
+  {
+    "key": "kitchen-guest-cooks",
+    "name": "Guest cook evenings, once a month",
+    "desc": "Anyone can cook for everyone, once. The kitchen crew chops, washes up and doesn't comment on the seasoning.",
+    "labels": ["people", "nice to have"],
+    "people": ["wren"],
+    "created": 236, "active": 112,
+    "comments": [{"by": "kofi", "at": 160, "text": "Putting my name down for groundnut stew. Bring bread."}],
+    "from": "someday"
+  },
+  {
+    "key": "kitchen-low-gravity-soup",
+    "name": "Soup bowls with a higher rim",
+    "desc": "Soup climbs the side of the bowl if you set it down with any enthusiasm. Rim up by 15 mm, base a bit heavier. Prototype in clay first.",
+    "labels": ["nice to have"],
+    "people": ["jules"],
+    "created": 268, "active": 154,
+    "fields": {"Effort": 3, "Sector": "Workshop"}
+  },
+  {
+    "key": "kitchen-extractor-fan",
+    "name": "Extractor fan hood full of grease, clean the filter",
+    "labels": ["safety", "machines"],
+    "people": ["omar"],
+    "created": 171, "active": 125,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "kitchen-cat-counter",
+    "name": "No cats on the pastry counter, a sign and a policy",
+    "desc": "The sign is up. The policy was read aloud to the Captain, who yawned.",
+    "created": 205, "active": 183,
+    "archived": true
+  }
+]

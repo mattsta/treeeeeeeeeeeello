@@ -1,0 +1,21 @@
+[
+  {"key": "biscuit-dust", "name": "Dust from the brick yard gets into everything with wheels",
+   "desc": "The sieve throws fine dust about three metres, and the rover track runs two metres away. That is how {{biscuit-wheel}} happened.\n\nPlan: move the track, put a skirt round the sieve, and sweep the loading spot after each shift.", "labels": ["outside", "machines"], "people": ["wren", "bo"], "created": 16, "active": 3, "due": 10, "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true},
+   "checklists": [{"name": "Less dust", "items": ["[x] Measure how far it flies", "[x] Mark a new track with pegs", "Skirt round the sieve", "Sweep the loading spot"]}],
+   "comments": [{"by": "wren", "at": 13, "text": "Left white cards on the ground overnight. The farthest grey one was 3.1 metres out."}, {"by": "bo", "at": 12, "text": "So the bearing never stood a chance."}]},
+  {"key": "dome4-bricks", "name": "2,400 bricks for Dome 4",
+   "desc": "Sintered regolith, 30 x 15 x 10 cm. The kiln makes 80 a day when it behaves.\n\n| Batch | Bricks | State |\n|---|---|---|\n| 1 to 19 | 1,520 | in the wall or on site |\n| 20 to 27 | 640 | cured, stacked, waiting for a lift |\n| 28 to 30 | 240 | in the kiln this week |\n\nHauling is stuck on {{biscuit-bricks}}. The dates are in {{dome4-schedule}}.",
+   "labels": ["outside"], "people": ["wren", "omar"], "created": 135, "active": 1, "due": 6, "fields": {"Effort": 8, "Sector": "Outside"},
+   "comments": [{"by": "omar", "at": 20, "text": "Batch 19 is beautiful. I would live in batch 19."}, {"by": "wren", "at": 1, "text": "Batch 28 is in the kiln. After this it is only spares."}]},
+  {"key": "regolith-kiln-element", "name": "Kiln heating element 3 glows only halfway", "desc": "Back row bricks come out crumbly because that corner stays 90 degrees too cool. Swapped the front and back trays for now.", "labels": ["machines"], "people": ["ingrid", "wren"], "created": 21, "active": 5, "fields": {"Effort": 3, "Sector": "Outside"}, "from": "repairs"},
+  {"key": "regolith-sieve-mesh", "name": "Sieve mesh torn again", "labels": ["machines"], "people": ["bo"], "created": 29, "active": 18},
+  {"key": "regolith-crush-test", "name": "Crush one brick from every batch", "desc": "Minimum 25 MPa. Write the number on the batch tag, then on the sheet.", "labels": ["science", "safety"], "people": ["wren"], "created": 126, "active": 14,
+   "comments": [{"by": "teo", "at": 33, "text": "May I press the button?"}, {"by": "wren", "at": 32, "text": "Everyone may press the button once."}]},
+  {"key": "regolith-oxygen-trial", "name": "Oxygen from hot regolith, second trial", "desc": "The first trial gave 40 grams from 5 kg of ilmenite-rich soil. This time with a slower ramp and a better cold trap.", "labels": ["science"], "people": ["wren", "teo"], "created": 94, "active": 37, "due": 21, "fields": {"Effort": 8, "Sector": "Workshop"}},
+  {"key": "regolith-scoop-teeth", "name": "New teeth for the digging scoop", "labels": ["machines", "outside"], "people": ["bo"], "created": 73, "active": 45, "from": "inbox"},
+  {"key": "regolith-glass", "name": "Glass beads from the kiln slag", "desc": "Green, bubbly, surprisingly pretty. The school wants a bag for necklaces.", "labels": ["nice to have"], "people": ["lucia"], "created": 151, "active": 99},
+  {"key": "regolith-paving", "name": "Pave the path from the workshop to airlock A with reject bricks", "labels": ["outside"], "people": ["omar"], "created": 203, "active": 112},
+  {"key": "regolith-magnet", "name": "Try a magnet drum to pull iron grains out of the soil", "labels": ["science"], "created": 248, "active": 157, "people": ["wren"]},
+  {"key": "regolith-berm", "name": "Berm north of the landing pad has slumped", "labels": ["outside"], "created": 167, "active": 94, "fields": {"Effort": 3, "Sector": "North", "Needs suit": true}},
+  {"key": "regolith-pit-two", "name": "Survey a second digging pit", "created": 322, "active": 230, "archived": true}
+]

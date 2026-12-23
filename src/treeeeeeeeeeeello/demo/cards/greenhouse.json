@@ -1,0 +1,245 @@
+[
+  {
+    "key": "algae-lettuce",
+    "name": "Lettuce leaves going yellow in racks 4 to 9",
+    "desc": "Yellow between the veins, green along them, youngest leaves first. That is **iron deficiency**, and it started two days after {{algae-tank3}}.\n\nThe iron is in the water, but at this pH the roots can't take it up:\n\n| Rack | pH | Iron (mg/L) | Leaves |\n|---|---|---|---|\n| 3 | 6.1 | 2.4 | fine |\n| 4 | 7.4 | 0.9 | pale |\n| 7 | 7.8 | 0.4 | yellow |\n| 9 | 7.9 | 0.3 | very yellow |\n\nWe need more chelate ({{algae-chelate}}) and the kitchen needs a plan without salad ({{algae-menu}}). My notes are attached.",
+    "labels": ["urgent", "growing"],
+    "people": ["kofi", "priya"],
+    "created": 14, "active": 0, "due": 3,
+    "fields": {"Effort": 5, "Sector": "Dome 1"},
+    "checklists": [{"name": "Save the lettuce", "items": ["[x] Move racks 4 to 9 onto fresh water", "[x] Bring nutrient pH down to 6.2", "[x] Foliar iron spray, first round", "Foliar iron spray, second round", "Pull the plants that won't recover", "Resow racks 7 and 9"]}],
+    "comments": [
+      {"by": "kofi", "at": 11, "text": "Rack 9 looks like a bowl of lemons. Moving everything to fresh water tonight."},
+      {"by": "lucia", "at": 10, "text": "How many heads can I count on this week?"},
+      {"by": "kofi", "at": 10, "text": "Eleven. Please be gentle with them."},
+      {"by": "priya", "at": 2, "text": "New leaves on rack 4 are coming in green. Old ones will stay yellow, that's normal."}
+    ],
+    "attachments": ["greenhouse-notes.md"],
+    "from": "inbox"
+  },
+  {
+    "key": "dome4-strawberries",
+    "name": "Strawberries for Dome 4: varieties, racks, bees or no bees",
+    "desc": "Dome 4 gives us forty square metres and I am spending ten of them on strawberries. Planting depends on {{dome4-schedule}} and on warm floors, see {{dome4-heating}}.\n\n1. Two everbearing varieties, 60 runners each\n2. Vertical gutters, so nobody has to kneel\n3. Pollination by hand with soft brushes, at least the first season\n\nRunners are growing in {{greenhouse-runners}}.",
+    "labels": ["growing", "nice to have"],
+    "people": ["kofi"],
+    "created": 122, "active": 5, "due": 48,
+    "fields": {"Effort": 8, "Sector": "Dome 4"},
+    "checklists": [{"name": "Before the first plant goes in", "items": ["[x] Choose varieties", "[x] Draw the gutter layout", "Agree on water supply with the loop team", "Test one gutter in Dome 1", "Floor at 16 degrees for a full week"]}],
+    "comments": [
+      {"by": "wren", "at": 30, "text": "The school volunteers for hand pollination. All of them. Loudly."},
+      {"by": "kofi", "at": 28, "text": "Accepted. Bring clean paintbrushes."}
+    ],
+    "from": "someday"
+  },
+  {
+    "key": "greenhouse-runners",
+    "name": "Root 120 strawberry runners in the nursery corner",
+    "labels": ["growing"],
+    "people": ["kofi"],
+    "created": 41, "active": 6,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "comments": [{"by": "kofi", "at": 6, "text": "84 rooted so far. The rest are thinking about it."}]
+  },
+  {
+    "key": "greenhouse-tomato-pollination",
+    "name": "Tomato flowers dropping before they set fruit",
+    "desc": "Humidity sits at 84% overnight, so the pollen clumps. Try the electric toothbrush on each flower truss mid-morning, and more airflow from the fan by row C.",
+    "labels": ["growing"],
+    "people": ["ingrid"],
+    "created": 27, "active": 3,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "comments": [
+      {"by": "ingrid", "at": 12, "text": "Toothbrush works. I feel ridiculous. We have fruit."},
+      {"by": "kofi", "at": 11, "text": "Whose toothbrush?"},
+      {"by": "ingrid", "at": 11, "text": "A new one. Mostly new."}
+    ]
+  },
+  {
+    "key": "greenhouse-resow",
+    "name": "Resow lettuce and spinach in racks 7 and 9",
+    "desc": "Fast varieties only: 28 days from seed to salad. Wait until the pH has held at 6.2 for three days, or we grow yellow leaves twice. Depends on {{algae-lettuce}}.",
+    "labels": ["growing", "waiting"],
+    "people": ["kofi"],
+    "created": 8, "active": 1, "due": 5,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "greenhouse-ph-probes",
+    "name": "Calibrate the pH probes in all twelve nutrient trays",
+    "desc": "Use the 4.0 and 7.0 buffer sachets. Rinse between trays. Probe 8 drifts, so do it twice and write down both numbers.",
+    "labels": ["growing", "machines"],
+    "people": ["priya"],
+    "created": 12, "active": 2, "due": -2, "due_done": true,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "checklists": [{"name": "Trays", "items": ["[x] 1 to 4", "[x] 5 to 8", "[x] 9 to 12", "[x] Probe 8 again"]}],
+    "from": "week"
+  },
+  {
+    "key": "greenhouse-storm-lights",
+    "name": "Which grow lights can go dark on storm night?",
+    "desc": "Batteries need the margin ({{storm-batteries}}). Lettuce and herbs can sleep through 14 hours of darkness. Seedlings can't. Suggested split: leave the nursery at 30%, everything else off.",
+    "labels": ["growing", "safety"],
+    "people": ["kofi", "teo"],
+    "created": 5, "active": 1, "due": 7,
+    "fields": {"Effort": 1, "Sector": "Dome 1"},
+    "comments": [{"by": "teo", "at": 3, "text": "That saves about 38 kWh. I could kiss a lettuce."}]
+  },
+  {
+    "key": "greenhouse-basil",
+    "name": "Too much basil",
+    "desc": "Nine kilos, and it has started to flower. Take some. Take some for a friend.",
+    "labels": ["growing"],
+    "created": 19, "active": 9,
+    "comments": [{"by": "lucia", "at": 15, "text": "Sending two people with crates. Pesto on Thursday."}]
+  },
+  {
+    "key": "greenhouse-potato-blight",
+    "name": "Brown spots on potato leaves, row F",
+    "desc": "Could be early blight, could be splashed fertiliser. Leaf samples are with the lab. Until we know: gloves in row F, and don't carry pruning shears between rows.",
+    "labels": ["growing", "science"],
+    "people": ["sana"],
+    "created": 33, "active": 21,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "comments": [
+      {"by": "sana", "at": 26, "text": "Not blight. Magnesium salts drying on the leaf."},
+      {"by": "kofi", "at": 26, "text": "Best news of the week. Unquarantining the potatoes."}
+    ]
+  },
+  {
+    "key": "greenhouse-compost",
+    "name": "Compost bin 2 is too wet and smells of regret",
+    "desc": "Add shredded packing paper, turn twice a day, keep it above 50 degrees at the core.",
+    "labels": ["growing"],
+    "people": ["jules"],
+    "created": 58, "active": 24,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "from": "repairs"
+  },
+  {
+    "key": "greenhouse-led-panel",
+    "name": "Replace flickering LED panel above the bean trellis",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 46, "active": 32,
+    "fields": {"Effort": 1, "Sector": "Dome 1"},
+    "from": "repairs"
+  },
+  {
+    "key": "greenhouse-seed-vault",
+    "name": "Seed library count: what we have, what still germinates",
+    "desc": "Ten seeds per packet on damp paper, count sprouts after a week. Anything under 60% goes on the order list for Earth.",
+    "labels": ["growing", "supplies"],
+    "people": ["wren"],
+    "created": 74, "active": 40,
+    "fields": {"Effort": 3},
+    "checklists": [{"name": "Tested", "items": ["[x] Lettuce, four kinds", "[x] Beans", "[x] Tomatoes", "[x] Radish", "Peppers", "Carrots", "Herbs"]}]
+  },
+  {
+    "key": "greenhouse-lantern-flowers",
+    "name": "Marigolds and nasturtiums for the Lantern Night tables",
+    "desc": "Forty small pots, in flower by the festival. The nasturtiums are edible, so tell people, or don't. Schedule is in {{lantern-plan}}.",
+    "labels": ["growing", "people"],
+    "people": ["wren"],
+    "created": 36, "active": 14, "due": 24,
+    "fields": {"Effort": 2, "Sector": "Dome 2"}
+  },
+  {
+    "key": "greenhouse-cat-seedlings",
+    "name": "Cat keeps sleeping in the seedling trays",
+    "desc": "Warm, soft, damp: from a cat's point of view these are beds. We lost 30 leeks. Build a mesh lid, and put a decoy tray of cat grass by the door.",
+    "labels": ["growing"],
+    "people": ["bo"],
+    "created": 88, "active": 47,
+    "comments": [
+      {"by": "bo", "at": 60, "text": "Decoy tray installed. The Captain now sleeps in the decoy and eats the leeks."},
+      {"by": "wren", "at": 59, "text": "So we need the lid."}
+    ]
+  },
+  {
+    "key": "greenhouse-harvest-rota",
+    "name": "Harvest rota needs two more people on early shift",
+    "labels": ["people", "growing"],
+    "people": ["mina"],
+    "created": 52, "active": 29,
+    "from": "inbox"
+  },
+  {
+    "key": "greenhouse-irrigation-drip",
+    "name": "Drip lines clogging with mineral scale, rows A to D",
+    "desc": "Flush with weak citric acid, 20 minutes, then clean water until the pH strip agrees. Fit a finer filter upstream so we don't do this every month.",
+    "labels": ["growing", "machines"],
+    "people": ["priya"],
+    "created": 131, "active": 96,
+    "fields": {"Effort": 3, "Sector": "Dome 1"}
+  },
+  {
+    "key": "greenhouse-mushrooms",
+    "name": "Oyster mushrooms on coffee grounds",
+    "desc": "The kitchen makes four kilos of spent coffee grounds a week. Mushrooms would like them. Needs a dark, humid cupboard and somebody who won't open the door to check.",
+    "labels": ["growing", "nice to have"],
+    "people": ["omar"],
+    "created": 163, "active": 108,
+    "fields": {"Effort": 3},
+    "comments": [{"by": "omar", "at": 120, "text": "First flush: 600 grams. I opened the door only six times."}]
+  },
+  {
+    "key": "greenhouse-soil-regolith",
+    "name": "Can radishes grow in washed regolith?",
+    "desc": "Three trays: pure washed regolith, half and half with compost, compost only. Same seed, same water, same light. Measure root weight at 30 days.",
+    "labels": ["growing", "science"],
+    "people": ["kofi", "sana"],
+    "created": 214, "active": 141,
+    "fields": {"Effort": 5, "Sector": "Dome 1"},
+    "comments": [{"by": "sana", "at": 150, "text": "Half and half did best. Pure regolith gave us one radish the size of a pea. We named it."}],
+    "from": "someday"
+  },
+  {
+    "key": "greenhouse-wheat",
+    "name": "Dwarf wheat trial, second generation",
+    "labels": ["growing", "science"],
+    "people": ["ingrid"],
+    "created": 247, "active": 118,
+    "fields": {"Effort": 5, "Sector": "Dome 2"}
+  },
+  {
+    "key": "greenhouse-herb-spiral",
+    "name": "Herb wall by the Dome 2 stairs",
+    "desc": "Mint, thyme, chives, something nobody can identify. Pick freely, but leave the bottom third of the plant.",
+    "labels": ["growing", "nice to have"],
+    "created": 288, "active": 172,
+    "fields": {"Sector": "Dome 2"}
+  },
+  {
+    "key": "greenhouse-bee-question",
+    "name": "Ask Earth about bumblebees one more time",
+    "labels": ["growing", "waiting"],
+    "people": ["kofi"],
+    "created": 305, "active": 193,
+    "comments": [{"by": "kofi", "at": 193, "text": "Third polite no. Something about bees and airlocks."}]
+  },
+  {
+    "key": "greenhouse-apple-tree",
+    "name": "The apple tree is eleven centimetres tall now",
+    "desc": "Growing it from a pip somebody brought up in a sock. No fruit for years, if ever. Please stop measuring it daily, it needs peace.",
+    "labels": ["growing"],
+    "people": ["lucia"],
+    "created": 352, "active": 101
+  },
+  {
+    "key": "greenhouse-labels",
+    "name": "Waterproof plant labels",
+    "created": 176, "active": 134,
+    "labels": ["supplies"]
+  },
+  {
+    "key": "greenhouse-hydro-pump-old",
+    "name": "Swap the old nutrient pump for the quiet one",
+    "desc": "Done, and the greenhouse is now a place where you can hear yourself water things.",
+    "labels": ["machines", "growing"],
+    "people": ["dae"],
+    "created": 233, "active": 187, "due": -190, "due_done": true,
+    "archived": true,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  }
+]

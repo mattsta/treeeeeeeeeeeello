@@ -1,0 +1,134 @@
+[
+  {
+    "key": "algae-tank3",
+    "name": "Tank 3 is green and it is not supposed to be",
+    "desc": "Algae bloom, first seen on the night shift. The water is **safe after filtering**, but the nutrient return line runs through this tank, so whatever grows here ends up in the greenhouse.\n\n- Light leak at the inspection hatch (someone left it open)\n- Return line pH is 7.9, should be 6.2\n\nThe greenhouse side of this: {{algae-lettuce}}. The sensor that should have warned us: {{algae-sensor}}.",
+    "labels": ["urgent", "growing"],
+    "people": ["priya", "mina"],
+    "created": 16, "active": 0, "due": 2,
+    "fields": {"Effort": 5, "Sector": "Dome 1"},
+    "checklists": [{"name": "Clear the bloom", "items": ["[x] Close and tape the hatch", "[x] Isolate the return line", "[x] First flush", "UV lamp for 48 hours", "Second flush", "Test pH three days in a row"]}],
+    "comments": [
+      {"by": "priya", "at": 14, "text": "It smells like a pond. I kind of miss ponds."},
+      {"by": "mina", "at": 9, "text": "First flush done. Still green, but a more hopeful green."}
+    ],
+    "attachments": ["tank3-readings.md"],
+    "from": "inbox"
+  },
+  {
+    "key": "water-uv-lamp",
+    "name": "UV lamp for tank 3, borrow the spare from tank 1",
+    "desc": "Lower it on the cable, never by the cord. Lamp **off** before anyone opens the hatch. 48 hours without a break, then a sample to the lab.",
+    "labels": ["machines", "safety"],
+    "people": ["priya"],
+    "created": 9, "active": 1, "due": 1,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "comments": [{"by": "dae", "at": 5, "text": "Made a bracket so it hangs in the middle and not against the wall."}],
+    "from": "week"
+  },
+  {
+    "key": "water-return-valve",
+    "name": "One-way valve on the nutrient return line",
+    "desc": "So that the next bloom stays in its own tank. Goes between the greenhouse drain and tank 3, with a bypass for cleaning. Background: {{algae-tank3}}.",
+    "labels": ["machines", "growing"],
+    "people": ["dae", "priya"],
+    "created": 13, "active": 4, "due": 9,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "checklists": [{"name": "Fit the valve", "items": ["[x] Measure the pipe", "[x] Print the housing", "Pressure test on the bench", "Drain the line", "Fit and check for drips"]}]
+  },
+  {
+    "key": "water-storm-reserve",
+    "name": "Fill the shelter tank before the storm, 400 litres",
+    "desc": "Three litres a head for drinking, the rest for washing and tea. Mostly tea. Check the hand pump works without power. Part of {{storm-plan}}.",
+    "labels": ["safety"],
+    "people": ["priya", "omar"],
+    "created": 6, "active": 2, "due": 7,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "water-filter-swap",
+    "name": "Swap carbon filters on the drinking water line",
+    "labels": ["supplies"],
+    "people": ["omar"],
+    "created": 34, "active": 12,
+    "fields": {"Effort": 1, "Sector": "Dome 2"},
+    "comments": [
+      {"by": "omar", "at": 18, "text": "Four filters left in stores. That's two swaps."},
+      {"by": "mina", "at": 17, "text": "Adding a box to the next order."}
+    ]
+  },
+  {
+    "key": "water-meter-dome2",
+    "name": "Dome 2 meter says we use 900 litres a night",
+    "desc": "We don't. Either the meter counts twice or there is a leak under the laundry. Close the laundry valve overnight and compare:\n\n```\nvalve open    22:00  41 208 L\nvalve open    06:00  42 110 L\nvalve closed  22:00  43 377 L\nvalve closed  06:00  ?\n```",
+    "labels": ["machines"],
+    "people": ["bo"],
+    "created": 25, "active": 15,
+    "fields": {"Effort": 2, "Sector": "Dome 2"},
+    "from": "inbox"
+  },
+  {
+    "key": "water-shower-timer",
+    "name": "Shower timers: four minutes or five?",
+    "labels": ["people"],
+    "people": ["mina"],
+    "created": 62, "active": 28,
+    "comments": [
+      {"by": "ingrid", "at": 45, "text": "Five. I have a lot of hair and I stand by it."},
+      {"by": "priya", "at": 44, "text": "The recycler can manage five if nobody sings a second verse."}
+    ]
+  },
+  {
+    "key": "water-ice-delivery",
+    "name": "Ice from the crater: purity test on batch 12",
+    "desc": "Melt, settle for a day, filter, then test for sulphur and mercury. Batch 11 was fine but smelled of struck matches.",
+    "labels": ["science", "outside"],
+    "people": ["sana"],
+    "created": 53, "active": 37,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true},
+    "from": "science"
+  },
+  {
+    "key": "water-pump-rattle",
+    "name": "Circulation pump 2 rattles at low speed",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 97, "active": 56,
+    "fields": {"Effort": 2, "Sector": "North"}
+  },
+  {
+    "key": "water-condensate",
+    "name": "Collect condensate from the Dome 1 windows",
+    "desc": "About 14 litres run down the glass every night and onto Teo's bunk. A gutter and a hose would make everybody happier.",
+    "labels": ["nice to have"],
+    "people": ["teo"],
+    "created": 148, "active": 99,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "water-urine-processor",
+    "name": "Descale the urine processor",
+    "desc": "Long gloves, good music, a volunteer. Efficiency fell from 93% to 88%, which is what scale does.",
+    "labels": ["machines"],
+    "people": ["priya"],
+    "created": 184, "active": 116,
+    "fields": {"Effort": 5, "Sector": "South"},
+    "comments": [{"by": "priya", "at": 116, "text": "Back to 94%. The volunteer has asked to remain anonymous."}]
+  },
+  {
+    "key": "water-tank-inspection",
+    "name": "Yearly inspection of tanks 1, 2 and 4",
+    "desc": "Welds, seals, hatch gaskets, level floats. Drain one at a time.",
+    "labels": ["safety"],
+    "people": ["priya"],
+    "created": 226, "active": 137
+  },
+  {
+    "key": "water-taste-test",
+    "name": "Blind taste test, recycled against crater ice",
+    "labels": ["people", "science"],
+    "people": ["wren"],
+    "created": 279, "active": 208,
+    "archived": true
+  }
+]

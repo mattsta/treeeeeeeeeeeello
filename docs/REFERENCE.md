@@ -41,6 +41,15 @@ List Trello workspaces this token can read (use `name` in your config).
 
 - `--json`: Emit JSON instead of a table.
 
+### `demo`
+
+Make a demo store: three boards of a small moon colony, busy as of today, with history, boards made by rules, pins and local edits. Your own store is not touched.
+
+`treeeeeeeeeeeello demo [DIRECTORY]`
+
+- `[DIRECTORY]`: A new data dir for it.
+- `--check`: Only check the demo's own files.
+
 ### `fetch-all`
 
 Sync workspaces into the local store (incremental unless --full).

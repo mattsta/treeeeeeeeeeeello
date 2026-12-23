@@ -1,0 +1,196 @@
+[
+  {
+    "key": "dash-rewrite",
+    "name": "Replace the old dashboard, one tile at a time",
+    "desc": "The old dashboard has 94 gauges. We asked everybody which ones they look at, and the answer was **six**. So we build those six as separate tiles and switch the old page off when nobody misses it.\n\n| Tile | Who asked | State |\n|---|---|---|\n| Air | everyone | in review, {{dash-air-tile}} |\n| Power | Bo | in progress, {{dash-power-tile}} |\n| Water | Priya | waiting for {{algae-sensor}} |\n| Cat location | 31 people | done first, obviously |\n\nThe opinions are collected in {{dash-complaints}}. A working sketch of the new panel is attached: open it and press things.",
+    "labels": ["machines"],
+    "people": ["wren", "dae"],
+    "created": 86, "active": 0, "due": 12,
+    "fields": {"Effort": 8},
+    "checklists": [{"name": "Tiles", "items": ["[x] Cat location", "[x] Air", "Water", "Power", "Airlocks", "Who is outside right now", "Turn the old page off for a day and listen"]}],
+    "comments": [
+      {"by": "bo", "at": 30, "text": "Please keep the blinking red light. I have grown attached to it."},
+      {"by": "wren", "at": 29, "text": "What does it mean when it blinks?"},
+      {"by": "bo", "at": 29, "text": "Nobody knows. That is the charm."},
+      {"by": "dae", "at": 1, "text": "Sketch attached. The colours are not final, so please do not start with the colours."}
+    ],
+    "attachments": ["status-tile.tsx"],
+    "from": "someday"
+  },
+  {
+    "key": "algae-sensor",
+    "name": "Tank sensor alarm was muted for eleven days",
+    "desc": "The turbidity sensor in tank 3 noticed the algae long before we did. The alert went to a mailbox of somebody who has moved back to Earth.\n\nThe old rule:\n\n```yaml\nalert: tank3_turbidity\nabove: 40\nnotify: [former_water_lead]\nmute_after: 1\n```\n\nThe new rule: alerts go to a **role**, never to a person, and a muted alarm comes back after one hour. The tank itself: {{algae-tank3}}.",
+    "labels": ["urgent", "safety"],
+    "people": ["dae", "priya"],
+    "created": 14, "active": 1, "due": 3,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "checklists": [{"name": "Fix", "items": ["[x] Send tank alerts to the water role", "[x] Unmute everything", "Muted alarms return after one hour", "List every alert that goes to someone who has left"]}],
+    "comments": [
+      {"by": "priya", "at": 12, "text": "So the computer knew."},
+      {"by": "dae", "at": 12, "text": "The computer knew and told a very relaxed person in Portugal."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "lantern-signup",
+    "name": "Sign-up page for Lantern Night",
+    "desc": "Name, how many dumplings, can you carry a table. That is the whole form. It feeds the kitchen count in {{lantern-dumplings}} and the guest list in {{lantern-guests}}.",
+    "labels": ["people"],
+    "people": ["wren"],
+    "created": 25, "active": 2, "due": 5,
+    "fields": {"Effort": 2},
+    "comments": [
+      {"by": "jules", "at": 6, "text": "Someone has ordered 400 dumplings."},
+      {"by": "wren", "at": 5, "text": "That was my test entry. The maximum is now 12."},
+      {"by": "jules", "at": 2, "text": "Eleven people have ordered 12."}
+    ]
+  },
+  {
+    "key": "cat-server",
+    "name": "Captain Whiskers sleeps on the warm server",
+    "desc": "Rack 2 has the best exhaust air in the colony, and the cat knows it. Fur blocks the intake, the fans speed up, the rack gets warmer, the cat gets happier.\n\nProposal: a heated shelf next to the rack that is *slightly* nicer than the server.",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 58, "active": 4,
+    "fields": {"Effort": 2, "Sector": "Workshop"},
+    "comments": [
+      {"by": "dae", "at": 31, "text": "Shelf installed. The cat now sleeps on the shelf's cardboard box, on top of the server."},
+      {"by": "mina", "at": 4, "text": "Have you tried putting the box on the shelf?"}
+    ],
+    "from": "repairs"
+  },
+  {
+    "key": "software-backup-restore",
+    "name": "Practise restoring a backup, not just making one",
+    "desc": "We have 212 nightly backups and have restored exactly none. Pick a quiet afternoon, restore the maintenance database to a spare machine, and time it.",
+    "labels": ["safety"],
+    "people": ["dae"],
+    "created": 92, "active": 8, "due": 6,
+    "fields": {"Effort": 3}
+  },
+  {
+    "key": "software-storm-shutdown",
+    "name": "Script to shut servers down in the right order before the storm",
+    "desc": "Storage goes last, life support controllers never go down at all. Battery budget is in {{storm-batteries}}.\n\n```sh\nstop dashboard booking school-wiki\nstop telemetry --after-flush\nstop database --wait 60\n# air, water and heat controllers stay ON\n```",
+    "labels": ["safety", "machines"],
+    "people": ["dae", "bo"],
+    "created": 10, "active": 1, "due": 6,
+    "fields": {"Effort": 3, "Sector": "Workshop"},
+    "from": "week"
+  },
+  {
+    "key": "software-bug-moon-day",
+    "name": "Calendar thinks a day is 24 hours, the Moon disagrees",
+    "desc": "Bookings that say \"at sunrise\" are off by up to two weeks. Store everything in Earth time and show the Sun separately.",
+    "created": 176, "active": 122,
+    "fields": {"Effort": 5}
+  },
+  {
+    "key": "software-login-badges",
+    "name": "Login with the door badge instead of a password",
+    "labels": ["nice to have"],
+    "created": 201, "active": 140,
+    "fields": {"Effort": 5}
+  },
+  {
+    "key": "software-inventory-scanner",
+    "name": "Barcode scanner app crashes when the shelf is empty",
+    "desc": "Scan an empty shelf and the app divides by zero. This is how we failed to notice the chelate running out: {{algae-chelate}}.",
+    "labels": ["supplies"],
+    "people": ["wren", "lucia"],
+    "created": 15, "active": 7,
+    "fields": {"Effort": 2},
+    "comments": [{"by": "lucia", "at": 13, "text": "An empty shelf is the one moment I really need the app to work."}]
+  },
+  {
+    "key": "software-typo",
+    "name": "'Presure' in the airlock menu",
+    "people": ["wren"],
+    "created": 38, "active": 36, "due": -36, "due_done": true,
+    "archived": true
+  },
+  {
+    "key": "software-telemetry-gap",
+    "name": "Telemetry loses four minutes every midnight",
+    "desc": "The log rotates, the writer does not notice, and four minutes of pressure readings go nowhere. Annoying for anyone chasing a slow leak at night.",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 44, "active": 17,
+    "fields": {"Effort": 3}
+  },
+  {
+    "key": "software-shift-swap",
+    "name": "Let people swap shifts without asking Mina",
+    "labels": ["people"],
+    "people": ["wren", "mina"],
+    "created": 118, "active": 26,
+    "fields": {"Effort": 5},
+    "comments": [{"by": "mina", "at": 26, "text": "I support this with my whole heart and my entire inbox."}],
+    "from": "someday"
+  },
+  {
+    "key": "software-rover-maps",
+    "name": "Rover map shows the old road to the brick yard",
+    "people": ["kofi"],
+    "created": 67, "active": 29,
+    "fields": {"Effort": 2, "Sector": "South"}
+  },
+  {
+    "key": "software-updates-window",
+    "name": "Agree one evening a week for software updates",
+    "desc": "Not during dinner, not during a launch, not when Sana has an experiment running. That leaves Tuesday.",
+    "created": 133, "active": 98
+  },
+  {
+    "key": "software-old-code",
+    "name": "Find out what cron job 17 does",
+    "desc": "It runs at 03:12, takes nine seconds and has no comments. We turned it off once and the greenhouse fans stopped.",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 290, "active": 111,
+    "fields": {"Effort": 3},
+    "comments": [
+      {"by": "wren", "at": 188, "text": "Could we just rename it to greenhouse_fans?"},
+      {"by": "dae", "at": 111, "text": "It also resets the coffee machine. I need a longer name."}
+    ]
+  },
+  {
+    "key": "software-code-review",
+    "name": "Second pair of eyes on anything that opens a door",
+    "labels": ["safety"],
+    "created": 226, "active": 171,
+    "checklists": [{"name": "Counts as a door", "items": ["[x] Airlocks", "[x] Pressure hatches", "Water valves", "The kitchen freezer"]}]
+  },
+  {
+    "key": "software-translations",
+    "name": "Emergency messages in all nine languages we speak",
+    "labels": ["safety", "people"],
+    "people": ["lucia"],
+    "created": 149, "active": 52,
+    "fields": {"Effort": 3},
+    "checklists": [{"name": "Checked by a native speaker", "items": ["[x] English", "[x] Italian", "[x] Swedish", "[x] Arabic", "Japanese", "Tamil", "Polish", "Twi"]}]
+  },
+  {
+    "key": "software-printer",
+    "name": "Printer",
+    "desc": "You know.",
+    "created": 312, "active": 153
+  },
+  {
+    "key": "software-disk-space",
+    "name": "Telescope images are eating the shared disk",
+    "desc": "78% full, and 61% of that is one very photogenic nebula. Move raw frames older than 60 days to the archive drive.",
+    "labels": ["machines", "science"],
+    "people": ["dae"],
+    "created": 40, "active": 13,
+    "fields": {"Effort": 2},
+    "from": "observatory"
+  },
+  {
+    "key": "software-recipe-search",
+    "name": "Search recipes by what is about to go off",
+    "labels": ["nice to have"],
+    "created": 187, "active": 129
+  }
+]

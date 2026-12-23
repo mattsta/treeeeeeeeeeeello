@@ -1,0 +1,169 @@
+[
+  {
+    "key": "lantern-plan",
+    "name": "Lantern Night: the whole plan on one card",
+    "desc": "Our yearly festival in Dome 2. Paper lanterns, dumplings, a very small brass band, and the main lights off for one hour.\n\n1. **Doors** after the evening shift change\n2. **Dumplings**: {{lantern-dumplings}}\n3. **Band**: four people, five songs\n4. **Lights out**, lanterns up\n\nMoney: {{lantern-budget}}. Sign-up: {{lantern-signup}}. Guests from Earth: {{lantern-guests}}.",
+    "labels": ["people"],
+    "people": ["lucia", "jules"],
+    "created": 63, "active": 1, "due": 24,
+    "fields": {"Effort": 8, "Sector": "Dome 2"},
+    "checklists": [{"name": "Festival", "items": ["[x] Pick the evening", "[x] Ask the band", "[x] Paper for 60 lanterns", "Lantern folding afternoon", "LED candles, because no open flames", "Tables and somebody to carry them", "Cleaning crew with a good attitude"]}],
+    "comments": [
+      {"by": "lucia", "at": 21, "text": "Can we agree on no real candles this time?"},
+      {"by": "omar", "at": 20, "text": "It was one candle."},
+      {"by": "ingrid", "at": 20, "text": "It was one candle and eleven smoke alarms."}
+    ]
+  },
+  {
+    "key": "storm-movie",
+    "name": "Movie night in the storm shelter",
+    "desc": "We are all in one room for a night anyway, so let us enjoy it. Projector on the water wall, blankets on the floor, popcorn if the kitchen agrees.\n\nPower is limited, so one film and one short. Vote in the corridor.",
+    "labels": ["people"],
+    "people": ["wren", "jules"],
+    "created": 10, "active": 0, "due": 8,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "checklists": [{"name": "Shelter cinema", "items": ["[x] Projector works on battery", "[x] Download films before the radio blackout", "Count the votes", "Popcorn", "Cushions from Dome 2"]}],
+    "comments": [
+      {"by": "wren", "at": 4, "text": "Current leader is a three hour documentary about lighthouses."},
+      {"by": "bo", "at": 3, "text": "I voted for that four times and I regret nothing."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "cat-birthday",
+    "name": "Captain Whiskers turns five",
+    "desc": "A small party with a tuna cake for one. No hats: we tried a hat last year. Health check first, please: {{cat-vet}}.",
+    "labels": ["people", "nice to have"],
+    "people": ["wren"],
+    "created": 28, "active": 6, "due": 15,
+    "fields": {"Effort": 1},
+    "comments": [{"by": "teo", "at": 6, "text": "I am making a scratching post out of a retired rover axle. Do not tell the cat."}]
+  },
+  {
+    "key": "crew-laundry-rota",
+    "name": "Laundry rota, version 6",
+    "desc": "Three machines, forty-one people, limited water. Dome 1 on odd days, Dome 2 on even days. Brick crew gets the late slot, for everyone's sake.",
+    "labels": ["people"],
+    "people": ["mina"],
+    "created": 90, "active": 4,
+    "fields": {"Effort": 2}
+  },
+  {
+    "key": "crew-brass-band",
+    "name": "Brass band needs somewhere to practise",
+    "desc": "Four players, one tuba, very thin walls. The rover garage has been suggested by everybody who does not work in the rover garage.",
+    "labels": ["people"],
+    "people": ["bo", "omar"],
+    "created": 45, "active": 7,
+    "fields": {"Effort": 1},
+    "comments": [
+      {"by": "kofi", "at": 23, "text": "The garage says no."},
+      {"by": "bo", "at": 7, "text": "The garage has wonderful acoustics, Kofi."}
+    ]
+  },
+  {
+    "key": "crew-new-arrivals",
+    "name": "Buddy system for new arrivals",
+    "desc": "Everybody gets one person for the first two weeks who answers silly questions kindly. Topics: how to walk, how to shower, why the coffee tastes like that.",
+    "labels": ["people"],
+    "people": ["lucia"],
+    "created": 137, "active": 31,
+    "fields": {"Effort": 3},
+    "from": "visitors"
+  },
+  {
+    "key": "crew-lantern-paper",
+    "name": "Lantern folding afternoon, bring scissors",
+    "labels": ["people"],
+    "people": ["lucia", "wren"],
+    "created": 19, "active": 3, "due": 13,
+    "fields": {"Effort": 2, "Sector": "Dome 2"}
+  },
+  {
+    "key": "crew-gym-mats",
+    "name": "Gym mats slide away when you land on them",
+    "created": 57, "active": 49,
+    "fields": {"Effort": 1, "Sector": "Dome 2"},
+    "from": "repairs"
+  },
+  {
+    "key": "crew-book-club",
+    "name": "Book club: something with weather in it",
+    "desc": "Requested by four people who miss rain.",
+    "labels": ["people"],
+    "people": ["sana"],
+    "created": 78, "active": 27
+  },
+  {
+    "key": "crew-quiet-hours",
+    "name": "Quiet hours in the Dome 1 bunks",
+    "labels": ["people"],
+    "created": 161, "active": 107,
+    "comments": [
+      {"by": "ingrid", "at": 125, "text": "Suggest 22:00 to 06:00, including drills. Machine drills, not safety drills."},
+      {"by": "teo", "at": 107, "text": "That is fair and I am sorry about the shelf."}
+    ]
+  },
+  {
+    "key": "crew-low-gravity-football",
+    "name": "Rules for low gravity football",
+    "desc": "- The ceiling is in play\n- No hanging from the lights\n- A goal does not count if the scorer lands after the whistle\n- If the ball enters the greenhouse, Priya keeps it",
+    "labels": ["nice to have"],
+    "people": ["kofi"],
+    "created": 192, "active": 120
+  },
+  {
+    "key": "crew-showers",
+    "name": "Three minute showers until tank 3 is back",
+    "desc": "Temporary, promise. Water has to go around while we flush the green out of {{algae-tank3}}.",
+    "labels": ["people", "urgent"],
+    "people": ["mina"],
+    "created": 14, "active": 5,
+    "fields": {"Sector": "Dome 1"},
+    "comments": [{"by": "jules", "at": 5, "text": "Three minutes is one song. Choose carefully."}]
+  },
+  {
+    "key": "crew-mural",
+    "name": "Mural in the long corridor",
+    "desc": "Theme so far: \"a hedge\". Low odour paint only, the air filters have enough to do.",
+    "labels": ["nice to have"],
+    "created": 124, "active": 91
+  },
+  {
+    "key": "crew-guitar-strings",
+    "name": "Guitar strings, any guitar strings",
+    "labels": ["supplies"],
+    "people": ["omar"],
+    "created": 147, "active": 95
+  },
+  {
+    "key": "crew-lost-property",
+    "name": "Lost property box is now two boxes",
+    "desc": "Contains nine single socks, a harmonica and somebody's retainer. Unclaimed things go to the school craft corner.",
+    "created": 53, "active": 35
+  },
+  {
+    "key": "crew-suggestion-tea",
+    "name": "Tea hour with Mina, no agenda",
+    "labels": ["people"],
+    "people": ["mina"],
+    "created": 205, "active": 18
+  },
+  {
+    "key": "crew-anniversary-photo",
+    "name": "Group photo with everyone's eyes open",
+    "people": ["wren"],
+    "created": 110, "active": 99, "due": -100, "due_done": true,
+    "archived": true
+  },
+  {
+    "key": "crew-garden-corner",
+    "name": "Two benches among the tomatoes",
+    "desc": "The best place in the colony to sit, and there is nowhere to sit. It smells of soil and leaves.",
+    "labels": ["growing", "nice to have"],
+    "people": ["priya"],
+    "created": 166, "active": 113,
+    "fields": {"Effort": 2, "Sector": "Dome 2"},
+    "from": "greenhouse"
+  }
+]

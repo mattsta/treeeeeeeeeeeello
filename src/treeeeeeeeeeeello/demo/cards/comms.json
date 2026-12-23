@@ -1,0 +1,106 @@
+[
+  {
+    "key": "storm-radio",
+    "name": "Radio blackout plan for the solar storm",
+    "desc": "We expect to lose the Earth link for **six to fourteen hours**, starting when the first particles arrive. Short range radio inside the domes should survive. Mostly.\n\n| Link | During the storm | Fallback |\n|---|---|---|\n| Earth, main dish | off, parked | none, we wait |\n| Relay satellite | safe mode | none |\n| Dome to dome | works, noisy | wired phone |\n| Suit radios | nobody is outside | nobody is outside |\n\nEveryone sends their messages home the evening before. The full shelter plan is {{storm-plan}}.",
+    "labels": ["urgent", "safety"],
+    "people": ["omar", "ingrid"],
+    "created": 12, "active": 0, "due": 7,
+    "fields": {"Effort": 5, "Sector": "Dome 1"},
+    "checklists": [{"name": "Before the link goes quiet", "items": ["[x] Agree the blackout window with Lisbon", "[x] Test the wired phone to the shelter", "Park the main dish edge-on", "Send the last telemetry bundle", "Remind everyone to write home", "Print the frequency list on actual paper"]}],
+    "comments": [
+      {"by": "ingrid", "at": 8, "text": "What do we tell families on Earth?"},
+      {"by": "omar", "at": 7, "text": "That silence is the plan. Lisbon will send a note beforehand so nobody has to guess."},
+      {"by": "ingrid", "at": 2, "text": "Good. Please put 'silence is the plan' in the subject line."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "comms-dish-motor",
+    "name": "Main dish drifts half a degree when it gets cold",
+    "desc": "The azimuth motor slips after sunset and the Earth signal drops by 3 dB. Re-pointing by hand works, but it means somebody has to wake up and do it.",
+    "labels": ["machines", "outside"],
+    "people": ["omar"],
+    "created": 74, "active": 5,
+    "fields": {"Effort": 5, "Sector": "Outside", "Needs suit": true},
+    "comments": [
+      {"by": "teo", "at": 41, "text": "Is it the motor or the grease?"},
+      {"by": "omar", "at": 5, "text": "The grease. It turns to toffee at minus 120. Low temperature grease is on the shelf, I just need a calm day outside."}
+    ]
+  },
+  {
+    "key": "comms-video-home",
+    "name": "More video call slots on Sunday evenings",
+    "desc": "Eleven people want the same hour. Bandwidth allows four calls at once before everybody turns into squares.",
+    "labels": ["people"],
+    "people": ["lucia"],
+    "created": 48, "active": 11,
+    "fields": {"Effort": 2},
+    "comments": [{"by": "lucia", "at": 11, "text": "Trial: twenty minute slots, and the rota moves by one hour each week so nobody is always last."}]
+  },
+  {
+    "key": "comms-suit-static",
+    "name": "Static on suit radio channel 4 near the North ridge",
+    "labels": ["safety", "outside"],
+    "people": ["omar", "kofi"],
+    "created": 33, "active": 3, "due": -1,
+    "fields": {"Effort": 3, "Sector": "North", "Needs suit": true},
+    "from": "repairs"
+  },
+  {
+    "key": "comms-relay-handover",
+    "name": "Relay satellite handover drops the call for 40 seconds",
+    "desc": "Every time one relay sets and the next one rises, voice calls to Earth cut out. The modem waits for the old signal to die completely before it looks for the new one.",
+    "labels": ["machines"],
+    "created": 131, "active": 96,
+    "fields": {"Effort": 5}
+  },
+  {
+    "key": "comms-intercom-kitchen",
+    "name": "Kitchen intercom is stuck on loud",
+    "people": ["dae"],
+    "created": 21, "active": 19, "due": 18, "due_done": false,
+    "fields": {"Effort": 1, "Sector": "Dome 1"}
+  },
+  {
+    "key": "comms-lantern-stream",
+    "name": "Stream the brass band to families on Earth",
+    "desc": "One camera, one microphone, well away from the tuba. The programme is in {{lantern-plan}}.",
+    "labels": ["people", "nice to have"],
+    "people": ["wren"],
+    "created": 27, "active": 6,
+    "fields": {"Effort": 3, "Sector": "Dome 2"},
+    "from": "someday"
+  },
+  {
+    "key": "comms-frequency-list",
+    "name": "Frequency list is three versions behind",
+    "labels": ["safety"],
+    "created": 158, "active": 104
+  },
+  {
+    "key": "comms-antenna-spare",
+    "name": "Spare antenna feed horn, tested and boxed",
+    "labels": ["supplies"],
+    "people": ["omar"],
+    "created": 210, "active": 163, "due": -165, "due_done": true,
+    "checklists": [{"name": "Test", "items": ["[x] Signal at low power", "[x] Signal at full power", "[x] Label the box so we find it again"]}],
+    "archived": true
+  },
+  {
+    "key": "comms-dome4-cable",
+    "name": "Pull fibre and phone cable into Dome 4",
+    "desc": "Cheaper to do before the floor goes in. Shares a trench with {{dome4-power}}, so keep the signal cable 30 cm away from the power line.",
+    "labels": ["machines"],
+    "people": ["bo"],
+    "created": 62, "active": 24, "due": 34,
+    "fields": {"Effort": 5, "Sector": "Dome 4", "Needs suit": true},
+    "from": "construction"
+  },
+  {
+    "key": "comms-delay-etiquette",
+    "name": "One page on how to talk across a three second delay",
+    "desc": "Mostly for new arrivals. Say your whole thought, say \"over\", then wait. Do not fill the silence. The silence is physics.",
+    "created": 245, "active": 187
+  }
+]

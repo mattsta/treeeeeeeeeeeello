@@ -1,0 +1,189 @@
+[
+  {
+    "key": "science-ice-core",
+    "name": "Ice core from the shadowed crater, sample 12",
+    "desc": "The deepest core so far: 2.1 metres, kept at minus 150 all the way home. Cut it in the cold box, **never** on the bench.\n\n| Depth | Water by weight | Notes |\n|---|---|---|\n| 0.5 m | 1.2% | mostly dust |\n| 1.0 m | 3.8% | grains frosted together |\n| 2.1 m | 5.6% | solid, broke a drill bit |\n\nIf the trend holds, the next hole should be deeper and somebody should bring a second bit.",
+    "labels": ["science", "outside"],
+    "people": ["sana"],
+    "created": 52, "active": 3,
+    "fields": {"Effort": 8, "Sector": "North", "Needs suit": true},
+    "comments": [
+      {"by": "sana", "at": 19, "text": "5.6 percent. I checked it three times and then I did a small dance."},
+      {"by": "omar", "at": 18, "text": "We saw. The lab has windows."}
+    ]
+  },
+  {
+    "key": "science-algae-species",
+    "name": "Which algae is it, exactly?",
+    "desc": "Sample from {{algae-tank3}} under the microscope. Round, green, very pleased with itself. Probably a hitchhiker from the first greenhouse trays.",
+    "labels": ["science", "growing"],
+    "people": ["sana", "priya"],
+    "created": 13, "active": 2,
+    "fields": {"Effort": 3, "Sector": "Dome 1"},
+    "comments": [
+      {"by": "priya", "at": 9, "text": "Is it at least edible?"},
+      {"by": "sana", "at": 8, "text": "Technically. Please do not tell Jules."}
+    ],
+    "from": "inbox"
+  },
+  {
+    "key": "science-radiation-badges",
+    "name": "Extra radiation badges in the shelter for the storm",
+    "desc": "Eight dosimeters on the walls and one in the middle, so we learn how good the shelter roof really is. Shelter layout: {{storm-plan}}.",
+    "labels": ["science", "safety"],
+    "people": ["sana", "ingrid"],
+    "created": 9, "active": 1, "due": 7,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "checklists": [{"name": "Badges", "items": ["[x] Zero all nine badges", "Tape them up at head height", "One next to the water wall", "Read them the morning after"]}]
+  },
+  {
+    "key": "science-moonquake-array",
+    "name": "Seismometer 3 only hears the rovers",
+    "desc": "Lovely clean signal at breakfast and dinner, which is when the rovers drive past. Move it 400 m further from the road.",
+    "labels": ["science", "outside"],
+    "people": ["kofi"],
+    "created": 81, "active": 34,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  },
+  {
+    "key": "science-lab-freezer",
+    "name": "Sample freezer alarm goes off when someone leans on it",
+    "labels": ["machines"],
+    "created": 29, "active": 22,
+    "fields": {"Effort": 1}
+  },
+  {
+    "key": "science-dust-toxicity",
+    "name": "Long study: what moon dust does to lungs",
+    "desc": "Air samples from the suit room, every week for a year. Paired with the breathing tests in the clinic, {{medical-lung-tests}}.",
+    "labels": ["science", "safety"],
+    "people": ["sana", "ingrid"],
+    "created": 260, "active": 15,
+    "fields": {"Effort": 8}
+  },
+  {
+    "key": "science-bean-gravity",
+    "name": "Do beans know which way is up in one sixth gravity?",
+    "desc": "Yes, but they take about two days longer to make up their minds. Control group in the centrifuge, camera every ten minutes.",
+    "labels": ["science", "growing"],
+    "people": ["priya"],
+    "created": 97, "active": 43,
+    "fields": {"Effort": 3, "Sector": "Dome 2"},
+    "from": "greenhouse"
+  },
+  {
+    "key": "science-regolith-glass",
+    "name": "Melt regolith into window glass that is not brown",
+    "labels": ["science"],
+    "people": ["teo"],
+    "created": 142, "active": 93,
+    "comments": [{"by": "teo", "at": 93, "text": "Batch 9 is less brown. It is now a kind of honest beige."}]
+  },
+  {
+    "key": "science-paper-ice",
+    "name": "Write up the ice results before the spring meeting",
+    "desc": "Draft lives on the shared drive. Still missing:\n\n1. The map of drill sites\n2. Error bars Sana believes in\n3. A title without a pun\n\nBased on {{science-ice-core}}.",
+    "labels": ["science"],
+    "people": ["sana"],
+    "created": 31, "active": 6, "due": 20,
+    "fields": {"Effort": 5}
+  },
+  {
+    "key": "science-centrifuge-hum",
+    "name": "Centrifuge hums in B flat and shakes the shelf",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 55, "active": 47,
+    "fields": {"Effort": 2, "Sector": "Workshop"},
+    "comments": [{"by": "dae", "at": 47, "text": "One tube holder is 3 grams heavier than the others. Someone has repaired it with tape. A lot of tape."}]
+  },
+  {
+    "key": "science-lava-tube",
+    "name": "Survey the lava tube opening south of the brick yard",
+    "desc": "A camera on a cable first, people much later. If the roof is more than ten metres thick, it could be a natural storm shelter one day.",
+    "labels": ["science", "outside"],
+    "people": ["omar", "kofi"],
+    "created": 168, "active": 109,
+    "fields": {"Effort": 8, "Sector": "South", "Needs suit": true}
+  },
+  {
+    "key": "science-sleep-study",
+    "name": "Sleep study needs four more volunteers",
+    "desc": "You wear a headband for ten nights and fill in a form about dreams. There is a biscuit in it for you.",
+    "labels": ["science", "people"],
+    "people": ["ingrid"],
+    "created": 24, "active": 12, "due": -2,
+    "fields": {"Effort": 2}
+  },
+  {
+    "key": "science-mirror-laser",
+    "name": "Clean the laser reflector and measure the distance to Earth",
+    "labels": ["science", "outside"],
+    "created": 183, "active": 127,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  },
+  {
+    "key": "science-yeast",
+    "name": "Yeast grows sideways up here",
+    "desc": "Sourdough starter sample from the kitchen, day 40. The bubbles do not rise, so the loaf comes out flat unless you turn it.",
+    "labels": ["science"],
+    "people": ["jules"],
+    "created": 106, "active": 58,
+    "from": "kitchen"
+  },
+  {
+    "key": "science-sample-labels",
+    "name": "Stop writing sample labels in pencil",
+    "created": 77, "active": 73,
+    "archived": true
+  },
+  {
+    "key": "science-static-dust",
+    "name": "Electric brush that lifts dust off solar panels",
+    "desc": "A high voltage grid makes the dust hop off by itself. Works beautifully on a plate the size of a hand. The panels are somewhat bigger.",
+    "labels": ["science", "machines"],
+    "people": ["bo", "teo"],
+    "created": 125, "active": 50,
+    "fields": {"Effort": 5, "Sector": "Workshop"},
+    "checklists": [{"name": "Scale it up", "items": ["[x] Hand sized plate", "[x] Tray sized plate", "One real panel indoors", "One real panel outside for a month"]}]
+  },
+  {
+    "key": "science-microscope-bulb",
+    "name": "Microscope 2 lamp flickers",
+    "created": 18, "active": 16
+  },
+  {
+    "key": "science-temperature-poles",
+    "name": "Read the ground temperature poles at sunset",
+    "labels": ["science", "outside"],
+    "people": ["kofi"],
+    "created": 139, "active": 101,
+    "fields": {"Effort": 2, "Sector": "Outside", "Needs suit": true},
+    "checklists": [{"name": "Poles", "items": ["[x] Pole 1", "[x] Pole 2", "Pole 3, behind the boulder", "Pole 4, bent"]}]
+  },
+  {
+    "key": "science-crystal",
+    "name": "Grow one really large protein crystal",
+    "labels": ["science", "nice to have"],
+    "created": 234, "active": 192
+  },
+  {
+    "key": "science-cat-gait",
+    "name": "How Captain Whiskers learned to walk here",
+    "desc": "Slow motion video of the cat crossing the gym. Four paws leave the floor for almost two seconds. The cat acts as if this was always the intention.",
+    "labels": ["science"],
+    "people": ["wren", "sana"],
+    "created": 198, "active": 115,
+    "comments": [
+      {"by": "sana", "at": 160, "text": "A journal wrote back. They want more cats."},
+      {"by": "wren", "at": 115, "text": "We all want more cats."}
+    ]
+  },
+  {
+    "key": "science-fume-hood",
+    "name": "Yearly airflow test for the fume hood",
+    "labels": ["safety", "science"],
+    "created": 64, "active": 38, "due": -40, "due_done": true,
+    "fields": {"Effort": 1}
+  }
+]

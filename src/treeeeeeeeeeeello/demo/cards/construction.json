@@ -1,0 +1,42 @@
+[
+  {"key": "biscuit-bricks", "name": "No bricks at Dome 4 until Biscuit can haul again",
+   "desc": "The wall crew is down to its last 20 bricks on site. Another 640 are cured and stacked at the regolith works, 1.8 km away, with no strong rover to pull them.\n\nThe rover: {{biscuit-wheel}}. The stopgap: {{rovers-marmalade-bricks}}. The bricks themselves: {{dome4-bricks}}.",
+   "labels": ["waiting", "machines"], "people": ["omar", "kofi"], "created": 17, "active": 1, "due": 5, "fields": {"Effort": 3, "Sector": "Dome 4", "Needs suit": true},
+   "comments": [
+     {"by": "omar", "at": 15, "text": "We could carry them. One each, per trip. I did the sums and then put the sums away."},
+     {"by": "kofi", "at": 6, "text": "Marmalade brought 130 today."},
+     {"by": "omar", "at": 1, "text": "Row 15 is done. Row 16 starts when there is a row 16 to start with."}
+   ]},
+  {"key": "dome4-schedule", "name": "Dome 4 schedule, the honest version",
+   "desc": "The plan with real durations is attached. In short:\n\n1. Foundation and anchors: **done**\n2. Brick walls: 15 of 24 rows, slowed by {{biscuit-bricks}}\n3. Inner liner and pressure test\n4. Heating and power: {{dome4-heating}}, {{dome4-power}}\n5. Soil, lights, plants: {{dome4-strawberries}}\n\nThe money is in {{dome4-budget}}. The storm costs us three days, already counted.",
+   "labels": ["outside"], "people": ["omar", "mina"], "created": 148, "active": 0, "due": 75, "fields": {"Effort": 8, "Sector": "Dome 4"},
+   "checklists": [{"name": "Milestones", "items": ["[x] Ground levelled", "[x] Anchors pulled and tested", "[x] First ring of bricks", "Walls closed", "Liner in", "Pressure held for a week", "Door open"]}],
+   "comments": [
+     {"by": "mina", "at": 40, "text": "Is this the honest version or the honest honest version?"},
+     {"by": "omar", "at": 39, "text": "The second one. I added two weeks and stopped smiling at the chart."},
+     {"by": "omar", "at": 0, "text": "Updated the plan for the storm and the brick delay."}
+   ], "attachments": ["dome4-plan.md"]},
+  {"key": "construction-anchor-nine", "name": "Foundation anchor 9 slipped 4 mm under load",
+   "desc": "The other 23 anchors held at 60 kN. Number 9 sits in loose ground. Options: drill a metre deeper, or add a second anchor beside it. Prefer deeper.", "labels": ["safety", "outside"], "people": ["omar", "teo"], "created": 46, "active": 6, "due": 3, "fields": {"Effort": 5, "Sector": "Dome 4", "Needs suit": true},
+   "comments": [{"by": "teo", "at": 6, "text": "Drilled to 3.2 m and hit solid rock. Grout is curing, pull test on it next."}]},
+  {"key": "construction-storm-tiedown", "name": "Tie down the scaffolding and clear the site before the storm", "desc": "No wind, but nobody will be out to check on it for two days. Tools in the shed, lamps off, tarps clipped, everyone back under Dome 1. See {{storm-plan}}.", "labels": ["safety", "outside"], "people": ["omar"], "created": 5, "active": 2, "due": 7, "fields": {"Effort": 2, "Sector": "Dome 4", "Needs suit": true}},
+  {"key": "construction-brick-mortar", "name": "Mortar sets too fast in the sun", "labels": ["outside"], "people": ["wren"], "created": 30, "active": 5, "desc": "In sunlight it is stiff after six minutes. In shade we get twenty. Trying a sunshade on two poles before anyone changes the recipe.", "fields": {"Effort": 3, "Sector": "Dome 4", "Needs suit": true}},
+  {"key": "construction-liner-seams", "name": "Weld test pieces for the inner liner seams", "people": ["bo", "omar"], "created": 34, "active": 13, "labels": ["safety"], "fields": {"Effort": 3, "Sector": "Workshop"},
+   "checklists": [{"name": "Strips", "items": ["[x] Cut ten strips", "[x] Weld at three temperatures", "[x] Pull test", "Write the winning setting on the welder"]}]},
+  {"key": "construction-conduit", "name": "Leave conduit gaps in the wall for cables and heating pipes", "desc": "Four openings on the north side at knee height, 12 cm wide. Much easier now than with a drill later. Sizes come from {{dome4-power}} and {{dome4-heating}}.", "people": ["ingrid", "omar"], "created": 58, "active": 19, "due": -20, "due_done": true},
+  {"key": "construction-door-frame", "name": "Dome 4 door frame is 2 cm too narrow for the soil trolley", "people": ["omar", "priya"], "created": 44, "active": 28,
+   "comments": [{"by": "priya", "at": 41, "text": "Can we make the door wider?"}, {"by": "omar", "at": 40, "text": "Can we make the trolley narrower?"}, {"by": "priya", "at": 28, "text": "Bo made the trolley narrower."}]},
+  {"key": "construction-lamps", "name": "Two more work lamps for the long night", "labels": ["supplies"], "people": ["ingrid"], "created": 77, "active": 35, "from": "inbox"},
+  {"key": "construction-hatch-tunnel", "name": "Tunnel between Dome 2 and Dome 4", "labels": ["outside"], "people": ["omar"], "created": 120, "active": 44, "fields": {"Effort": 8, "Sector": "Dome 2"}},
+  {"key": "construction-crane-cable", "name": "Crane cable has a kink near the hook", "labels": ["safety", "machines"], "people": ["bo"], "created": 62, "active": 52, "due": -50, "due_done": true},
+  {"key": "construction-noise", "name": "Drilling before breakfast", "labels": ["people"], "created": 53, "active": 49, "people": ["mina"],
+   "comments": [{"by": "mina", "at": 50, "text": "It comes through the floor. All of the floor."}, {"by": "omar", "at": 49, "text": "Drilling now starts at nine."}], "from": "inbox"},
+  {"key": "construction-window", "name": "One proper window in Dome 4, facing Earth", "desc": "Three panes, 60 cm across, with a shutter for storms. Structurally annoying, worth every bolt.", "labels": ["nice to have"], "people": ["lucia"], "created": 210, "active": 96, "fields": {"Effort": 8, "Sector": "Dome 4"}},
+  {"key": "construction-survey-pegs", "name": "Survey pegs keep moving", "labels": ["outside"], "created": 188, "active": 144, "people": ["wren"], "desc": "They don't move by themselves. Please drive around them."},
+  {"key": "construction-dome1-crack", "name": "Hairline crack in the Dome 1 floor slab", "labels": ["safety"], "people": ["teo"], "created": 255, "active": 128},
+  {"key": "construction-storage-loft", "name": "Storage loft above the south corridor", "created": 300, "active": 170, "labels": ["nice to have"]},
+  {"key": "construction-paint", "name": "Choose a colour for the corridor", "people": ["jules"], "created": 238, "active": 162, "labels": ["people"],
+   "comments": [{"by": "jules", "at": 200, "text": "Forty-one people, forty-three opinions."}, {"by": "lucia", "at": 162, "text": "The school votes yellow."}], "from": "someday"},
+  {"key": "construction-stairs", "name": "Steps by the workshop are all different heights", "labels": ["safety"], "created": 174, "active": 115},
+  {"key": "construction-dome3", "name": "Whatever happened to Dome 3", "desc": "It was a drawing. The ground under it turned out to be a buried boulder. We skipped the number so the drawings would still match.", "created": 360, "active": 280, "archived": true}
+]

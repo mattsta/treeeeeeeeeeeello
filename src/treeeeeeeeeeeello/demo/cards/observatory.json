@@ -1,0 +1,77 @@
+[
+  {
+    "key": "storm-covers",
+    "name": "Covers on both telescopes before the storm",
+    "desc": "Charged particles are hard on camera chips, so both telescopes get parked, powered down and covered. The big cover takes **two people and about ninety minutes** outside.\n\nThe day by day forecast and the shelter schedule are attached. Everyone needs to be back inside well before {{storm-plan}} begins.",
+    "labels": ["urgent", "outside"],
+    "people": ["omar", "sana"],
+    "created": 11, "active": 0, "due": 7,
+    "fields": {"Effort": 5, "Sector": "Outside", "Needs suit": true},
+    "checklists": [{"name": "Park and cover", "items": ["[x] Find the big cover", "[x] Patch the hole in the big cover", "Finish the comet run", "Warm the camera up slowly", "Point both mirrors at the ground", "Cover, straps, second strap"]}],
+    "comments": [
+      {"by": "sana", "at": 6, "text": "Can the comet run have one more night?"},
+      {"by": "omar", "at": 5, "text": "Two more nights. Then it gets a blanket."}
+    ],
+    "attachments": ["storm-forecast.md"],
+    "from": "week"
+  },
+  {
+    "key": "observatory-comet",
+    "name": "Follow the new comet for ten nights in a row",
+    "desc": "It grew a second tail on night six. Exposures of 120 seconds, blue filter, and please no rover headlights to the east.",
+    "labels": ["science"],
+    "people": ["sana"],
+    "created": 17, "active": 1, "due": 2,
+    "fields": {"Effort": 3}
+  },
+  {
+    "key": "observatory-mirror-dust",
+    "name": "Dust on the main mirror again",
+    "desc": "Stars have little halos. Blow it off with dry nitrogen, never wipe. The last person who wiped is still apologising.",
+    "labels": ["science", "outside"],
+    "people": ["omar"],
+    "created": 70, "active": 28,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}
+  },
+  {
+    "key": "observatory-guest-night",
+    "name": "Stargazing evening for the festival guests",
+    "desc": "Twelve guests, one eyepiece, fifteen minutes each. Start with Saturn, it always works. Names come from {{lantern-guests}}.",
+    "labels": ["people"],
+    "people": ["omar", "lucia"],
+    "created": 36, "active": 9,
+    "fields": {"Effort": 2},
+    "from": "visitors"
+  },
+  {
+    "key": "observatory-chair",
+    "name": "A chair that does not squeak during exposures",
+    "labels": ["nice to have"],
+    "created": 154, "active": 119,
+    "comments": [{"by": "teo", "at": 119, "text": "There is no sound out there. The telescope cannot hear the chair."}]
+  },
+  {
+    "key": "observatory-focus-motor",
+    "name": "Focus motor sticks below minus 100",
+    "labels": ["machines"],
+    "people": ["teo"],
+    "created": 112, "active": 94,
+    "fields": {"Effort": 5, "Sector": "Workshop"}
+  },
+  {
+    "key": "observatory-earthrise",
+    "name": "Time lapse of Earth turning, one full day",
+    "desc": "For the school wall and for anyone who is a bit homesick. Clouds included.",
+    "labels": ["nice to have", "people"],
+    "people": ["wren"],
+    "created": 88, "active": 45,
+    "comments": [{"by": "wren", "at": 45, "text": "First version is up in the corridor. People stop there longer than I expected."}]
+  },
+  {
+    "key": "observatory-asteroid-log",
+    "name": "Copy the asteroid log out of the paper notebook",
+    "labels": ["science"],
+    "created": 267, "active": 178,
+    "fields": {"Effort": 2}
+  }
+]

@@ -1,0 +1,27 @@
+[
+  {"key": "biscuit-bearing", "name": "Turn a new wheel bearing for Biscuit",
+   "desc": "Front left hub for {{biscuit-wheel}}. No spare in stores, so we grind the rings ourselves and reuse balls from the old pump kit.\n\n```\nbore        40 mm   shaft +0.018 / +0.002\nouter ring  80 mm\nballs       9 x 12 mm\n```\n\nThe script that checks the fit and the expected life is attached. Run it again if anyone changes a number.",
+   "labels": ["urgent", "machines"], "people": ["bo"], "created": 16, "active": 0, "due": 2, "fields": {"Effort": 5, "Sector": "Workshop"},
+   "checklists": [{"name": "Bearing", "items": ["[x] Measure the hub and shaft", "[x] Rough turn both rings", "[x] Harden", "Grind the races", "Assemble and grease", "Spin test for an hour"]}],
+   "comments": [
+     {"by": "kofi", "at": 11, "text": "How long should the new one last?"},
+     {"by": "bo", "at": 10, "text": "Years by the numbers. Less if the dust gets in, so it gets a double lip seal."},
+     {"by": "bo", "at": 0, "text": "Rings are hard and straight. Grinding the races next."}
+   ], "attachments": ["bearing.py"], "from": "week"},
+  {"key": "shop-seal-ring", "name": "Double lip dust seal for rover hubs", "desc": "Two lips with grease between them. If it works on Biscuit, make twelve and do every wheel in {{rovers-seal-spares}}.", "labels": ["machines"], "people": ["bo", "jules"], "created": 13, "active": 2, "due": 3, "fields": {"Effort": 3, "Sector": "Workshop"}},
+  {"key": "shop-airlock-gasket-mould", "name": "Could we cast our own airlock gasket?", "desc": "As a spare, not as a replacement for {{airlock-gasket}}. A short test piece in silicone first, squeezed in a clamp for a week to see if it springs back.", "labels": ["safety"], "people": ["jules", "teo"], "created": 26, "active": 5, "fields": {"Effort": 5, "Sector": "Workshop"},
+   "comments": [{"by": "teo", "at": 20, "text": "I like it as a spare. I do not like it as the only thing between me and outside."}, {"by": "jules", "at": 5, "text": "Test piece came out of the clamp 6% flatter. The real spec is 2%. Trying a longer cure."}]},
+  {"key": "shop-lathe-chatter", "name": "Lathe chatters on anything longer than 20 cm", "labels": ["machines"], "people": ["bo"], "created": 42, "active": 7, "desc": "Tailstock is out by 0.08 mm. Shim it, then cut a test bar.", "fields": {"Effort": 2, "Sector": "Workshop"}},
+  {"key": "shop-lantern-frames", "name": "Sixty wire frames for paper lanterns", "desc": "1.5 mm wire, three rings each, flat packed. For {{lantern-plan}}. The bending jig is on the green shelf.", "labels": ["people"], "people": ["jules", "lucia"], "created": 23, "active": 11, "due": 17, "fields": {"Effort": 3, "Sector": "Workshop"},
+   "checklists": [{"name": "Frames", "items": ["[x] Bending jig", "[x] First twenty", "Second twenty", "Last twenty", "A few spares for the enthusiastic"]}]},
+  {"key": "shop-printer-nozzle", "name": "Printer nozzle clogged with the glittery filament", "labels": ["machines"], "people": ["jules"], "created": 31, "active": 24, "comments": [{"by": "bo", "at": 28, "text": "Who bought glittery filament?"}, {"by": "jules", "at": 27, "text": "Technically, we all did."}], "from": "repairs"},
+  {"key": "shop-tool-shadow", "name": "Paint tool outlines on the wall so we see what is missing", "people": ["jules"], "created": 88, "active": 33, "labels": ["nice to have"]},
+  {"key": "shop-pump-impeller", "name": "Print a spare impeller for the water loop pump", "labels": ["machines"], "people": ["bo", "priya"], "created": 66, "active": 40, "fields": {"Effort": 2, "Sector": "Workshop"}, "due": -42, "due_done": true},
+  {"key": "shop-swarf-bin", "name": "Metal shavings do not go in the compost", "labels": ["growing"], "created": 56, "active": 50, "people": ["priya"], "comments": [{"by": "priya", "at": 55, "text": "I found a very shiny worm. It was not a worm."}, {"by": "bo", "at": 50, "text": "Separate bin with a lid, labelled in large letters."}], "from": "inbox"},
+  {"key": "shop-drill-bits", "name": "All the 5 mm drill bits are 4.8 now", "labels": ["supplies"], "people": ["bo"], "created": 145, "active": 91, "from": "inbox"},
+  {"key": "shop-aluminium-scrap", "name": "Melt scrap aluminium into bars", "desc": "About 70 kg of landing struts and packing frames behind the shed. Sort by alloy first, or the bars will be a surprise.", "labels": ["supplies"], "people": ["omar", "bo"], "created": 214, "active": 108},
+  {"key": "shop-vice-jaws", "name": "Soft jaws for the big vice", "created": 192, "active": 136},
+  {"key": "shop-dust-extractor", "name": "Dust extractor bag is always full", "labels": ["machines", "safety"], "people": ["teo"], "created": 227, "active": 119},
+  {"key": "shop-trombone", "name": "Mend the slide on the band's trombone", "desc": "Dented by a door. Roll it out on a mandrel, gently. The band has five members and this is one fifth of the sound.", "labels": ["people"], "people": ["bo"], "created": 175, "active": 103},
+  {"key": "shop-workbench-two", "name": "Second workbench under the window", "created": 330, "active": 218, "archived": true, "labels": ["nice to have"]}
+]

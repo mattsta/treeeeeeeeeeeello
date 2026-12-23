@@ -1,0 +1,82 @@
+[
+  {
+    "key": "biscuit-trip",
+    "name": "Crater rim trip postponed until Biscuit can turn left",
+    "desc": "The route to the rim has **four left turns**. Seven children have checked. Rover Biscuit is staying in the garage until {{biscuit-wheel}} is done.\n\nMeanwhile:\n\n- Visit the machine shop and watch the new bearing being made, {{biscuit-bearing}}\n- Draw the crater from the photos, then compare with the real one later\n- Work out a route with only right turns (homework, optional, popular)",
+    "labels": ["outside", "waiting"],
+    "people": ["wren", "kofi"],
+    "created": 22, "active": 2, "due": 19,
+    "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true},
+    "checklists": [{"name": "Before we go", "items": ["[x] Permission slips", "[x] Small suits checked", "Biscuit turns left without grinding", "New day agreed with Kofi", "Snacks that work in a rover"]}],
+    "comments": [
+      {"by": "wren", "at": 11, "text": "They found a route with only right turns. It is 31 km long."},
+      {"by": "kofi", "at": 10, "text": "I checked it. It is correct. I am both proud and tired."}
+    ],
+    "from": "week"
+  },
+  {
+    "key": "school-storm-lesson",
+    "name": "Lesson: what is a solar storm?",
+    "desc": "Keep it calm and interesting. The Sun sneezes, the dome has a thick roof, and we all have a sleepover. Finish with the questions box.",
+    "labels": ["science", "people"],
+    "people": ["sana", "wren"],
+    "created": 9, "active": 1, "due": 4,
+    "fields": {"Effort": 2, "Sector": "Dome 1"}
+  },
+  {
+    "key": "school-radish-race",
+    "name": "Radish race, round two",
+    "desc": "Every child gets one pot, one lamp and one theory. Last time the winner sang to the seedlings, so now everyone sings.",
+    "labels": ["growing", "science"],
+    "people": ["priya"],
+    "created": 37, "active": 10,
+    "fields": {"Effort": 2, "Sector": "Dome 2"},
+    "from": "greenhouse"
+  },
+  {
+    "key": "school-pen-friends",
+    "name": "Pen friends in a school by the sea",
+    "desc": "They ask about craters, we ask about waves. Letters go out with the weekly data bundle.",
+    "labels": ["people"],
+    "people": ["lucia"],
+    "created": 95, "active": 40,
+    "comments": [{"by": "lucia", "at": 40, "text": "Their class sent a recording of rain on a tin roof. We played it twice."}]
+  },
+  {
+    "key": "school-chairs",
+    "name": "Two chairs for people who have grown",
+    "people": ["teo"],
+    "created": 49, "active": 32,
+    "fields": {"Effort": 2, "Sector": "Workshop"},
+    "from": "shop"
+  },
+  {
+    "key": "school-lantern-song",
+    "name": "Song for Lantern Night, two verses at most",
+    "labels": ["people"],
+    "people": ["wren", "omar"],
+    "created": 20, "active": 5, "due": 23,
+    "fields": {"Effort": 1}
+  },
+  {
+    "key": "school-maths-jumps",
+    "name": "Maths by jumping: measure how high, work out why",
+    "desc": "Chalk on fingertips, jump, mark the wall. Then do the same sum for Earth and feel sorry for Earth.",
+    "labels": ["science"],
+    "created": 144, "active": 100
+  },
+  {
+    "key": "school-library-shelf",
+    "name": "Shelf of paper books that anyone may borrow",
+    "labels": ["nice to have"],
+    "created": 181, "active": 136,
+    "comments": [{"by": "mina", "at": 136, "text": "I have eleven and can part with nine."}]
+  },
+  {
+    "key": "school-careers",
+    "name": "Ask grown-ups what they do all day",
+    "desc": "One visitor each Friday. So far: a baker, a welder, and Bo, who brought a battery and a very long story.",
+    "labels": ["people"],
+    "created": 229, "active": 117
+  }
+]

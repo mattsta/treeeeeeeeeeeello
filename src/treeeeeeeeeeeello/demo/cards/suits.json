@@ -1,0 +1,42 @@
+[
+  {"key": "airlock-hiss", "name": "Airlock B hisses when the outer door closes",
+   "desc": "A soft hiss for about four seconds after the outer door latches, then nothing you can hear. You can still measure it, though: {{airlock-loss}}.\n\nWhat we know:\n\n1. The door seal is worn flat for 20 cm near the lower hinge\n2. Grease quiets it for a day or two\n3. The inner door is fine, tested twice\n\nThe new seal is {{airlock-gasket}}, coming on {{airlock-manifest}}. Until then everyone uses airlock A, see {{airlock-reroute}}.",
+   "labels": ["safety", "waiting"], "people": ["teo", "sana"], "created": 33, "active": 1, "due": 24,
+   "fields": {"Effort": 3, "Sector": "North", "Needs suit": true},
+   "checklists": [{"name": "Until the gasket arrives", "items": ["[x] Clean and grease the seal", "[x] Sign on both doors", "[x] Move suits to airlock A", "Pressure check every evening", "Practise the seal swap on the spare frame"]}],
+   "comments": [
+     {"by": "sana", "at": 30, "text": "I thought it was a snake. I know we don't have snakes."},
+     {"by": "teo", "at": 29, "text": "Seal is flat near the lower hinge. Greased it, but this is a pause, not a repair."},
+     {"by": "sana", "at": 1, "text": "Hiss is back. Same four seconds."}
+   ], "from": "inbox"},
+  {"key": "cat-suit", "name": "A pressure suit for Captain Whiskers (nobody asked)",
+   "desc": "Built from a glove liner, a jam jar lid and real love. It holds pressure for eleven minutes. The captain wore it for four seconds.\n\nOpen questions: the tail, and why.",
+   "labels": ["nice to have"], "people": ["jules"], "created": 118, "active": 9, "fields": {"Effort": 8, "Sector": "Workshop"},
+   "checklists": [{"name": "Fitting", "items": ["[x] Measure cat", "[x] Measure cat again, asleep", "[x] Helmet ring", "Tail", "Cat's consent"]}],
+   "comments": [
+     {"by": "sana", "at": 60, "text": "The cat is not going outside."},
+     {"by": "jules", "at": 59, "text": "Of course not. It is for emergencies and portraits."},
+     {"by": "lucia", "at": 9, "text": "Can the captain wear it for {{cat-birthday}}? Just the helmet."}
+   ]},
+  {"key": "suits-rack-a", "name": "Airlock A has eight hooks and fourteen suits",
+   "desc": "Since the move from airlock B the spare suits hang two to a hook and the helmets live on the floor. We need six more hooks and a shelf.", "labels": ["safety"], "people": ["omar"], "created": 24, "active": 4, "due": -2, "fields": {"Effort": 2, "Sector": "South"},
+   "comments": [{"by": "teo", "at": 4, "text": "Someone took my left boot. I have their left boot. Let's talk."}]},
+  {"key": "suits-storm-check", "name": "Dosimeter in every suit before the storm", "labels": ["safety"], "people": ["sana"], "created": 6, "active": 2, "due": 6},
+  {"key": "suits-glove-seven", "name": "Suit 7 left glove leaks at the wrist ring", "desc": "Loses 0.3 kPa in ten minutes on the bench. The wrist O-ring looks fine, so probably the bearing groove.", "labels": ["safety"], "people": ["teo"], "created": 18, "active": 5, "fields": {"Effort": 2, "Sector": "Workshop"}, "from": "repairs"},
+  {"key": "suits-visor-scratches", "name": "Polish scratched helmet visors", "people": ["bo"], "created": 57, "active": 20, "labels": ["machines"],
+   "desc": "Moon dust is tiny broken glass, so wiping a visor with a glove sands it. Brush first, then wipe. Suits 2, 5 and 9 need polishing.", "fields": {"Effort": 3, "Sector": "Workshop"}},
+  {"key": "suits-brush-station", "name": "Brush station outside airlock A", "desc": "Two stiff brushes, a boot scraper and a grate. Every gram of dust left outside is a gram that never reaches a seal or an air filter.", "labels": ["outside"], "people": ["wren", "omar"], "created": 83, "active": 41, "fields": {"Effort": 3, "Sector": "Outside", "Needs suit": true}},
+  {"key": "suits-cooling-garment", "name": "Cooling vest number 4 only cools one side", "labels": ["machines"], "people": ["ingrid"], "created": 36, "active": 26,
+   "comments": [{"by": "ingrid", "at": 31, "text": "Pinched water tube at the left shoulder."}, {"by": "wren", "at": 26, "text": "I had assumed that was my personality."}]},
+  {"key": "suits-radio-crackle", "name": "Helmet radio crackles when you turn your head", "created": 71, "active": 48, "people": ["dae"], "from": "inbox"},
+  {"key": "suits-small-sizes", "name": "Two small suits for the older pupils", "labels": ["people", "supplies"], "people": ["lucia"], "created": 142, "active": 55},
+  {"key": "suits-pressure-tests", "name": "Yearly pressure test for all suits",
+   "desc": "Inflate to 1.5 times working pressure, hold for ten minutes, write down the loss.\n\n| Suit | Loss | Result |\n|---|---|---|\n| 1 to 6 | under 0.1 kPa | pass |\n| 7 | 0.3 kPa | left glove, see {{suits-glove-seven}} |\n| 8 to 14 | under 0.1 kPa | pass |",
+   "labels": ["safety"], "people": ["teo", "sana"], "created": 60, "active": 17, "due": -18, "due_done": true, "fields": {"Effort": 5, "Sector": "Workshop"}},
+  {"key": "suits-name-tags", "name": "Name tags that survive the laundry", "labels": ["nice to have"], "created": 196, "active": 102},
+  {"key": "suits-door-window", "name": "Bigger window in the inner door of airlock A", "created": 233, "active": 151, "people": ["omar"]},
+  {"key": "suits-boot-soles", "name": "Boot soles are wearing out at the heel", "labels": ["supplies"], "people": ["bo"], "created": 180, "active": 93},
+  {"key": "suits-smell", "name": "What is that smell in suit 11", "created": 164, "active": 139, "people": ["jules"],
+   "comments": [{"by": "jules", "at": 150, "text": "A satsuma. It was a satsuma."}, {"by": "sana", "at": 139, "text": "Liner washed twice. Suit 11 may return to society."}]},
+  {"key": "suits-old-poster", "name": "Replace the suit-up poster with one that shows our actual suits", "labels": ["safety"], "created": 270, "active": 205, "archived": true, "from": "inbox"}
+]

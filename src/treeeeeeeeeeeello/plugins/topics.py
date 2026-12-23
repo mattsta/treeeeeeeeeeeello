@@ -32,6 +32,7 @@ URL_RE = re.compile(
     r"https?://\S+|www\.\S+|\S+\.(com|org|net|io|co|ai|dev)(/\S*)?", re.IGNORECASE
 )
 OUTLIERS = "(unclustered)"
+LINK_TARGET_RE = re.compile(r"(?<=\])\([^)\s]*\)")  # the address in [words](address)
 HOST_RE = re.compile(r"https?://([^/\s:]+)", re.IGNORECASE)
 # English stop words plus labels this project adds to texts (sub-document checklists start "Checklist: ").
 STOP_WORDS = sorted(ENGLISH_STOP_WORDS | {"checklist", "labels"})
@@ -74,6 +75,7 @@ def reduce(
 
         with _NUMBA:
             return UMAP(
+                compatibility_layout=True,  # what the defaults were measured with
                 n_neighbors=min(15, len(unit) - 1),
                 n_components=dims,
                 min_dist=0.0,
@@ -230,7 +232,7 @@ def topic_terms(
     )
     try:
         present = vectorizer.fit_transform(
-            [URL_RE.sub(" ", t) for t in texts]
+            [URL_RE.sub(" ", LINK_TARGET_RE.sub(" ", t)) for t in texts]
         )  # documents × terms, 0/1
     except ValueError:  # no usable words at all
         return {topic: [] for topic in topics}

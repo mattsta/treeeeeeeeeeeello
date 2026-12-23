@@ -11,6 +11,7 @@ from .commands import (
     backups,
     chat,
     cluster,
+    demo,
     embed,
     eval,
     interchange,
@@ -60,6 +61,7 @@ def main(
 # --help lists commands first, then sub-apps, each in this order.
 for group in (
     setup,
+    demo,
     sync,
     store,
     storage,

@@ -1,0 +1,120 @@
+[
+  {
+    "key": "algae-iron",
+    "name": "Watch iron levels while the salads are gone",
+    "desc": "No spinach and no lettuce means less iron and folate for everybody. Nobody is ill, and we would like to keep it boring.\n\n| Group | Last check | Plan |\n|---|---|---|\n| Six people who were already low | slightly lower | tablets, check weekly |\n| Everyone else | normal | check in three weeks |\n| The cat | excellent | none |\n\nThe kitchen is adding lentils and beans, see {{algae-menu}}. The cause is {{algae-lettuce}}.",
+    "labels": ["people", "growing"],
+    "people": ["ingrid"],
+    "created": 13, "active": 1, "due": 4,
+    "fields": {"Effort": 3},
+    "checklists": [{"name": "This round", "items": ["[x] Blood tests for the six", "[x] Count the iron tablets", "Second blood test", "Talk to Jules about lentils", "Stop when salads are back"]}],
+    "comments": [
+      {"by": "jules", "at": 10, "text": "How many lentils is too many lentils?"},
+      {"by": "ingrid", "at": 9, "text": "Medically, we are nowhere near."},
+      {"by": "jules", "at": 9, "text": "Emotionally?"}
+    ]
+  },
+  {
+    "key": "cat-vet",
+    "name": "Captain Whiskers: yearly check by video vet",
+    "desc": "The vet is on Earth, so there is a three second delay between \"hold the cat still\" and the cat not being still. Weigh first, then teeth, then ears.\n\nWould be nice to have it done before {{cat-birthday}}.",
+    "labels": ["people"],
+    "people": ["ingrid", "wren"],
+    "created": 34, "active": 5, "due": 8,
+    "fields": {"Effort": 2},
+    "checklists": [{"name": "For the vet", "items": ["[x] Weight: 4.6 kg of cat, whatever the scale says", "Teeth", "Ears", "Vaccination card", "Ask about all the lint"]}],
+    "comments": [{"by": "wren", "at": 5, "text": "I will bring the good treats and the thick gloves."}]
+  },
+  {
+    "key": "medical-lung-tests",
+    "name": "Breathing tests for everyone who works with dust",
+    "desc": "Brick yard, suit room and rover crews, twice a year. Results go into {{science-dust-toxicity}} without names.",
+    "labels": ["safety", "people"],
+    "people": ["ingrid"],
+    "created": 103, "active": 14, "due": 16,
+    "fields": {"Effort": 5},
+    "from": "drills"
+  },
+  {
+    "key": "medical-storm-kit",
+    "name": "Pack the medical kit for the shelter night",
+    "desc": "Forty-one people in one room for a night: mostly headaches, sore backs and somebody who forgot their tablets. Kit goes next to the water wall.",
+    "labels": ["safety"],
+    "people": ["ingrid", "sana"],
+    "created": 8, "active": 2, "due": 6,
+    "fields": {"Effort": 2, "Sector": "Dome 1"},
+    "checklists": [{"name": "In the bag", "items": ["[x] Headache tablets", "[x] Everyone's regular medicine, two days", "Anti-nausea tablets", "Blankets", "Earplugs, for those near Teo"]}],
+    "from": "today"
+  },
+  {
+    "key": "medical-bone-exercise",
+    "name": "Bone density is down in people who skip the gym",
+    "desc": "One sixth gravity is lovely for knees and terrible for skeletons. Two hours of resistance training a day is the medicine. We know who you are.",
+    "labels": ["people"],
+    "created": 116, "active": 53,
+    "fields": {"Effort": 3}
+  },
+  {
+    "key": "medical-dentist",
+    "name": "Learn to do a filling before we need to",
+    "people": ["ingrid"],
+    "created": 173, "active": 97,
+    "comments": [
+      {"by": "ingrid", "at": 130, "text": "Practice jaw printed. Need a volunteer to hold the lamp."},
+      {"by": "teo", "at": 97, "text": "Only the lamp?"}
+    ]
+  },
+  {
+    "key": "medical-expired-drugs",
+    "name": "Sort out medicine that expires this quarter",
+    "labels": ["supplies"],
+    "people": ["lucia"],
+    "created": 41, "active": 20, "due": -3,
+    "fields": {"Effort": 2},
+    "from": "stores"
+  },
+  {
+    "key": "medical-sleep-masks",
+    "name": "Sleep masks for the two weeks of daylight",
+    "labels": ["people", "supplies"],
+    "created": 85, "active": 59
+  },
+  {
+    "key": "medical-ultrasound",
+    "name": "Ultrasound probe cable is wearing through",
+    "labels": ["machines"],
+    "people": ["dae"],
+    "created": 32, "active": 25,
+    "fields": {"Effort": 2, "Sector": "Workshop"}
+  },
+  {
+    "key": "medical-first-aid-course",
+    "name": "First aid course, second group",
+    "labels": ["safety", "people"],
+    "created": 146, "active": 102, "due": -103, "due_done": true,
+    "comments": [{"by": "kofi", "at": 102, "text": "All eight passed. I now know how to bandage somebody wearing a suit, which is: you do not."}]
+  },
+  {
+    "key": "medical-quiet-room",
+    "name": "A quiet room with a door that closes",
+    "desc": "For bad days, long calls home, or twenty minutes without forty other people. The old seed store would do.",
+    "labels": ["people"],
+    "people": ["ingrid", "mina"],
+    "created": 128, "active": 39,
+    "fields": {"Effort": 3, "Sector": "Dome 2"}
+  },
+  {
+    "key": "medical-stretcher",
+    "name": "Stretcher does not fit through airlock A",
+    "labels": ["safety"],
+    "people": ["teo"],
+    "created": 219, "active": 134,
+    "fields": {"Effort": 3}
+  },
+  {
+    "key": "medical-plasters",
+    "name": "Plasters, all sizes",
+    "created": 72, "active": 66,
+    "archived": true
+  }
+]
