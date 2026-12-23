@@ -4,7 +4,7 @@
 {% block main %}
 <div class="board-bar">
   <span class="badge synthetic-badge" title="Derived by rules from the mirror; placements are read-only">synthetic</span>
-  <h1>{{ definition.name }}</h1>
+  <h1>{{ definition.name }}</h1>{% if retired %}<span class="badge warn" title="Hidden from every list and no longer built">retired</span>{% endif %}
   {% if origin and origin.mode == "live" %}<span class="badge" title="Defined by explorer settings: re-clusters when your cards change, so clusters and names may shift">live clustering</span>{% endif %}
   {% if origin and origin.mode == "snapshot" %}<span class="badge" title="Frozen readout: {{ origin.snapshot.settings if origin.snapshot else "" }} · {{ origin.snapshot.profile if origin.snapshot else "" }} · {{ origin.snapshot.template if origin.snapshot else "" }}">snapshot {{ origin.snapshot.taken_at if origin.snapshot else "" }}</span>{% endif %}
   {% set curating = origin and origin.mode == "snapshot" and not read_only %}
@@ -23,9 +23,14 @@
   <span class="badge warn" title="{{ 'Read-only mode shows the last build without rebuilding' if read_only else 'Showing the last build; see Jobs for the build that failed' }}">stale: {{ verdict.why }}</span>
   {% endif %}
   {% if not read_only %}
-  <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules now (it also rebuilds automatically when boards change)">Rebuild</button>
+  {% if not retired %}  <button hx-post="/s/{{ definition.name | urlencode }}/build" hx-swap="none" title="Re-run the rules now (it also rebuilds automatically when boards change)">Rebuild</button>{% endif %}
   <a class="button" href="/s/{{ definition.name | urlencode }}/edit">Edit rules</a>
+  <button hx-post="/s/{{ definition.name | urlencode }}/retire" hx-vals='{"retired": {{ "false" if retired else "true" }}}' hx-swap="none"
+    {% if not retired %}hx-confirm="Hide this board from every list? Everything is kept, and you can bring it back."{% endif %}
+    title="{{ 'Show this board in the lists again' if retired else 'Hide this board from every list; nothing is deleted' }}">{{ "Bring back" if retired else "Retire" }}</button>
   {% endif %}
+  <a class="button" href="/s/{{ definition.name | urlencode }}/versions" title="Every version of this board's definition, with what changed">Versions</a>
+  {% if pins %}{% set hidden = pins | rejectattr("shown") | list | length %}<a class="button" href="/s/{{ definition.name | urlencode }}/pins">All pins{% if hidden %} ({{ hidden }} not shown){% endif %}</a>{% endif %}
   {% if build %}<a class="button" href="/runs?build={{ build.id }}" title="Plugin runs, params and model calls behind this build">Debug build</a>{% endif %}
   <details class="definition">
     <summary class="muted">definition</summary>

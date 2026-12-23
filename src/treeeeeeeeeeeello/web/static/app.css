@@ -727,3 +727,11 @@ h2.h-card { font-size: 14px; margin: 0; }
 .exports-page fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
 .board-bar .synced a { color: inherit; }
 .sources-page h3 { margin: 16px 0 6px; }
+
+/* Plugin forms and definition diffs */
+.plugin-form { display: grid; gap: 10px; max-width: 620px; padding: 10px 0; justify-items: start; }
+.plugin-form label { display: grid; gap: 3px; width: 100%; }
+.definition-diff { overflow-x: auto; padding: 10px 12px; background: var(--surface); border-radius: 8px; font-size: 12px; }
+.definition-diff .add { color: var(--ok); }
+.definition-diff .del { color: var(--warn); }
+.definition-diff .at { color: var(--muted); }

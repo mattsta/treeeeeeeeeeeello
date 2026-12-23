@@ -9,13 +9,18 @@ comparing consecutive versions; nothing else needs recording.
 
 from __future__ import annotations
 
+import difflib
 import json
 import sqlite3
 import tomllib
+from collections.abc import Callable
 from typing import Any
 
+from ..embedding.profiles import EmbeddingProfile
 from . import synthetic
 from .base import PluginError
+from .cards import load_by_ids
+from .vectors import Embedder
 
 Group = dict[str, Any]  # {"name": str, "cards": [card ids]}
 NEW_SINCE = "(new since snapshot)"
@@ -143,6 +148,10 @@ def apply(conn: sqlite3.Connection, board: str, op: str, **args: Any) -> int:
         case "merge":
             groups = merge(groups, args["group"], args["into"])
         case "move":
+            if args.get("existing") and args["to"] != NEW_SINCE:
+                _find(
+                    groups, args["to"]
+                )  # a new topic is made by `split`, not by a typo
             index = args.get("index")
             groups = move(
                 groups,
@@ -164,7 +173,9 @@ def restore(conn: sqlite3.Connection, board: str, definition_id: int) -> int:
     ).fetchone()
     if row is None:
         raise CurationError(f"no version {definition_id} of {board!r}")
-    return synthetic.define(conn, board, row["toml"])
+    # Going back to old rules or topics never retires a board or brings one back.
+    retired = synthetic.is_retired(_latest(conn, board)["toml"])
+    return synthetic.define(conn, board, synthetic.with_retired(row["toml"], retired))
 
 
 def _latest(conn: sqlite3.Connection, board: str) -> sqlite3.Row:
@@ -207,7 +218,7 @@ def compare(conn: sqlite3.Connection, board: str) -> dict[str, Any]:
         {
             r["id"]: dict(r)
             for r in conn.execute(
-                f"SELECT e.id, e.name, e.closed, e.date_last_activity, e.board_id, b.name AS board, l.name AS list"
+                f"SELECT e.id, e.name, e.closed, e.date_last_activity, e.board_id, e.short_link AS ref, b.name AS board, l.name AS list"
                 f" FROM eff_cards e JOIN boards b ON b.id = e.board_id LEFT JOIN lists l ON l.id = e.list_id"
                 f" WHERE e.id IN ({','.join('?' * len(every))})",
                 every,
@@ -270,7 +281,14 @@ def compare(conn: sqlite3.Connection, board: str) -> dict[str, Any]:
             "id": c,
             **{
                 k: info.get(c, {}).get(k)
-                for k in ("name", "board", "list", "board_id", "date_last_activity")
+                for k in (
+                    "ref",
+                    "name",
+                    "board",
+                    "list",
+                    "board_id",
+                    "date_last_activity",
+                )
             },
         }
         if c in row_of and any(x is not None for x in centroids):
@@ -344,7 +362,8 @@ def describe_change(
 
 
 def history(conn: sqlite3.Connection, board: str) -> list[dict[str, Any]]:
-    """Every version of a board's topics, newest first, with what each one changed."""
+    """Every version of a board, newest first, with what each one changed: topics in
+    words, rules as a count of lines (`synthetic.diff` shows them), retiring."""
     rows = conn.execute(
         "SELECT id, created_at, toml FROM synthetic_definitions WHERE name = ? ORDER BY id",
         (board,),
@@ -368,18 +387,101 @@ def history(conn: sqlite3.Connection, board: str) -> list[dict[str, Any]]:
         if ids
         else {}
     )
-    out, previous = [], None
+    out: list[dict[str, Any]] = []
+    previous: list[Group] | None = None  # the topics before this version
+    rules: str | None = None  # everything but the topics, before this version
+    retired = False
     for r, groups in versions:
-        if groups is None:
-            changes = ["rules edited (not a snapshot at this version)"]
-        elif previous is None:
-            changes = [
-                f"snapshot taken: {len(groups)} topics, {sum(len(g['cards']) for g in groups)} cards"
-            ]
-        else:
-            changes = describe_change(previous, groups, names) or [
-                "no change to topics"
-            ]
-        out.append({"id": r["id"], "at": r["created_at"], "changes": changes})
+        changes = []
+        if synthetic.is_retired(r["toml"]) != retired:
+            retired = not retired
+            changes.append("retired" if retired else "brought back")
+        if groups is not None:
+            if previous is None:
+                changes.append(
+                    f"snapshot taken: {len(groups)} topics, {sum(len(g['cards']) for g in groups)} cards"
+                )
+            else:
+                changes += describe_change(previous, groups, names)
+        now = _rules(r["toml"])
+        if rules is None:
+            if groups is None:
+                changes.append("defined")
+        elif now != rules:
+            changes.append(_lines_changed(rules, now))
+        out.append(
+            {
+                "id": r["id"],
+                "at": r["created_at"],
+                "changes": changes or ["no change to topics or rules"],
+            }
+        )
         previous = groups if groups is not None else previous
+        rules = now
     return list(reversed(out))
+
+
+def _rules(text: str) -> str:
+    """A definition without its topics and `retired` line: what "rules edited" is about."""
+    try:
+        return with_groups(synthetic.with_retired(text, False), [])
+    except PluginError, tomllib.TOMLDecodeError:
+        return text
+
+
+def _lines_changed(old: str, new: str) -> str:
+    steps = [
+        line[0] for line in difflib.ndiff(old.splitlines(), new.splitlines()) if line
+    ]
+    return f"rules edited: {steps.count('+')} lines added, {steps.count('-')} removed"
+
+
+def embed_missing(
+    conn: sqlite3.Connection,
+    board: str,
+    profiles: dict[str, EmbeddingProfile],
+    progress: Callable[..., None] = lambda *_: None,
+) -> int:
+    """Compute the vectors `compare` lacks for new cards (this may start the profile's
+    embedding server); returns how many cards have one now."""
+    result = compare(conn, board)
+    profile = profiles.get(result["profile"])
+    if profile is None:
+        raise CurationError(
+            f"{result['profile']!r}, the embedding profile of {board!r}, is not configured"
+        )
+    if not result["without_vector"]:
+        return 0
+    ids = Embedder(
+        profile, conn, label=f"compare {board}", progress=progress
+    ).embed_cards(
+        load_by_ids(conn, result["without_vector"]),
+        result["template"],
+        "clustering",
+        skip_over_length=True,
+    )
+    return len(ids)
+
+
+def topics(conn: sqlite3.Connection, board: str) -> list[dict[str, Any]]:
+    """The topics of a snapshot board, each with its cards (id, ref, name) in order."""
+    groups = groups_of(_latest(conn, board)["toml"])
+    ids = [c for g in groups for c in g["cards"]]
+    known = {
+        r["id"]: (r["short_link"] or r["id"], r["name"])
+        for r in conn.execute(
+            f"SELECT id, short_link, name FROM eff_cards WHERE id IN ({','.join('?' * len(ids))})",
+            ids,
+        )
+    }
+    return [
+        {
+            "name": g["name"],
+            "cards": [
+                {"id": c, "ref": ref, "name": name}
+                for c in g["cards"]
+                for ref, name in [known.get(c, (c, "(card no longer present)"))]
+            ],
+        }
+        for g in groups
+    ]

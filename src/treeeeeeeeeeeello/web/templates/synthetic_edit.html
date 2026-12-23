@@ -16,7 +16,7 @@
         hx-swap="outerHTML">
     <div id="synthetic-editor-wrap">
       {% if error %}<div class="form-error" role="alert"><b>Not saved:</b> {{ error }}</div>{% endif %}
-      <input type="hidden" name="is_new" value="{{ 'true' if is_new else '' }}">
+      <input type="hidden" name="base" value="{{ base or '' }}">
       <label class="field-label" for="syn-name">Name</label>
       <input id="syn-name" name="name" value="{{ name }}" {% if not is_new %}readonly{% endif %} required
              placeholder="e.g. Infra triage">

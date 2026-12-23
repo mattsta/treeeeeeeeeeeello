@@ -1,0 +1,35 @@
+{% extends "base.html" %}
+{% block title %}Pins on {{ name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/s/{{ name | urlencode }}">← {{ name }}</a></p>
+  <h1>Pins <span class="muted small">· {{ name }}</span></h1>
+  <p class="muted">Cards someone put in another column than the rules chose. Taking a pin off puts the card back where the
+    rules want it. Pins the board can't show right now are kept, and marked here with the reason.</p>
+  {% if pins %}
+  {% if not read_only %}
+  <p><button class="danger" hx-post="/s/{{ name | urlencode }}/unpin" hx-vals='{"every": true}' hx-swap="none"
+      hx-confirm="Take all {{ pins | length }} pins off this board?">Remove every pin</button></p>
+  {% endif %}
+  <div class="table-wrap">
+    <table class="grid small">
+      <tr><th>card</th><th>pinned to</th><th>the rules chose</th><th>by</th><th>when</th><th>state</th><th></th></tr>
+      {% for p in pins %}
+      <tr>
+        <td>{% if p.board_id %}<a href="/b/{{ p.board_id }}#card={{ p.card_id }}">{{ p.card }}</a>{% else %}<code>{{ p.card_id }}</code>{% endif %}</td>
+        <td>{{ p.column }}</td>
+        <td>{{ p.rules_column or "—" }}</td>
+        <td>{{ p.actor }}</td>
+        <td>{{ p.at | ts }}</td>
+        <td>{% if not p.shown %}<span class="badge warn">not shown</span> {% elif not p.note %}<span class="badge">shown</span>{% endif %}{{ p.note }}</td>
+        <td>{% if not read_only %}<form hx-post="/s/{{ name | urlencode }}/unpin" hx-swap="none"><input type="hidden" name="card" value="{{ p.card_id }}">
+          <button type="submit" aria-label="Unpin {{ p.card or p.card_id }}">Unpin</button></form>{% endif %}</td>
+      </tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No pins on this board.</p>
+  {% endif %}
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Synthetic boards · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Synthetic boards</h1>
+  <p class="muted">Boards built by rules over your real boards.
+    {% if not read_only %}<a href="/synthetic/new">Define a new one</a>.{% endif %}</p>
+  {% macro listing(rows, retired) %}
+  <div class="table-wrap">
+    <table class="grid small">
+      <tr><th>board</th><th class="num">cards</th><th>built</th><th>rules changed</th><th></th></tr>
+      {% for b in rows %}
+      <tr><td><a href="/s/{{ b.name | urlencode }}">{{ b.name }}</a></td>
+        <td class="num">{{ b.cards_placed if b.build_id else "" }}</td>
+        <td>{% if b.build_id %}{{ b.built_at | ts }}{% else %}<span class="muted">not yet</span>{% endif %}</td>
+        <td>{{ b.created_at | ts }} · <a href="/s/{{ b.name | urlencode }}/versions">versions</a></td>
+        <td>{% if not read_only %}<button hx-post="/s/{{ b.name | urlencode }}/retire" hx-vals='{"retired": {{ "false" if retired else "true" }}}' hx-swap="none"
+          aria-label="{{ 'Bring back' if retired else 'Retire' }} {{ b.name }}">{{ "Bring back" if retired else "Retire" }}</button>{% endif %}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% endmacro %}
+  {% if boards %}{{ listing(boards, false) }}{% else %}<p class="empty">No synthetic boards in use.</p>{% endif %}
+  <section class="section">
+    <h2>Retired</h2>
+    <p class="muted small">Hidden from every other list and no longer built. Their rules, versions, builds and pins are kept.</p>
+    {% if retired %}{{ listing(retired, true) }}{% else %}<p class="muted">None.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

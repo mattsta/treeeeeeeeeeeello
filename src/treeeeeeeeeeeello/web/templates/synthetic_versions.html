@@ -1,0 +1,43 @@
+{% extends "base.html" %}
+{% block title %}Versions of {{ name }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/s/{{ name | urlencode }}">← {{ name }}</a></p>
+  <h1>Versions <span class="muted small">· {{ name }}</span>{% if retired %} <span class="badge">retired</span>{% endif %}</h1>
+  <p class="muted">Every saved version of this board's definition is kept.</p>
+
+  <section class="section">
+    <h2>What changed</h2>
+    <form class="row" method="get">
+      <label>from <select name="old">{% for h in history %}<option value="{{ h.id }}" {{ "selected" if h.id == old }}>{{ h.id }}</option>{% endfor %}</select></label>
+      <label>to <select name="new">{% for h in history %}<option value="{{ h.id }}" {{ "selected" if h.id == new }}>{{ h.id }}{{ " (current)" if loop.first }}</option>{% endfor %}</select></label>
+      <button type="submit">Compare</button>
+    </form>
+    {% if diff %}
+    <pre class="definition-diff">{% for line in diff %}<span class="{{ 'add' if line.startswith('+') else 'del' if line.startswith('-') else 'at' if line.startswith('@@') }}">{{ line }}</span>
+{% endfor %}</pre>
+    {% else %}<p class="muted">No difference{{ ": this is the first version" if history | length == 1 }}.</p>{% endif %}
+  </section>
+
+  <section class="section">
+    <h2>All versions</h2>
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>version</th><th>saved</th><th>what it changed</th><th></th></tr>
+        {% for h in history %}
+        <tr><td><a href="?new={{ h.id }}" title="What this version changed">{{ h.id }}</a>{% if loop.first %} <span class="badge">current</span>{% endif %}</td>
+          <td>{{ h.at | ts }}</td>
+          <td>{% for c in h.changes %}<div>{{ c }}</div>{% endfor %}</td>
+          <td>{% if not loop.first and not read_only %}<button hx-post="/s/{{ name | urlencode }}/restore/{{ h.id }}" hx-swap="none"
+            hx-confirm="Go back to version {{ h.id }}? (It is stored as a new version, so this can be undone too.)">Restore</button>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Current definition</h2>
+    <pre class="sent">{{ definition.toml }}</pre>
+  </section>
+</div>
+{% endblock %}
