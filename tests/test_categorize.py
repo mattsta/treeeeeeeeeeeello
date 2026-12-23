@@ -67,7 +67,7 @@ class FakeChat:
                 texts = dict(
                     re.findall(
                         r'<card number="(\d+)">\n(.*?)\n</card>',
-                        body["messages"][1]["content"],
+                        body["messages"][-1]["content"],
                         re.DOTALL,
                     )
                 )

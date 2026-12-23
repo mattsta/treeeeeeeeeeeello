@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Embedding models · treeeeeeeeeeeello{% endblock %}
+{% macro job(slot, id) %}<div id="{{ id }}">{% include "_latest_job.html" %}</div>{% endmacro %}
+{% block main %}
+<div class="page models-page">
+  <p><a href="/models">← recorded model calls</a></p>
+  <h1>Embedding models</h1>
+  <p class="muted">The models that turn cards into vectors, and the chat model. Everything runs on this machine, starts
+    only when memory allows it, and every request is recorded. Everything slow runs as a job; the page reloads when it is done.
+    CLI: <code>treeeeeeeeeeeello embed</code>, <code>chat</code>, <code>models</code>.</p>
+
+  <section class="section">
+    <h2>Profiles</h2>
+    <div class="table-wrap">
+      <table class="grid small">
+        <tr><th>profile</th><th>model file</th><th>reference</th><th>context</th><th>pooling</th><th>prompts (verbatim)</th><th>server</th><th></th></tr>
+        {% for p in profiles %}
+        <tr>
+          <td><b>{{ p.profile }}</b>{% if p.default %} <span class="badge">default</span>{% endif %}</td>
+          <td><code>{{ p.model_file }}</code>{% if not p.present %} <span class="badge warn">missing</span>{% endif %}</td>
+          <td><a href="https://huggingface.co/{{ p.reference }}" target="_blank" rel="noopener">{{ p.reference }}</a></td>
+          <td>{{ p.context }}</td><td>{{ p.pooling or "(model default)" }}</td>
+          <td>{% for purpose, prefix in p.prompts.items() %}<div><b>{{ purpose }}</b>: <code>{{ prefix | tojson }}</code></div>{% endfor %}</td>
+          <td class="nowrap">{% if p.healthy %}<span class="badge done">up :{{ p.port }}</span>{% if p.pid %} pid {{ p.pid }}{% else %} <span class="muted" title="Something answers on this port, but this project did not start it">not ours</span>{% endif %}
+            {% elif p.pid %}<span class="badge warn">not answering</span> pid {{ p.pid }}
+            {% else %}<span class="muted">starts on demand</span>{% endif %}</td>
+          <td>{% if not read_only %}
+            {% if p.pid %}<button class="small" hx-post="/models/actions/{{ ('embed-stop:' ~ p.profile) | urlencode }}" hx-target="#job-server" aria-label="Stop the server of {{ p.profile }}">Stop</button>
+            {% elif p.present and not p.healthy %}<button class="small" hx-post="/models/actions/{{ ('embed-start:' ~ p.profile) | urlencode }}" hx-target="#job-server" aria-label="Start the server of {{ p.profile }}">Start</button>{% endif %}
+          {% endif %}</td>
+        </tr>
+        {% else %}
+        <tr><td colspan="8" class="muted">None configured: add [embedding.profiles.NAME] to workspaces.config.toml (see the example config).</td></tr>
+        {% endfor %}
+      </table>
+    </div>
+    {{ job(servers, "job-server") }}
+  </section>
+
+  {% if profiles %}
+  <section class="section">
+    <h2>Cards with current vectors</h2>
+    <div hx-get="/models/embeddings/coverage" hx-trigger="load" hx-swap="outerHTML"><p class="muted">counting…</p></div>
+    {% if not read_only %}
+    <form class="row small" hx-post="/models/embeddings/embed" hx-target="#job-embed">
+      <label>Model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p.default }}>{{ p.profile }}</option>{% endfor %}</select></label>
+      <label>Template <select name="template">{% for t, about in templates_.items() %}<option value="{{ t }}" {{ 'selected' if t == default_template }}>{{ t }}: {{ about }}</option>{% endfor %}</select></label>
+      <label>Purpose <select name="purpose">{% for p in purposes %}<option>{{ p }}</option>{% endfor %}</select></label>
+      <label>Board <input name="board" placeholder="all open boards" title="Name, id, shortLink or URL of one board"></label>
+      <button>Embed missing cards</button>
+    </form>
+    {% endif %}
+    {{ job(embed, "job-embed") }}
+    {% if embed.latest %}{% set r = embed.latest.result %}
+    <p>{{ r.embedded }} of {{ r.cards }} open cards have current vectors from <b>{{ r.profile }}</b> {{ r.template }}/{{ r.purpose }}; {{ r.calls }} model calls were made.</p>
+    {% if r.too_long %}<p class="warn-text">{{ r.too_long | length }} left out, longer than the model's context (a U- template splits them instead):
+      {% for t in r.too_long[:20] %}<a href="/r/{{ t.card | urlencode }}">{{ t.card }}</a> ({{ t.tokens }} tokens){{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
+    {% if r.invalid %}<p class="warn-text">No valid vector for: {{ r.invalid[:20] | join(", ") }}</p>{% endif %}
+    {% endif %}
+  </section>
+
+  <section class="section">
+    <h2>Audit <span class="muted small">does each model work as published?</span></h2>
+    {% if not read_only %}
+    <form class="row small" hx-post="/models/embeddings/audit" hx-target="#job-audit">
+      <label>Model <select name="profile"><option value="">all</option>{% for p in profiles %}<option>{{ p.profile }}</option>{% endfor %}</select></label>
+      <label>Texts to compare <input type="number" name="sample" value="24" min="2" max="500"></label>
+      <label>Minimum cosine <input type="number" name="threshold" value="0.99" min="0.01" max="1" step="any"></label>
+      <button>Run the audit</button>
+      <span class="muted">Starts each model; the first run downloads the reference implementation.</span>
+    </form>
+    {% endif %}
+    {{ job(audit, "job-audit") }}
+    {% if audit.latest %}
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>profile</th><th>check</th><th>result</th><th>detail</th></tr>
+      {% for r in audit.latest.result %}
+      {% for c in r.checks or [] %}
+      <tr><td>{{ r.profile }}</td><td>{{ c.name }}</td>
+        <td>{% if c.ok is none %}<span class="badge">note</span>{% elif c.ok %}<span class="badge done">pass</span>{% else %}<span class="badge warn">fail</span>{% endif %}</td><td>{{ c.detail }}</td></tr>
+      {% else %}
+      <tr><td>{{ r.profile }}</td><td>could not be checked</td><td><span class="badge warn">fail</span></td><td class="error-text">{{ r.error }}</td></tr>
+      {% endfor %}
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted">Not run since the server started.</p>{% endif %}
+    {% if not read_only %}
+    <form class="row small" hx-post="/models/embeddings/reference" hx-target="#job-reference">
+      <label>Published config of <select name="profile">{% for p in profiles %}<option value="{{ p.profile }}">{{ p.reference }}</option>{% endfor %}</select></label>
+      <button>Read it</button>
+    </form>
+    {% endif %}
+    {{ job(reference, "job-reference") }}
+    {% if reference.latest %}
+    <table class="kv small">{% for k, v in reference.latest.result.items() %}<tr><th>{{ k }}</th><td><code>{{ v | tojson }}</code></td></tr>{% endfor %}</table>
+    {% endif %}
+  </section>
+
+  <section class="section">
+    <h2>Length of the text <span class="muted small">what open cards contribute, in characters and words</span></h2>
+    {% if not read_only %}<button class="small" hx-post="/models/embeddings/lengths" hx-target="#job-lengths">Measure</button>{% endif %}
+    {{ job(lengths, "job-lengths") }}
+    {% if lengths.latest %}
+    <p class="small">{{ lengths.latest.result.cards }} open cards</p>
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>kind</th><th class="num">texts</th><th class="num">cards</th><th class="num">chars p50</th><th class="num">p90</th><th class="num">p99</th><th class="num">max</th><th class="num">words p50</th><th class="num">p90</th><th class="num">p99</th><th class="num">max</th></tr>
+      {% for k in lengths.latest.result.kinds %}
+      <tr><td>{{ k.kind }}</td><td class="num">{{ k.units }}</td>{% for f in ("cards", "chars_p50", "chars_p90", "chars_p99", "chars_max", "words_p50", "words_p90", "words_p99", "words_max") %}<td class="num">{{ k.get(f, "") }}</td>{% endfor %}</tr>
+      {% endfor %}
+    </table></div>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section class="section" id="chat">
+    <h2>Chat model and memory</h2>
+    <div hx-get="/models/chat" hx-trigger="load" hx-swap="outerHTML"><p class="muted">asking…</p></div>
+    {% if not read_only %}<p><button class="small" hx-post="/models/actions/chat-test" hx-target="#job-chat" title="Sends one tiny fixed prompt with no card data. If no chat server is running, it may start the configured one after the memory check, and stops it again.">Test the chat model</button></p>{% endif %}
+    {{ job(chat_test, "job-chat") }}
+    {% if chat_test.latest %}{% set r = chat_test.latest.result %}
+    <table class="kv small">
+      <tr><th>asked</th><td>{{ r.prompt }}</td></tr>
+      <tr><th>answer</th><td>{{ r.answer or "(empty)" }}</td></tr>
+      <tr><th>latency</th><td>{{ r.latency_ms | round | int }} ms{% if r.total_s > 1 %} ({{ r.total_s }} s with connecting or starting){% endif %} · <a href="/models/{{ r.call }}">call #{{ r.call }}</a></td></tr>
+    </table>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}

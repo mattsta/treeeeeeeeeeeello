@@ -248,6 +248,7 @@ Servers start on demand.
 hf download Qwen/Qwen3-Embedding-0.6B-GGUF --include "*Q8_0*" --local-dir data/models/qwen3-embedding-0.6b
 uv run treeeeeeeeeeeello embed status                 # profiles, model files, servers
 uv run treeeeeeeeeeeello embed audit                  # does each profile work? (see below)
+uv run treeeeeeeeeeeello embed coverage               # how many cards have current, stale or no vectors
 uv run treeeeeeeeeeeello embed cards --template T3    # pre-compute card embeddings
 uv run treeeeeeeeeeeello embed templates --card aB3dE5gH   # exactly what a card contributes
 uv run treeeeeeeeeeeello search --semantic "how to avoid big trading losses"   # every model side by side
@@ -264,6 +265,15 @@ uv run treeeeeeeeeeeello plugins run similar -p 'query="database replication"'
 Inputs are never truncated: an over-length input is an error. Every request to
 a model is stored verbatim (`models calls`, `models call ID`), and
 `models verify` re-checks every stored vector against those recorded responses.
+`models replay ID` sends a recorded embedding or chat call again and compares.
+
+**On the web**, `/models/embeddings` (linked from Models) does the same: every
+profile with its prompts, model file and server (start, stop), how many cards
+have current vectors per template, embedding the missing ones, and the audit
+with each check; the latest results stay on the page until the server stops.
+`/models` checks stored vectors against the recorded responses, a call's own page
+replays it with the old and new result side by side, and a card's "Models &
+embeddings" section links to the exact text each model is sent.
 
 **Card text templates** decide what a card contributes. They are recorded with
 every vector, so results can be explained:
@@ -493,6 +503,15 @@ of its model files fits with the reserve to spare, the system is not under
 memory pressure, and no other model server is holding a big model (over 4 GB);
 otherwise the job fails and says why. Embedding servers pass the same memory
 check. `treeeeeeeeeeeello doctor` shows available memory and the chat server.
+
+```sh
+uv run treeeeeeeeeeeello chat status     # attached, would start, or would be refused, and why
+uv run treeeeeeeeeeeello chat test       # one tiny fixed prompt, no card data: answer and latency
+```
+
+Both are on `/models/embeddings` too, next to memory and the big model servers
+running. The API key is never shown, only where it is read from.
+
 A `base_url` on another machine is refused unless you set
 `allow_remote = true`, because card text would leave this one.
 
@@ -628,7 +647,8 @@ or workspace as TIX, zipped with its attachment files) and keeps it in `data/exp
   It exits 1 if anything fails. The same checks run from `/ops`, which also
   has buttons to checkpoint the WAL, take a backup (see
   [Backups and the schedule](#backups-and-the-schedule)), rebuild
-  every synthetic board, and start or stop each embedding server.
+  every synthetic board, start or stop each embedding server, and test the
+  chat model.
   Each of these runs as a job.
 
 - **`[server]`** in the config tunes `threads` (64), `live_tick_ms` (100),

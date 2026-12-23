@@ -29,6 +29,7 @@ import httpx
 from . import procs, resources
 from .config import AppConfig, ChatServerConfig, ModelConfig
 from .models import ModelClient, ModelError, auth_headers
+from .store import connect
 
 log = logging.getLogger("treeeeeeeeeeeello.chat")
 
@@ -62,7 +63,10 @@ def from_config(
 
 
 def served_models(
-    model: ModelConfig, env_file: Path, wait_s: float = LOADING_WAIT_S
+    model: ModelConfig,
+    env_file: Path,
+    wait_s: float = LOADING_WAIT_S,
+    timeout_s: float = 10,
 ) -> list[str] | None:
     """Model names the server at base_url offers. None: nothing is listening.
     Raises ChatError when something is there but can't be used."""
@@ -77,9 +81,14 @@ def served_models(
     deadline = time.monotonic() + wait_s
     while True:
         try:
-            response = httpx.get(url, headers=headers, timeout=10)
+            response = httpx.get(url, headers=headers, timeout=timeout_s)
         except httpx.ConnectError:
             return None
+        except httpx.LocalProtocolError, UnicodeError:
+            # The original message can quote the header, and with it the key.
+            raise ChatError(
+                f"chat server at {url}: the configured API key can't be sent as a header"
+            ) from None
         except httpx.HTTPError as exc:
             raise ChatError(
                 f"chat server at {url}: {type(exc).__name__}: {exc}"
@@ -280,3 +289,161 @@ class ChatSession:
             except BlockingIOError:
                 return  # another session is still using it and will stop it
             procs.stop(PROC_NAME)
+
+
+# --- what it would do, and a test ---------------------------------------------------
+
+STATUS_TIMEOUT_S = 3
+TEST_PROMPT = "Reply with one word: ready"
+
+
+def key_source(model: ModelConfig) -> str | None:
+    """Where the API key is read from, never the key itself."""
+    if model.api_key_file:
+        return f"file {model.api_key_file}"
+    return f"variable {model.api_key_env}" if model.api_key_env else None
+
+
+def status(config: AppConfig, env_file: Path = Path(".env")) -> dict[str, Any]:
+    """What a chat request would meet right now. Starts nothing; asks the server
+    at base_url only for its model names.
+
+    `state`: not configured | attached | own server running | would start |
+    would be refused | unusable. `guard` is the memory guard's answer to starting
+    our own server now (None when there is none to start)."""
+    settings = from_config(config, env_file)
+    memory = resources.overview()
+    out: dict[str, Any] = {
+        "state": "not configured",
+        "detail": "no chat_model under [models]",
+        "fix": "",
+        "model": None,
+        "base_url": None,
+        "api_key": None,
+        "served": None,
+        "own_server": None,
+        "guard": None,
+        "memory": memory,
+    }
+    if settings is None:
+        return out
+    model, server = settings.model, settings.model.server
+    out |= {
+        "model": settings.name,
+        "base_url": model.base_url,
+        "api_key": key_source(model),
+    }
+    missing: list[Path] = []
+    if server is not None:
+        missing = [f for f in resources.gguf_files(server.gguf) if not f.exists()]
+        running = procs.get(PROC_NAME)
+        out["own_server"] = {
+            "gguf": str(server.gguf),
+            "missing": [str(f) for f in missing],
+            "port": server.port,
+            "context": server.context,
+            "need_gb": None
+            if missing
+            else round(resources.model_need(server.gguf) / resources.GB, 1),
+            "pid": running.pid if running else None,
+            "healthy": running.healthy() if running else None,
+        }
+        if not missing:
+            out["guard"] = resources.decision(
+                f"chat model {settings.name}",
+                resources.model_need(server.gguf),
+                reserve_gb=server.memory_reserve_gb,
+                large=True,
+            )
+
+    def is_(state: str, detail: str, fix: str = "") -> dict[str, Any]:
+        return out | {"state": state, "detail": detail, "fix": fix}
+
+    try:
+        served = served_models(model, env_file, wait_s=0, timeout_s=STATUS_TIMEOUT_S)
+    except ModelError as exc:
+        return is_("unusable", str(exc), "check [models] in the config")
+    out["served"] = served
+    if served is not None:
+        detail = f"running at {model.base_url}, serving {', '.join(served)}"
+        if settings.name in served:
+            return is_("attached", detail)
+        return is_("unusable", detail, "set chat_model to a model it serves")
+    if server is None:
+        return is_(
+            "unusable",
+            f"nothing is running at {model.base_url}",
+            "start that server, or configure [models.server]",
+        )
+    if out["own_server"]["healthy"]:
+        return is_(
+            "own server running",
+            f"started by this project on port {server.port}, stops with its last user",
+        )
+    if missing:
+        return is_("unusable", f"model file missing: {missing[0]}")
+    if not out["guard"]["allowed"]:
+        return is_("would be refused", out["guard"]["reason"])
+    return is_(
+        "would start",
+        "not running; would start here on first use, budgeting "
+        f"{out['own_server']['need_gb']} GB",
+    )
+
+
+def test(
+    settings: ChatSettings | None,
+    conn: sqlite3.Connection,
+    progress: Callable[..., None] = lambda *_: None,
+) -> dict[str, Any]:
+    """Ask one tiny fixed question, with no card data, the way real work asks:
+    attached to the running server, or on our own after the memory guard."""
+    if settings is None:
+        raise ChatError("no chat model is configured ([models] chat_model)")
+    started = time.perf_counter()
+    with ChatSession(settings, conn, progress=progress) as session:
+        call_id, answer = session.ask(
+            [{"role": "user", "content": TEST_PROMPT}],
+            [],
+            "chat test",
+            temperature=0,
+            max_tokens=512,  # room for a reasoning model to think first
+        )
+        total = time.perf_counter() - started
+    [latency] = conn.execute(
+        "SELECT duration_ms FROM model_calls WHERE id = ?", (call_id,)
+    ).fetchone()
+    progress(f"answered in {latency:.0f} ms: {answer[:200] or '(empty answer)'}")
+    return {
+        "model": settings.name,
+        "prompt": TEST_PROMPT,
+        "answer": answer,
+        "latency_ms": latency,
+        "total_s": round(total, 1),
+        "call": call_id,
+    }
+
+
+def operations(_ctx: Any) -> list[Any]:
+    """The chat model's operator actions (listed in operations.PROVIDERS)."""
+    from .operations import Operation  # operations imports this module
+
+    def run(ctx: Any, progress: Callable[..., None]) -> dict[str, Any]:
+        conn = connect(ctx.config.db_path, check_same_thread=False)
+        try:
+            return test(from_config(ctx.config, ctx.env_file), conn, progress)
+        finally:
+            conn.close()
+
+    return [
+        Operation(
+            "chat-test",
+            "test the chat model",
+            "Send one tiny fixed prompt, with no card data, and show the answer and its "
+            "latency. If no chat server is running, this may start the configured one "
+            "(after the memory check) and stops it again",
+            run,
+            label="Test the chat model",
+            group="chat model",
+        )
+    ]

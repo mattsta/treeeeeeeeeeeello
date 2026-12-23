@@ -462,6 +462,12 @@ def _logs_check(config: AppConfig) -> Check:
     )
 
 
+def _ports(config: AppConfig, ports: list[int] | None) -> list[int]:
+    """The ports to scan for orphans, our own chat server's included."""
+    server = config.models.server if config.models else None
+    return [*(ports or []), *([server.port] if server else [])]
+
+
 def _process_check(ports: list[int]) -> Check:
     rows, strays = procs.summary(ports)
     unhealthy = [r["name"] for r in rows if r["healthy"] is False]
@@ -480,22 +486,17 @@ def _process_check(ports: list[int]) -> Check:
 
 
 def _memory_check() -> Check:
-    now = resources.memory()
-    if now is None:
+    now = resources.overview()
+    if now["total_gb"] is None:
         return Check(
             "memory", "info", "can't be measured here, so model servers won't start"
         )
-    gb = resources.GB
-    held = [
-        f"pid {s.pid} {s.rss / gb:.1f} GB"
-        for s in resources.model_servers()
-        if s.rss >= resources.LARGE_SERVER_BYTES
-    ]
-    tight = now.pressure in ("warning", "critical")
+    held = [f"pid {s['pid']} {s['gb']} GB" for s in now["model_servers"] if s["big"]]
+    tight = now["tight"]
     return Check(
         "memory",
         "warn" if tight else "ok",
-        f"{now.available / gb:.1f} of {now.total / gb:.0f} GB available, pressure {now.pressure}"
+        f"{now['available_gb']} of {now['total_gb']:.0f} GB available, pressure {now['pressure']}"
         + (f"; big model servers: {', '.join(held)}" if held else ""),
         "model servers won't start until it eases" if tight else "",
     )
@@ -505,43 +506,22 @@ def _memory_check() -> Check:
 
 
 def _chat_check(config: AppConfig, env_file: Path) -> Check:
-    settings = chat.from_config(config, env_file)
-    if settings is None:
+    now = chat.status(config, env_file)
+    if now["state"] == "not configured":
         return Check(
             "chat model", "info", "none configured ([models]); llm.categorize needs one"
         )
-    name = f"chat model {settings.name}"
-    server = settings.model.server
-    try:
-        served = chat.served_models(settings.model, env_file, wait_s=0)
-    except chat.ModelError as exc:
-        return Check(name, "warn", str(exc), "check [models] in the config")
-    if served is not None:
-        return Check(
-            name,
-            "ok" if settings.name in served else "warn",
-            f"running at {settings.model.base_url}, serving {', '.join(served)}",
-            "" if settings.name in served else "set chat_model to a model it serves",
-        )
-    if server is None:
-        return Check(
-            name,
-            "warn",
-            f"nothing is running at {settings.model.base_url}",
-            "start that server, or configure [models.server]",
-        )
-    if missing := storage.missing_shards(server.gguf):
-        return Check(
-            name,
-            "warn",
-            f"model file missing or empty: {_some(missing)} (in {server.gguf.parent})",
-            "download it, or correct [models.server] gguf",
-        )
+    status = {
+        "attached": "ok",
+        "own server running": "ok",
+        "would start": "info",
+        "would be refused": "info",
+    }
     return Check(
-        name,
-        "info",
-        f"not running; would start here on first use, budgeting "
-        f"{resources.model_need(server.gguf) / resources.GB:.1f} GB",
+        f"chat model {now['model']}",
+        status.get(now["state"], "warn"),
+        now["detail"],
+        now["fix"],
     )
 
 
@@ -664,7 +644,7 @@ def run(
         )
         add("machine", "disk", lambda: _disk_check(config))
         add("machine", "log files", lambda: _logs_check(config))
-        add("machine", "processes", lambda: _process_check(ports or []))
+        add("machine", "processes", lambda: _process_check(_ports(config, ports)))
         add("machine", "memory", _memory_check)
         add("models", "chat model", lambda: _chat_check(config, env_file))
         add("models", "embedding profiles", lambda: _embedding_checks(config))

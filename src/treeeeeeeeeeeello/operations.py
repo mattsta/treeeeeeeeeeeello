@@ -175,6 +175,7 @@ def _core(ctx: OperationContext) -> list[Operation]:
 PROVIDERS: list[Callable[[OperationContext], list[Operation]]] = [
     _core,
     storage.operations,
+    chat.operations,
 ]
 
 

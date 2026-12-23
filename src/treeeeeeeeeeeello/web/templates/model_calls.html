@@ -7,7 +7,7 @@
     is hidden. Open a call to see each input exactly as sent and the full response.</p>
 
   <section class="section">
-    <h2>Embedding profiles</h2>
+    <h2>Embedding profiles <a class="small" href="/models/embeddings">manage embedding and chat models →</a></h2>
     <div class="table-wrap">
       <table class="grid small">
         <tr><th>profile</th><th>model file</th><th>reference</th><th>context</th><th>pooling</th><th>prompts (verbatim)</th><th>server</th></tr>
@@ -21,6 +21,25 @@
         {% endfor %}
       </table>
     </div>
+  </section>
+
+  <section class="section" id="verify">
+    <h2>Stored vectors against recorded responses</h2>
+    <p class="muted small">Every stored vector must equal what the model answered; pooled card vectors are recomputed from their parts.
+      CLI: <code>treeeeeeeeeeeello models verify</code></p>
+    {% if not read_only %}<button class="small" hx-post="/models/verify" hx-target="#job-verify">Check all stored vectors</button>{% endif %}
+    <div id="job-verify">{% with slot = verify %}{% include "_latest_job.html" %}{% endwith %}</div>
+    {% if verify.latest %}{% set r = verify.latest.result %}
+    <table class="grid small">
+      <tr><th></th><th class="num">checked</th><th class="num">mismatched</th><th class="num">not checkable</th></tr>
+      <tr><td>vectors from a model</td><td class="num">{{ r.checked }}</td><td class="num {{ 'error-text' if r.mismatched }}">{{ r.mismatched }}</td><td class="num">{{ r.unverifiable }}</td></tr>
+      <tr><td>pooled card vectors</td><td class="num">{{ r.pooled.checked }}</td><td class="num {{ 'error-text' if r.pooled.mismatched }}">{{ r.pooled.mismatched }}</td><td class="num" title="The card's parts changed since">{{ r.pooled.stale }} stale</td></tr>
+    </table>
+    {% if r.mismatched or r.pooled.mismatched %}
+    <div class="error-box" role="alert"><b>Mismatches</b> (the first 20 of each kind)
+      <ul class="plain small">{% for item in r.mismatched_items + r.pooled.mismatched_items %}<li><code>{{ item }}</code></li>{% endfor %}</ul></div>
+    {% else %}<p><span class="badge done">all match</span></p>{% endif %}
+    {% endif %}
   </section>
 
   <section class="section">

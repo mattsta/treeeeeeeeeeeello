@@ -9,6 +9,7 @@ import typer
 
 from .commands import (
     backups,
+    chat,
     cluster,
     embed,
     eval,
@@ -69,6 +70,7 @@ for group in (
     local,
     plugins,
     synth,
+    chat,
     models,
     embed,
     eval,

@@ -1,0 +1,3 @@
+{# The job slot of one check: `slot` is routes/models.py shown(). Buttons target it. #}
+{% if slot.job %}{% with job = slot.job, ahead = slot.ahead, reload = True %}{% include "_job_poll.html" %}{% endwith %}{% endif %}
+{% if slot.latest %}<p class="muted small">Latest result: {{ slot.latest.at | ts }} · job #{{ slot.latest.job }}</p>{% endif %}

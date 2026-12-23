@@ -39,6 +39,35 @@ def _cosines(a: list[list[float]], b: list[list[float]]) -> np.ndarray:
     return (x * y).sum(axis=1)
 
 
+def _checks(
+    out: dict[str, Any], mismatches: list[str], threshold: float
+) -> list[dict[str, Any]]:
+    """Each check on its own: ok is True or False, or None where it only informs."""
+    over = out["units_over_context"]
+    return [
+        {
+            "name": "prompts equal the published config",
+            "ok": not mismatches,
+            "detail": out["prompts"],
+        },
+        *(
+            {
+                "name": f"{p} vectors match the reference",
+                "ok": out[f"{p}_min_cosine"] >= threshold,
+                "detail": f"cosine at least {out[f'{p}_min_cosine']}, "
+                f"mean {out[f'{p}_mean_cosine']} (needs {threshold})",
+            }
+            for p in ("query", "document")
+        ),
+        {
+            "name": "text fits the context",
+            "ok": None if over else True,
+            "detail": f"longest {out['longest_unit_tokens']} of {out['context']} tokens"
+            + (f"; {over} need sub-documents (a U- template)" if over else ""),
+        },
+    ]
+
+
 def sample_units(
     read_conn: sqlite3.Connection, data_dir: Path, n: int
 ) -> tuple[list[str], list]:
@@ -82,6 +111,8 @@ def audit_profile(
 
     # 3. lengths, with the model's own tokenizer (only the longest candidates need counting)
     texts, units = sample_units(read_conn, data_dir, sample)
+    if not units:
+        raise ValueError("no open card has any text to compare with")
     longest = sorted(units, key=lambda u: len(u.text), reverse=True)[:40]
     counts = [
         (server.tokenize_count(profile, profile.prompt("document") + u.text), u)
@@ -115,5 +146,6 @@ def audit_profile(
         out[f"{p}_min_cosine"] >= threshold for p in ("query", "document")
     )
     out["verdict"] = "PASS" if ok else "FAIL"
+    out["checks"] = _checks(out, mismatches, threshold)
     out["reference_versions"] = published.versions
     return out

@@ -735,3 +735,9 @@ h2.h-card { font-size: 14px; margin: 0; }
 .definition-diff .add { color: var(--ok); }
 .definition-diff .del { color: var(--warn); }
 .definition-diff .at { color: var(--muted); }
+
+/* Models page and process logs */
+.models-page form.row { margin: 8px 0; align-items: end; }
+.models-page form.row select { max-width: 320px; }
+.models-page input[type=number] { width: 84px; }
+pre.sent.procs-log { flex: 1; max-height: none; margin: 0; border-radius: 0; }

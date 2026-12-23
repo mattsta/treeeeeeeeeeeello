@@ -1,0 +1,22 @@
+{% set m = c.memory %}
+<div>
+  <table class="kv small">
+    <tr><th>chat model</th><td>{% if c.model %}<code>{{ c.model }}</code> at <code>{{ c.base_url }}</code>{% else %}<span class="muted">none configured</span>{% endif %}</td></tr>
+    <tr><th>state</th><td><span class="badge {{ 'done' if c.state in ('attached', 'own server running') else 'warn' if c.state in ('unusable', 'would be refused') }}">{{ c.state }}</span> {{ c.detail }}{% if c.fix %}<div class="warn-text">{{ c.fix }}</div>{% endif %}</td></tr>
+    {% if c.served %}<tr><th>served</th><td>{% for s in c.served %}<code>{{ s }}</code> {% endfor %}</td></tr>{% endif %}
+    {% if c.model %}<tr><th>API key</th><td>{{ "read from " ~ c.api_key if c.api_key else "none configured" }}</td></tr>{% endif %}
+    {% if c.own_server %}{% set o = c.own_server %}
+    <tr><th>our own server</th><td>{% if o.pid %}pid {{ o.pid }}, {{ "answering" if o.healthy else "not answering" }}, port {{ o.port }}{% else %}not running; would use port {{ o.port }}{% endif %}, context {{ o.context }}
+      <div><code>{{ o.gguf }}</code>{% if o.need_gb %} budget {{ o.need_gb }} GB{% endif %}</div></td></tr>
+    {% endif %}
+    {% if c.guard %}<tr><th>memory guard</th><td><span class="badge {{ 'done' if c.guard.allowed else 'warn' }}">{{ "would allow a start now" if c.guard.allowed else "would refuse a start now" }}</span> {{ c.guard.reason }}</td></tr>{% endif %}
+    <tr><th>memory</th><td>{% if m.total_gb is none %}can't be measured here, so model servers won't start{% else %}{{ m.available_gb }} of {{ m.total_gb }} GB available · pressure {% if m.tight %}<span class="badge warn">{{ m.pressure }}</span>{% else %}{{ m.pressure }}{% endif %}{% endif %}</td></tr>
+  </table>
+  <h3 class="small muted">Model servers on this machine, whoever started them</h3>
+  {% if m.model_servers %}
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>pid</th><th class="num">GB held</th><th></th><th>command</th></tr>
+    {% for s in m.model_servers %}<tr><td>{{ s.pid }}</td><td class="num">{{ s.gb }}</td><td>{% if s.big %}<span class="badge warn" title="Two big models are never run side by side">big</span>{% endif %}</td><td><code>{{ s.command }}</code></td></tr>{% endfor %}
+  </table></div>
+  {% else %}<p class="muted small">None.</p>{% endif %}
+</div>

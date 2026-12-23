@@ -619,6 +619,9 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   checks, checkpoint, backup, rebuild, and starting or stopping embedding
   servers. It knows nothing about FastAPI or jobs; `web/routes/ops.py` runs an
   `Operation` as a job.
+- `model_tools.py`, `embedding/tools.py` and `chat.py` hold what the CLI and the
+  web both offer about models: verify, replay, coverage, audit, chat status and
+  test. The commands and `web/routes/models.py` only call them.
 
 **Jobs** (`jobs.py`). Heavy work never runs inside a request. Two failures
 forced this, both reproduced on a copy of a live store:

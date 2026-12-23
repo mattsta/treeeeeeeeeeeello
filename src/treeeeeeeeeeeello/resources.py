@@ -15,6 +15,7 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 GB = 1_000_000_000
 OVERHEAD_BYTES = 2 * GB  # context, compute buffers and the process itself
@@ -22,6 +23,10 @@ LARGE_SERVER_BYTES = 4 * GB  # a model server holding more than this is "a big o
 SYSTEM_WIRED_BYTES = 8 * GB  # wired memory macOS itself may account for
 RESERVE_SHARE = 0.10  # of all memory, kept free unless a reserve is configured
 PRESSURE = {1: "normal", 2: "warning", 4: "critical"}
+# Command-line options whose value is a secret (other people's servers have them too).
+SECRET_OPTION = re.compile(
+    r"(--(?:api[-_]key|hf[-_]token|token|password)|-hft)(=|\s+)\S+"
+)
 
 
 class ResourceError(RuntimeError):
@@ -42,6 +47,11 @@ class ModelServer:
     command: str
 
 
+def redact(command: str) -> str:
+    """A command line that is safe to show or log: secret option values removed."""
+    return SECRET_OPTION.sub(r"\1\2[redacted]", command)
+
+
 def _run(*command: str) -> str:
     return subprocess.run(command, capture_output=True, text=True).stdout
 
@@ -51,12 +61,14 @@ def model_servers() -> list[ModelServer]:
     found = []
     for line in _run("ps", "-axo", "pid=,rss=,command=").splitlines():
         parts = line.split(None, 2)
-        if len(parts) == 3 and _is_model_server(parts[2]):
-            found.append(ModelServer(int(parts[0]), int(parts[1]) * 1024, parts[2]))
+        if len(parts) == 3 and is_model_server(parts[2]):
+            found.append(
+                ModelServer(int(parts[0]), int(parts[1]) * 1024, redact(parts[2]))
+            )
     return found
 
 
-def _is_model_server(command: str) -> bool:
+def is_model_server(command: str) -> bool:
     program = Path(command.split(" ", 1)[0]).name
     return (
         program == "llama-server"
@@ -166,3 +178,40 @@ def check_start(
             f"of {now.total / GB:.0f} GB is available"
         )
     return now
+
+
+def decision(
+    name: str, need: int, *, reserve_gb: float | None = None, large: bool = False
+) -> dict[str, Any]:
+    """What `check_start` would answer right now, as data: {allowed, reason}."""
+    try:
+        now = check_start(name, need, reserve_gb=reserve_gb, large=large)
+    except ResourceError as exc:
+        return {"allowed": False, "reason": str(exc)}
+    return {
+        "allowed": True,
+        "reason": f"{name}: it needs about {need / GB:.1f} GB; {now.available / GB:.1f} GB is "
+        f"available and {reserve_bytes(now.total, reserve_gb) / GB:.1f} GB must stay free",
+    }
+
+
+def overview() -> dict[str, Any]:
+    """Memory and model servers as the guard sees them, for `doctor`, the CLI and
+    the web. The memory numbers are None where memory can't be measured."""
+    now = memory()
+    servers = [
+        {
+            "pid": s.pid,
+            "gb": round(s.rss / GB, 1),
+            "big": s.rss >= LARGE_SERVER_BYTES,
+            "command": s.command,
+        }
+        for s in model_servers()
+    ]
+    return {
+        "total_gb": round(now.total / GB, 1) if now else None,
+        "available_gb": round(now.available / GB, 1) if now else None,
+        "pressure": now.pressure if now else "unknown",
+        "tight": bool(now and now.pressure in ("warning", "critical")),
+        "model_servers": servers,
+    }

@@ -1,0 +1,31 @@
+{% extends "base.html" %}
+{% block title %}Text sent for {{ card }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page narrow">
+  <p><a href="/r/{{ card_id | urlencode }}">← {{ card }}</a> · <a href="/models/embeddings">Embedding models</a></p>
+  <h1>Exactly what models are sent for this card</h1>
+  {% if profiles %}
+  <form class="row small" action="/c/{{ card_id | urlencode }}/embedding-text">
+    <label>Model <select name="profile">{% for p in profiles %}<option {{ 'selected' if p == profile }}>{{ p }}</option>{% endfor %}</select></label>
+    <label>Purpose <select name="purpose">{% for p in purposes %}<option {{ 'selected' if p == purpose }}>{{ p }}</option>{% endfor %}</select></label>
+    <button>Show</button>
+  </form>
+  <p class="muted small">Prompt of {{ profile }} for {{ purpose }}, included in every text below: <code>{{ prompt | tojson }}</code></p>
+  {% else %}<p class="muted">No embedding model is configured; the texts are shown without a prompt.</p>{% endif %}
+
+  <section class="section">
+    <h2>Templates</h2>
+    {% for t in texts %}
+    <details {{ 'open' if t.template == "T3" }}><summary><b>{{ t.template }}</b> <span class="muted small">{{ t.composition }} · {{ t.text | length }} chars</span></summary>
+      <pre class="sent">{{ prompt }}{{ t.text }}</pre></details>
+    {% endfor %}
+  </section>
+  <section class="section">
+    <h2>Sub-documents <span class="muted small">{{ units | length }}</span></h2>
+    {% for u in units %}
+    <details><summary><b>{{ u.kind }}</b> {{ u.idx + 1 }}/{{ u.of_n }} <span class="muted small">chunker {{ u.chunker }} · chars {{ u.char_start }}–{{ u.char_end }} · {{ u.tokens }} tokens · <code>{{ u.unit_key }}</code></span></summary>
+      <pre class="sent">{{ prompt }}{{ u.text }}</pre></details>
+    {% else %}<p class="muted">None yet: a card is split the first time a U- template embeds it.</p>{% endfor %}
+  </section>
+</div>
+{% endblock %}

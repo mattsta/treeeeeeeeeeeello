@@ -5,19 +5,20 @@ from __future__ import annotations
 import json
 from typing import Annotated
 
+import httpx
 import typer
 
-from .. import refs
+from .. import model_tools, refs
 from ..models import call_detail as model_call_detail
 from ..models import calls as model_calls
-from ..plugins import cards as plugin_cards
+from ..models import ModelError, body_text
 from ..store import Store
 from .common import (
     REF_HELP,
     JsonOpt,
     console,
-    embedding_profiles,
     emit,
+    err,
     fail,
     open_readonly,
     state,
@@ -74,6 +75,8 @@ def models_call(call_id: int, as_json: JsonOpt = False) -> None:
     except LookupError as exc:
         fail(str(exc))
         return
+    for key in ("request_body", "response_body"):
+        detail[key] = body_text(detail[key])
     if as_json:
         emit(detail, True)
         return
@@ -115,11 +118,10 @@ def models_reference(
     from ..embedding import reference
 
     try:
-        result = reference.encode(model, [], trust_remote_code=trust_remote_code)
+        info = model_tools.reference_config(model, trust_remote_code)
     except reference.ReferenceError as exc:
         fail(str(exc))
         return
-    info = {k: v for k, v in vars(result).items() if k != "vectors"}
     emit(info, as_json, title=f"Reference config: {model}")
 
 
@@ -134,23 +136,19 @@ def models_profile_text(
     as_json: JsonOpt = False,
 ) -> None:
     """Length profile of what would be embedded: titles, descriptions, comments, attachments."""
-    from ..plugins.units import iter_units, profile
-
-    conn = open_readonly()
-    card_ids = [c["id"] for c in plugin_cards.load(conn, boards=board, status=status_)]
-    units = list(iter_units(conn, card_ids, state.config().data_dir))
+    report = model_tools.text_lengths(
+        open_readonly(), state.config().data_dir, board, status_
+    )
     emit(
-        profile(units),
+        report["kinds"],
         as_json,
-        title=f"Text units in {len(card_ids)} cards (characters / whitespace words)",
+        title=f"Text units in {report['cards']} cards (characters / whitespace words)",
     )
 
 
 @models_app.command("replay")
 def models_replay(
-    call_id: Annotated[
-        int, typer.Argument(help="A recorded embedding call (`models calls`).")
-    ],
+    call_id: Annotated[int, typer.Argument(help="A recorded call (`models calls`).")],
     split: Annotated[
         bool,
         typer.Option(
@@ -175,99 +173,62 @@ def models_replay(
     ] = False,
     as_json: JsonOpt = False,
 ) -> None:
-    """Resend a recorded embedding request exactly as it was sent; report which inputs
-    come back invalid (null/NaN). Replays are recorded like any other call."""
-    from ..embedding import server
-    from ..models import ModelClient, cosine, invalid_vectors
-
-    with Store(state.config().db_path) as store:
-        row = store.conn.execute(
-            "SELECT model, request_body, response_body FROM model_calls WHERE id = ?",
-            (call_id,),
-        ).fetchone()
-        if row is None:
-            fail(f"no model call #{call_id}")
-            return
-        inputs = json.loads(row["request_body"])["input"]
-        order = [int(i) for i in only.split(",")] if only else list(range(len(inputs)))
-        inputs = [inputs[i] for i in order]
-        profile = next(
-            (p for p in embedding_profiles(None) if p.name == row["model"]), None
+    """Resend a recorded request exactly as it was sent. For an embedding call: which
+    inputs come back invalid (null/NaN). For a chat call: the old and the new answer.
+    Replays are recorded like any other call."""
+    try:
+        order = [int(i) for i in only.split(",")] if only else None
+        with Store(state.config().db_path) as store:
+            result = model_tools.replay(
+                store.conn,
+                state.config(),
+                call_id,
+                env_file=state.env_file,
+                batch=batch,
+                split=split,
+                only=order,
+                progress=lambda m, *_: err.print(f"  {m}"),
+            )
+    except (ModelError, LookupError, ValueError, httpx.HTTPError) as exc:
+        fail(str(exc))
+        return
+    if result["kind"] == "chat":
+        emit(
+            {k: result[k] for k in ("recorded", "replayed")},
+            as_json,
+            title=f"Replay of #{call_id} as call #{result['new_call']}",
         )
-        if profile is None:
-            fail(
-                f"call #{call_id} used {row['model']!r}, which is not a configured embedding profile"
-            )
-            return
-        if not server.healthy(profile):
-            server.start(profile.data_dir, profile)
-        client = ModelClient(profile.model_config(), store.conn)
+        return
 
-        tokens = [server.tokenize_count(profile, t) for t in inputs]
-        rows = [
-            {
-                "input": order[i],
-                "tokens": tokens[i],
-                "chars": len(t),
-                "text": t[:60].replace("\n", " "),
-            }
-            for i, t in enumerate(inputs)
-        ]
-        title = f"Replay of #{call_id}: {len(inputs)} inputs, {sum(tokens)} tokens, context {profile.context}"
-        if batch:  # exactly as sent; validation bypassed to see what came back
-            new_id, data = client.request(
-                "POST",
-                "/embeddings",
-                {"model": profile.name, "input": inputs},
-                f"replay of #{call_id} (batch of {len(inputs)})",
-                [],
-            )
-            replayed = [
-                r["embedding"] for r in sorted(data["data"], key=lambda r: r["index"])
-            ]
-            bad = set(invalid_vectors(replayed))
-            if compare:
-                recorded = {
-                    r["index"]: r["embedding"]
-                    for r in json.loads(row["response_body"])["data"]
-                }
-                for i, vec in enumerate(replayed):
-                    old = recorded.get(order[i])
-                    rows[i]["cosine_to_recorded"] = (
-                        None
-                        if i in bad or old is None or invalid_vectors([old])
-                        else round(cosine(vec, old), 6)
-                    )
-            for i, row in enumerate(rows):
-                row["batch"] = "INVALID" if i in bad else "ok"
-            title += f"; batch replayed as call #{new_id}: {len(bad)} invalid"
-        if split or not batch:
-            for i, text in enumerate(inputs):
-                one_id, one = client.request(
-                    "POST",
-                    "/embeddings",
-                    {"model": profile.name, "input": [text]},
-                    f"replay of #{call_id} input {i} alone",
-                    [],
-                )
-                rows[i]["alone"] = (
-                    "INVALID"
-                    if invalid_vectors([one["data"][0]["embedding"]])
-                    else "ok"
-                )
-                rows[i]["call"] = one_id
+    def verdict(side: dict) -> str:
+        return "ok" if side["valid"] else "INVALID"
+
+    rows = []
+    for r in result["rows"]:
+        row = {k: r[k] for k in ("input", "tokens", "chars", "text")}
+        if batch and compare:
+            row["cosine_to_recorded"] = r["cosine"]
+        if batch:
+            row["batch"] = verdict(r["replayed"])
+        if "alone" in r:
+            row |= {"alone": verdict(r["alone"]), "call": r["alone_call"]}
+        rows.append(row)
+    title = (
+        f"Replay of #{call_id}: {len(rows)} inputs, {result['tokens']} tokens, "
+        f"context {result['context']}"
+    )
+    if batch:
+        title += f"; batch replayed as call #{result['new_call']}: {result['invalid']} invalid"
     emit(rows, as_json, title=title)
 
 
 @models_app.command("verify")
 def models_verify(as_json: JsonOpt = False) -> None:
     """Audit every stored embedding against the verbatim response recorded in model_calls."""
-    from ..plugins.vectors import verify
-
     with Store(state.config().db_path) as store:
-        report = verify(store.conn)
+        report = model_tools.verify(store.conn)
     emit(report, as_json, title="Embedding index audit")
-    if report["mismatched"]:
+    if not model_tools.verified(report):
         raise typer.Exit(1)
 
 

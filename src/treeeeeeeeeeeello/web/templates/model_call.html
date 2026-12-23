@@ -17,6 +17,34 @@
     {% for k, v in c.request_meta.items() %}<tr><th>{{ k }}</th><td><code>{{ v | tojson }}</code></td></tr>{% endfor %}
   </table>
 
+  {% macro side(s) %}{% if s is none %}<span class="muted">none recorded</span>{% elif s.valid %}{{ s.dims }} dims, norm {{ s.norm }}<div class="muted"><code>{{ s.head | join(", ") }}…</code></div>{% else %}<span class="badge warn">invalid</span>{% endif %}{% endmacro %}
+  <section class="section" id="replay">
+    <h2>Replay</h2>
+    {% if replay_kind and not read_only %}
+    <form class="row small" hx-post="/models/{{ c.id }}/replay" hx-target="#job-replay">
+      {% if replay_kind == "embedding" %}<label><input type="checkbox" name="split" value="true"> also send each input on its own</label>{% endif %}
+      <button>Send it again</button>
+      <span class="muted">Starts the model server if needed (after the memory check). The replay is recorded too.</span>
+    </form>
+    {% elif not replay_kind %}<p class="muted small">Can't be sent again: its model is not in the config any more, or it was not an embedding or chat request.</p>{% endif %}
+    <div id="job-replay">{% with slot = replay %}{% include "_latest_job.html" %}{% endwith %}</div>
+    {% if replay.latest %}{% set r = replay.latest.result %}
+    <p class="small">Replayed as <a href="/models/{{ r.new_call }}">call #{{ r.new_call }}</a>{% if r.kind == "embedding" %}: {{ r.rows | length }} inputs, {{ r.tokens }} tokens, {{ r.invalid }} invalid{% endif %}</p>
+    <div class="table-wrap"><table class="grid small">
+      {% if r.kind == "chat" %}
+      <tr><th>recorded answer</th><th>new answer</th></tr>
+      <tr><td><pre class="sent">{{ r.recorded if r.recorded is not none else "(no answer was recorded)" }}</pre></td><td><pre class="sent">{{ r.replayed }}</pre></td></tr>
+      {% else %}
+      <tr><th>input</th><th>recorded</th><th>replayed</th><th class="num">cosine</th>{% if r.rows and r.rows[0].alone %}<th>sent alone</th>{% endif %}</tr>
+      {% for x in r.rows %}
+      <tr><td>{{ x.input }}: {{ x.text }} <span class="muted">{{ x.tokens }} tokens</span></td><td>{{ side(x.recorded) }}</td><td>{{ side(x.replayed) }}</td>
+        <td class="num">{{ x.cosine if x.cosine is not none else "—" }}</td>{% if x.alone %}<td>{{ side(x.alone) }} <a href="/models/{{ x.alone_call }}">#{{ x.alone_call }}</a></td>{% endif %}</tr>
+      {% endfor %}
+      {% endif %}
+    </table></div>
+    {% endif %}
+  </section>
+
   {% if c.cards %}
   <section class="section">
     <h2>Cards whose content was sent ({{ c.cards | length }})</h2>

@@ -1,0 +1,10 @@
+<div class="table-wrap">
+  <table class="grid small">
+    <tr><th>profile</th><th>template</th><th>purpose</th><th class="num">open cards</th><th class="num">current</th><th class="num">stale</th><th class="num">missing</th></tr>
+    {% for r in rows %}
+    <tr><td>{{ r.profile }}</td><td>{{ r.template }}</td><td>{{ r.purpose }}</td><td class="num">{{ r.cards }}</td>
+      <td class="num">{{ r.current }}</td><td class="num {{ 'warn-text' if r.stale }}">{{ r.stale }}</td><td class="num {{ 'warn-text' if r.missing }}">{{ r.missing }}</td></tr>
+    {% endfor %}
+  </table>
+  <p class="muted small">Stale: the card changed since it was embedded. Stale and missing cards are embedded on demand by search, similar cards and clustering, or now with the form below.</p>
+</div>

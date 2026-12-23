@@ -2,14 +2,14 @@
 
 from __future__ import annotations
 
+from pathlib import Path
 from typing import Annotated
 
 import typer
 
-from .. import query, refs
+from .. import refs
 from ..embedding.profiles import default_profile
 from ..models import ModelError
-from ..plugins import cards as plugin_cards
 from ..store import Store
 from .common import (
     REF_HELP,
@@ -68,23 +68,26 @@ def embed_stop(profiles: ProfilesArg = None) -> None:
 @embed_app.command("status")
 def embed_status(as_json: JsonOpt = False) -> None:
     """Configured embedding profiles and whether their servers are up."""
-    from ..embedding import server
+    from ..embedding import tools
 
-    data_dir = state.config().data_dir
+    if not (rows := tools.status(state.config())):
+        fail("no [embedding.profiles.*] configured in workspaces.config.toml")
     emit(
         [
             {
-                "profile": p.name,
-                "reference": p.reference,
-                "port": p.port,
-                "context": p.context,
-                "pooling": p.pooling or "(model default)",
-                "prompts": ", ".join(sorted(p.prompts)) or "none",
-                "pid": server.running_pid(data_dir, p),
-                "healthy": server.healthy(p),
-                "model_file": p.gguf.name if p.gguf.exists() else f"MISSING {p.gguf}",
+                "profile": r["profile"],
+                "reference": r["reference"],
+                "port": r["port"],
+                "context": r["context"],
+                "pooling": r["pooling"] or "(model default)",
+                "prompts": ", ".join(sorted(r["prompts"])) or "none",
+                "pid": r["pid"],
+                "healthy": r["healthy"],
+                "model_file": Path(r["model_file"]).name
+                if r["present"]
+                else f"MISSING {r['model_file']}",
             }
-            for p in embedding_profiles(None)
+            for r in rows
         ],
         as_json,
         title="Embedding profiles",
@@ -110,9 +113,16 @@ def embed_cards(
     status_: Annotated[
         str, typer.Option("--status", help="open | archived | all")
     ] = "open",
+    skip_long: Annotated[
+        bool,
+        typer.Option(
+            help="Leave out cards whose text exceeds the model's context instead of failing."
+        ),
+    ] = False,
+    as_json: JsonOpt = False,
 ) -> None:
     """Pre-compute card embeddings (only new or changed text is sent; every call recorded)."""
-    from ..plugins.vectors import Embedder
+    from ..embedding import tools
 
     profile = (
         embedding_profiles([profile_name])[0]
@@ -122,24 +132,54 @@ def embed_cards(
     if profile is None:
         fail("no default embedding profile; pass --profile")
         return
-    with Store(state.config().db_path) as store:
-        cards = plugin_cards.load(store.conn, boards=board, status=status_)
-        before = (
-            store.conn.execute("SELECT max(id) FROM model_calls").fetchone()[0] or 0
-        )
-        try:
-            Embedder(
-                profile, store.conn, progress=lambda m, *_: err.print(f"  {m}")
-            ).embed_cards(cards, template, purpose)
-        except (ModelError, ValueError) as exc:
-            fail(str(exc))
-            return
-        calls = store.conn.execute(
-            "SELECT count(*) FROM model_calls WHERE id > ?", (before,)
-        ).fetchone()[0]
+    try:
+        with Store(state.config().db_path) as store:
+            done = tools.embed_cards(
+                store.conn,
+                profile,
+                template,
+                purpose,
+                boards=board,
+                status=status_,
+                skip_long=skip_long,
+                progress=lambda m, *_: err.print(f"  {m}"),
+            )
+    except (ModelError, LookupError, ValueError) as exc:
+        fail(str(exc))
+        return
+    if as_json:
+        emit(done, True)
+        return
     console.print(
-        f"{len(cards)} cards embedded with {profile.name} {template}/{purpose} ({calls} model calls)"
+        f"{done['cards']} cards embedded with {profile.name} {template}/{purpose} ({done['calls']} model calls)"
     )
+    if done["too_long"]:
+        console.print(
+            f"{len(done['too_long'])} left out, longer than {profile.context} tokens: "
+            + ", ".join(f"{t['card']} ({t['tokens']})" for t in done["too_long"][:10])
+        )
+
+
+@embed_app.command("coverage")
+def embed_coverage(
+    board: Annotated[
+        list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")
+    ] = None,
+    status_: Annotated[
+        str, typer.Option("--status", help="open | archived | all")
+    ] = "open",
+    as_json: JsonOpt = False,
+) -> None:
+    """How many cards have a vector of their current text, per profile and template;
+    `embed cards` brings the stale and missing ones up to date."""
+    from ..embedding import tools
+
+    try:
+        rows = tools.coverage(open_readonly(), embedding_profiles(None), board, status_)
+    except (LookupError, ValueError) as exc:
+        fail(str(exc))
+        return
+    emit(rows, as_json, title="Cards with current vectors")
 
 
 @embed_app.command("templates")
@@ -148,27 +188,30 @@ def embed_templates(
         str | None,
         typer.Option(help=f"Show a card's exact text under each template: {REF_HELP}."),
     ] = None,
+    as_json: JsonOpt = False,
 ) -> None:
     """Card text compositions (T0–T5), optionally rendered for one card exactly as embedded."""
-    from ..plugins.vectors import TEMPLATES, card_context, compose
+    from ..embedding import tools
+    from ..plugins.subdocs import POOLED
+    from ..plugins.vectors import TEMPLATES
 
     if card is None:
         emit(
             [{"template": k, "composition": v} for k, v in TEMPLATES.items()],
-            False,
+            as_json,
             title="Templates",
         )
         return
     conn = open_readonly()
     card_id = refs.resolve_one(conn, "card", card)
-    row = plugin_cards.load_by_ids(conn, [card_id])[0]
-    ctx = card_context(conn, [card_id]).get(card_id)
-    for key in TEMPLATES:
-        console.rule(f"{key}: {TEMPLATES[key]}")
-        print(compose(row, key, ctx))
+    texts = tools.card_templates(conn, card_id)
+    if as_json:
+        emit(texts, True)
+        return
+    for t in texts:
+        console.rule(f"{t['template']}: {t['composition']}")
+        print(t["text"])
     console.rule("Sub-document templates (see `embed units --card`)")
-    from ..plugins.subdocs import POOLED
-
     for key, text in POOLED.items():
         print(f"{key}: {text}")
 
@@ -185,33 +228,17 @@ def embed_units(
     as_json: JsonOpt = False,
 ) -> None:
     """Sub-documents: per-kind totals, or one card's chunks with spans, tokens and text."""
+    from ..embedding import tools
+
     conn = open_readonly()
-    where, params = ["1 = 1"], []
-    if profile_name:
-        where.append("profile = ?")
-        params.append(profile_name)
     if card is None:
         emit(
-            query.rows(
-                conn,
-                "SELECT profile, chunker, kind, COUNT(*) AS units, COUNT(DISTINCT source_id) AS sources,"
-                " COUNT(DISTINCT card_id) AS cards, MAX(of_n) AS max_chunks, MAX(tokens) AS max_tokens,"
-                f" CAST(AVG(tokens) AS INTEGER) AS avg_tokens FROM units WHERE {' AND '.join(where)}"
-                " GROUP BY profile, chunker, kind ORDER BY profile, chunker, kind",
-                params,
-            ),
+            tools.unit_totals(conn, profile_name),
             as_json,
             title="Sub-documents per kind",
         )
         return
-    card_id = refs.resolve_one(conn, "card", card)
-    rows = query.rows(
-        conn,
-        "SELECT profile, chunker, unit_key, kind, idx, of_n, char_start, char_end, tokens, text"
-        f" FROM units WHERE card_id = ? AND {' AND '.join(where)}"
-        " ORDER BY profile, chunker, kind = 'head' DESC, kind, source_id, idx",
-        [card_id, *params],
-    )
+    rows = tools.card_units(conn, refs.resolve_one(conn, "card", card), profile_name)
     if as_json:
         emit(rows, True)
         return
@@ -227,7 +254,7 @@ def embed_units(
 def embed_audit(
     profiles: ProfilesArg = None,
     sample: Annotated[
-        int, typer.Option(help="Real text units to compare per purpose.")
+        int, typer.Option(min=2, help="Real text units to compare per purpose.")
     ] = 24,
     threshold: Annotated[
         float, typer.Option(help="Minimum cosine between runtime and reference.")
@@ -236,35 +263,19 @@ def embed_audit(
 ) -> None:
     """Does each profile work? Prompts match the model's published config, llama.cpp vectors
     match the reference implementation on real card text, and the longest unit fits."""
-    from ..embedding import reference, server
-    from ..embedding.audit import audit_profile
+    from ..embedding import tools
 
     config = state.config()
-    conn = open_readonly()
-    report = []
     with Store(config.db_path) as store:
-        for profile in embedding_profiles(profiles):
-            try:
-                server.start(config.data_dir, profile)
-                report.append(
-                    audit_profile(
-                        store.conn,
-                        conn,
-                        config.data_dir,
-                        profile,
-                        sample,
-                        threshold,
-                        progress=lambda m, *_: err.print(f"  {m}"),
-                    )
-                )
-            except (server.ServerError, reference.ReferenceError, ModelError) as exc:
-                report.append(
-                    {
-                        "profile": profile.name,
-                        "verdict": "FAIL",
-                        "error": str(exc)[:500],
-                    }
-                )
+        report = tools.audit(
+            store.conn,
+            open_readonly(),
+            config.data_dir,
+            embedding_profiles(profiles),
+            sample,
+            threshold,
+            progress=lambda m, *_: err.print(f"  {m}"),
+        )
     emit(
         report,
         as_json,
