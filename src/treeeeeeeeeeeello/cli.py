@@ -13,7 +13,7 @@ import typer
 from rich.console import Console
 from rich.table import Table
 
-from . import attachments, query, refs, spec
+from . import attachments, chat, query, refs, spec
 from .client import TrelloClient, TrelloError, authorize_url
 from .config import AppConfig, ConfigError, load_api_key, load_config, load_credentials
 from .embedding.profiles import default_profile
@@ -327,7 +327,9 @@ def doctor(
     """Check the installation: store, local edits, sync, disk, processes, models (exit 1 if anything fails)."""
     from . import doctor as doc
 
-    checks = doc.run(state.config(), deep=deep, ports=known_ports())
+    checks = doc.run(
+        state.config(), deep=deep, ports=known_ports(), env_file=state.env_file
+    )
     worst = doc.worst(checks)
     if as_json:
         emit({"status": worst, "checks": doc.as_dicts(checks)}, True)
@@ -1933,6 +1935,7 @@ def plugins_run(
                 cards,
                 {"boards": board, "status": status_},
                 embedding=default_profile(state.config()),
+                chat=chat.from_config(state.config(), state.env_file),
                 progress=lambda m, *_: err.print(f"  {m}"),
             )
         except (PluginError, ModelError, LookupError, ValueError) as exc:
@@ -2040,6 +2043,7 @@ def synth_build(name: str) -> None:
                 store.conn,
                 name,
                 embedding=default_profile(state.config()),
+                chat=chat.from_config(state.config(), state.env_file),
                 profiles={p.name: p for p in embedding_profiles(None)},
                 progress=lambda m, *_: err.print(f"  {m}"),
             )

@@ -56,6 +56,7 @@ LANE_OF = {
     "search": "model",
     "eval": "model",
     "embed": "model",
+    "categorize": "model",
     "ops": "ops",
 }
 

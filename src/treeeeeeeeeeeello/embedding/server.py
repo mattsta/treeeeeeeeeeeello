@@ -16,7 +16,7 @@ from pathlib import Path
 
 import httpx
 
-from .. import procs
+from .. import procs, resources
 from .profiles import EmbeddingProfile
 
 log = logging.getLogger("treeeeeeeeeeeello.embed")
@@ -116,6 +116,7 @@ def start(
     if (pid := running_pid(data_dir, profile)) and healthy(profile):
         return pid
     try:
+        resources.check_start(profile.name, resources.model_need(profile.gguf))
         return procs.spawn(
             proc_name(profile),
             "embed",
@@ -127,7 +128,7 @@ def start(
             data_dir=data_dir,
             wait_s=wait_s,
         ).pid
-    except procs.ProcError as exc:
+    except (procs.ProcError, resources.ResourceError) as exc:
         raise ServerError(str(exc)) from exc
 
 

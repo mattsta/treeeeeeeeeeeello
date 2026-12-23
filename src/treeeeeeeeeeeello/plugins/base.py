@@ -45,7 +45,9 @@ class PluginContext:
     embedder: Any = (
         None  # plugins.vectors.Embedder bound to this run (embedding plugins)
     )
-    progress: Any = field(default=lambda _msg: None)
+    chat: Any = None  # chat.ChatSession bound to this run (chat plugins)
+    # progress(message, done=None, total=None)
+    progress: Any = field(default=lambda *_: None)
 
     def require_embedder(self, plugin: str) -> Any:
         if self.embedder is None:
@@ -53,6 +55,14 @@ class PluginContext:
                 f"{plugin} needs an embedding profile ([embedding] in workspaces.config.toml)"
             )
         return self.embedder
+
+    def require_chat(self, plugin: str) -> Any:
+        if self.chat is None:
+            raise PluginError(
+                f"{plugin} needs a chat model: set chat_model and base_url under [models] "
+                "(see README, Categorizing with a chat model)"
+            )
+        return self.chat
 
 
 @runtime_checkable

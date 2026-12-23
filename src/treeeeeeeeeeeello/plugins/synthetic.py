@@ -19,6 +19,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
+from ..chat import ChatSettings
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from . import cards as card_rows
@@ -348,7 +349,8 @@ def build(
     as_of: datetime | None = None,
     embedding: EmbeddingProfile | None = None,
     profiles: dict[str, EmbeddingProfile] | None = None,
-    progress: Callable[[str], None] = lambda _msg: None,
+    progress: Callable[..., None] = lambda *_: None,
+    chat: ChatSettings | None = None,
 ) -> int:
     """Run the definition's plugins and append a new set of placements.
     `embedding` is the audited profile for embedding plugins and cluster layouts."""
@@ -367,7 +369,7 @@ def build(
                 f"{name}: layout.profile {definition.profile!r} is not a configured embedding profile"
             )
         embedding = profiles[definition.profile]
-    run_options = {"embedding": embedding, "progress": progress}
+    run_options = {"embedding": embedding, "progress": progress, "chat": chat}
     as_of = as_of or datetime.now(UTC)
     src = definition.source
     scope_cards = card_rows.load(

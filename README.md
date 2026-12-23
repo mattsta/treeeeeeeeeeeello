@@ -371,6 +371,52 @@ Built-in plugins: `text`, `label`, `has`, and `stale` (selectors), `similar`
 packages can add plugins through the `treeeeeeeeeeeello.plugins` entry-point
 group.
 
+### Categorizing with a chat model
+
+`llm.categorize` sorts cards into categories you define. As a board, with one
+column per category:
+
+```toml
+[classify]
+plugin = "llm.categorize"
+categories = { Infra = "servers, databases, tools", Money = "markets, income", Home = "errands, paperwork" }
+instructions = "Prefer Infra for anything about code."   # optional
+
+[layout]
+group_by = "category"
+```
+
+Only cards whose text, categories, instructions or model changed are asked
+about again. Cards that fit nowhere land in _(none of these)_; cards the model
+gave no valid answer for land in _(not categorized)_ and are retried on the
+next build. Every request is in `models calls`.
+
+The model is any OpenAI-compatible server on this machine. Put
+machine-specific settings in `workspaces.config.local.toml` (gitignored),
+which is layered over `workspaces.config.toml`:
+
+```toml
+[models]
+base_url = "http://127.0.0.1:8080/v1"    # attach here when a server is running
+chat_model = "the-name-it-serves"
+api_key_file = "~/path/to/key"           # or api_key_env; optional
+
+[models.server]                          # optional: started when nothing answers above
+gguf = "~/models/model-00001-of-00002.gguf"
+port = 8094
+context = 16384
+memory_reserve_gb = 16                   # keep this much free (default: 10% of memory)
+```
+
+A server you already run is only attached to, never stopped. One started here
+is stopped when the work that needed it ends. It starts only if the full size
+of its model files fits with the reserve to spare, the system is not under
+memory pressure, and no other model server is holding a big model (over 4 GB);
+otherwise the job fails and says why. Embedding servers pass the same memory
+check. `treeeeeeeeeeeello doctor` shows available memory and the chat server.
+A `base_url` on another machine is refused unless you set
+`allow_remote = true`, because card text would leave this one.
+
 ## Audit
 
 ```sh
@@ -450,7 +496,8 @@ they can be previewed and imported again.
   - WAL size, and the op log's append-only triggers;
   - local patches against the op log (`local repair` rewrites them);
   - last sync, missing attachment files, free disk;
-  - processes (unhealthy, owner gone, orphans), and embedding model files
+  - processes (unhealthy, owner gone, orphans), available memory, the chat
+    model, and embedding model files
     and servers.
 
   It exits 1 if anything fails. The same checks run from `/ops`, which also

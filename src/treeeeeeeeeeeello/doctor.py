@@ -1,5 +1,5 @@
 """Health checks for an installation: store, local edit layer, sync, disk,
-processes, embedding models. Each check says what it found and, when something
+processes, memory, models. Each check says what it found and, when something
 is off, what to do about it. Used by `treeeeeeeeeeeello doctor` and /ops.
 
 Status: ok · info (worth knowing) · warn (act soon) · fail (broken now).
@@ -14,7 +14,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from . import procs
+from . import chat, procs, resources
 from .timespan import breakdown
 from .config import AppConfig
 from .local import LocalLayer
@@ -40,8 +40,70 @@ def _age_days(iso: str | None) -> float | None:
     return (datetime.now(UTC) - when).total_seconds() / 86400
 
 
+def _memory_check() -> Check:
+    now = resources.memory()
+    if now is None:
+        return Check(
+            "memory", "info", "can't be measured here, so model servers won't start"
+        )
+    gb = resources.GB
+    held = [
+        f"pid {s.pid} {s.rss / gb:.1f} GB"
+        for s in resources.model_servers()
+        if s.rss >= resources.LARGE_SERVER_BYTES
+    ]
+    tight = now.pressure in ("warning", "critical")
+    return Check(
+        "memory",
+        "warn" if tight else "ok",
+        f"{now.available / gb:.1f} of {now.total / gb:.0f} GB available, pressure {now.pressure}"
+        + (f"; big model servers: {', '.join(held)}" if held else ""),
+        "model servers won't start until it eases" if tight else "",
+    )
+
+
+def _chat_check(config: AppConfig, env_file: Path) -> Check:
+    settings = chat.from_config(config, env_file)
+    if settings is None:
+        return Check(
+            "chat model", "info", "none configured ([models]); llm.categorize needs one"
+        )
+    name = f"chat model {settings.name}"
+    server = settings.model.server
+    try:
+        served = chat.served_models(settings.model, env_file, wait_s=0)
+    except chat.ModelError as exc:
+        return Check(name, "warn", str(exc), "check [models] in the config")
+    if served is not None:
+        return Check(
+            name,
+            "ok" if settings.name in served else "warn",
+            f"running at {settings.model.base_url}, serving {', '.join(served)}",
+            "" if settings.name in served else "set chat_model to a model it serves",
+        )
+    if server is None:
+        return Check(
+            name,
+            "warn",
+            f"nothing is running at {settings.model.base_url}",
+            "start that server, or configure [models.server]",
+        )
+    missing = [f for f in resources.gguf_files(server.gguf) if not f.exists()]
+    if missing:
+        return Check(name, "warn", f"model file missing: {missing[0]}")
+    return Check(
+        name,
+        "info",
+        f"not running; would start here on first use, budgeting "
+        f"{resources.model_need(server.gguf) / resources.GB:.1f} GB",
+    )
+
+
 def run(
-    config: AppConfig, deep: bool = False, ports: list[int] | None = None
+    config: AppConfig,
+    deep: bool = False,
+    ports: list[int] | None = None,
+    env_file: Path = Path(".env"),
 ) -> list[Check]:
     checks: list[Check] = []
     add = checks.append
@@ -204,6 +266,9 @@ def run(
             else ("see `treeeeeeeeeeeello procs logs NAME`" if unhealthy else ""),
         )
     )
+
+    add(_memory_check())
+    add(_chat_check(config, env_file))
 
     from .embedding import server
     from .embedding.profiles import from_config

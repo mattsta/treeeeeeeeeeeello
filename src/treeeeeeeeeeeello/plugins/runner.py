@@ -10,10 +10,12 @@ from datetime import UTC, datetime
 from importlib.metadata import entry_points
 from typing import Any
 
+from ..chat import ChatSession, ChatSettings
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from .base import Plugin, PluginContext, PluginError, Result, check_params
 from .builtin import BUILTINS
+from .categorize import LlmCategorizer
 from .cards import input_snapshot
 from .model_plugins import MODEL_PLUGINS
 from .vectors import Embedder
@@ -23,7 +25,9 @@ ENTRY_POINT_GROUP = "treeeeeeeeeeeello.plugins"
 
 def registry() -> dict[str, Plugin]:
     """Built-ins plus any installed entry-point plugins (which may override)."""
-    plugins: dict[str, Plugin] = {p.name: p for p in [*BUILTINS, *MODEL_PLUGINS]}
+    plugins: dict[str, Plugin] = {
+        p.name: p for p in [*BUILTINS, *MODEL_PLUGINS, LlmCategorizer()]
+    }
     for ep in entry_points(group=ENTRY_POINT_GROUP):
         obj = ep.load()
         plugin = obj() if callable(obj) and not isinstance(obj, Plugin) else obj
@@ -55,17 +59,30 @@ def run(
     as_of: datetime | None = None,
     build_id: int | None = None,
     embedding: EmbeddingProfile | None = None,
-    progress: Callable[[str], None] = lambda _msg: None,
+    progress: Callable[..., None] = lambda *_: None,
+    chat: ChatSettings | None = None,
 ) -> tuple[int, list[Result]]:
     """Run one plugin over `cards`; record the run and its results. Returns (run_id, results).
 
     Embedding plugins (`uses_embeddings = True`) get an Embedder for `embedding`
     bound to this run; the profile (model file, prompts) becomes part of the
-    recorded params, so results can be traced to the exact model and prompts."""
+    recorded params, so results can be traced to the exact model and prompts.
+    Chat plugins (`uses_chat = True`) likewise get a ChatSession for `chat`, closed
+    when the run ends (which stops a chat server it started)."""
     params = check_params(plugin, params)
     as_of = as_of or datetime.now(UTC)
     uses_embeddings = getattr(plugin, "uses_embeddings", False)
+    uses_chat = getattr(plugin, "uses_chat", False)
     provenance = {**params, "as_of": as_of.isoformat()}
+    if uses_chat:
+        if chat is None:
+            raise PluginError(
+                f"{plugin.name} needs a chat model ([models] in workspaces.config.toml)"
+            )
+        provenance["_chat"] = {
+            "model": chat.name,
+            "base_url": chat.model.base_url,
+        }
     if uses_embeddings:
         if embedding is None:
             raise PluginError(
@@ -103,6 +120,7 @@ def run(
         if uses_embeddings and embedding
         else None
     )
+    session = ChatSession(chat, conn, run_id, progress) if uses_chat and chat else None
     try:
         results = plugin.run(
             PluginContext(
@@ -110,6 +128,7 @@ def run(
                 cards=cards,
                 as_of=as_of,
                 embedder=embedder,
+                chat=session,
                 progress=progress,
             ),
             params,
@@ -121,6 +140,9 @@ def run(
         )
         conn.commit()
         raise
+    finally:
+        if session is not None:
+            session.close()
     conn.executemany(
         "INSERT INTO plugin_results (run_id, card_id, value, reason, detail) VALUES (?, ?, ?, ?, ?)",
         [

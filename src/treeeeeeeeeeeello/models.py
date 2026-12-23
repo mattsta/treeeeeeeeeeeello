@@ -51,9 +51,21 @@ def cosine(a: list[float], b: list[float]) -> float:
 
 
 class ModelError(RuntimeError):
-    def __init__(self, message: str, call_id: int | None = None):
+    """`failed_request`: the request itself failed (`status` None: no answer at all),
+    as opposed to an answer we could not use."""
+
+    def __init__(
+        self,
+        message: str,
+        call_id: int | None = None,
+        *,
+        status: int | None = None,
+        failed_request: bool = False,
+    ):
         super().__init__(message + (f" (model call #{call_id})" if call_id else ""))
         self.call_id = call_id
+        self.status = status
+        self.failed_request = failed_request
 
 
 class InvalidVectors(ModelError):
@@ -65,6 +77,34 @@ class InvalidVectors(ModelError):
         self.indices = indices
 
 
+def auth_headers(
+    config: ModelConfig, env_file: Path
+) -> tuple[dict[str, str], dict[str, str]]:
+    """(headers to send, headers to record: the key redacted)."""
+    headers = {"Content-Type": "application/json"}
+    key = None
+    if config.api_key_file:
+        try:
+            lines = config.api_key_file.read_text().splitlines()
+        except OSError as exc:
+            raise ModelError(f"can't read [models] api_key_file: {exc}") from exc
+        key = next((s for x in lines if (s := x.strip()) and s[0] != "#"), None)
+        if not key:
+            raise ModelError(f"{config.api_key_file} holds no API key")
+    elif config.api_key_env:
+        key = load_env(env_file).get(config.api_key_env)
+        if not key:
+            raise ModelError(
+                f"{config.api_key_env} is not set (environment or {env_file})"
+            )
+    if key:
+        headers["Authorization"] = f"Bearer {key}"
+    recorded = {
+        k: (REDACTED if k.lower() == "authorization" else v) for k, v in headers.items()
+    }
+    return headers, recorded
+
+
 @dataclass
 class ModelClient:
     config: ModelConfig
@@ -72,22 +112,6 @@ class ModelClient:
     run_id: int | None = None
     env_file: Path = Path(".env")
     transport: httpx.BaseTransport | None = None
-
-    def _headers(self) -> tuple[dict[str, str], dict[str, str]]:
-        """(headers to send, headers to record)."""
-        headers = {"Content-Type": "application/json"}
-        if self.config.api_key_env:
-            key = load_env(self.env_file).get(self.config.api_key_env)
-            if not key:
-                raise ModelError(
-                    f"{self.config.api_key_env} is not set (environment or {self.env_file})"
-                )
-            headers["Authorization"] = f"Bearer {key}"
-        recorded = {
-            k: (REDACTED if k.lower() == "authorization" else v)
-            for k, v in headers.items()
-        }
-        return headers, recorded
 
     def _url(self, path: str) -> str:
         return self.config.base_url.rstrip("/") + path
@@ -102,7 +126,7 @@ class ModelClient:
     ) -> tuple[int, Any]:
         """Send one request and record it verbatim. Returns (call_id, parsed JSON)."""
         url = self._url(path)
-        headers, recorded_headers = self._headers()
+        headers, recorded_headers = auth_headers(self.config, self.env_file)
         body_text = json.dumps(body, ensure_ascii=False) if body is not None else ""
         started = time.perf_counter()
         status, response_text, error = None, None, None
@@ -159,6 +183,8 @@ class ModelClient:
                 f"{purpose}: {error}"
                 + (f": {response_text[:300]}" if response_text else ""),
                 call_id,
+                status=status,
+                failed_request=True,
             )
         return call_id, parsed
 

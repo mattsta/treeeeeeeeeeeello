@@ -15,6 +15,7 @@ import re
 import sqlite3
 import threading
 import time
+import tomllib
 import traceback
 import uuid
 from collections import Counter, OrderedDict
@@ -48,7 +49,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 from markupsafe import Markup
 
-from .. import attachments, highlight, markdown, procs, query, refs
+from .. import attachments, chat, highlight, markdown, procs, query, refs
 from .. import report as reports
 from ..config import AppConfig
 from ..embedding.profiles import default_profile
@@ -499,7 +500,9 @@ def create_app(
                     "checking store, local edits, sync, disk, processes, models"
                 )
                 checks = doctor.run(
-                    config, ports=[*(p.port for p in profiles.values())]
+                    config,
+                    ports=[*(p.port for p in profiles.values())],
+                    env_file=env_file,
                 )
                 app.state.last_doctor = {
                     "at": utcnow_minus(0),
@@ -559,6 +562,7 @@ def create_app(
                         jc.conn,
                         name,
                         embedding=default_profile(config),
+                        chat=chat.from_config(config, env_file),
                         profiles=profiles,
                         progress=jc.progress,
                     )
@@ -1119,9 +1123,19 @@ def create_app(
         )
 
     def submit_build(conn: sqlite3.Connection, name: str, force: bool = False) -> Job:
-        """Build a synthetic board as a job; the page shows its progress and reloads when done."""
+        """Build a synthetic board as a job; the page shows its progress and reloads when done.
+        One that asks a chat model runs in the model lane."""
+        toml = next(
+            (
+                d["toml"]
+                for d in plugin_synthetic.definitions(conn)
+                if d["name"] == name
+            ),
+            "",
+        )
+        kind = "categorize" if tomllib.loads(toml).get("classify") else "build"
         return jobs.submit(
-            "build",
+            kind,
             f"build|{name}|{snapshot(conn)}|{time.time() if force else ''}",
             f"build synthetic board {name!r}",
             lambda jc: {
@@ -1129,6 +1143,7 @@ def create_app(
                     jc.conn,
                     name,
                     embedding=default_profile(config),
+                    chat=chat.from_config(config, env_file),
                     profiles=profiles_by_name(),
                     progress=jc.progress,
                 )
