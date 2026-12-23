@@ -27,9 +27,11 @@ LISTEN = (
 
 
 @pytest.fixture
-def config(tmp_path: Path) -> AppConfig:
-    """A chat server is configured; its port is where the strays below listen."""
+def config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> AppConfig:
+    """A chat server is configured; its port is where the strays below listen, and the
+    only one looked at: these tests stop strays, and the real app may be running."""
     server = ChatServerConfig(gguf=tmp_path / "m.gguf", port=free_port())
+    monkeypatch.setattr(model_tools, "known_ports", lambda *_: [server.port])
     model = ModelConfig("http://127.0.0.1:9/v1", chat_model="m", server=server)
     config = AppConfig(path=None, data_dir=tmp_path / "data", models=model)
     with Store(config.db_path) as store:
