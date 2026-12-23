@@ -23,7 +23,7 @@ Print the URL that grants a read-only token for API_KEY.
 
 `treeeeeeeeeeeello auth-url`
 
-- `--expiration STR`: 1hour, 1day, 30days, or never. (default: never)
+- `--expiration EXPIRATION`: 1hour, 1day, 30days, or never. (default: never)
 
 ### `whoami`
 
@@ -47,9 +47,9 @@ Sync workspaces into the local store (incremental unless --full).
 
 `treeeeeeeeeeeello fetch-all`
 
-- `--workspace STR`: Workspace name from the config file (repeatable; default: all configured).
+- `--workspace WORKSPACE`: Workspace name from the config file (repeatable; default: all configured).
 - `--full, --no-full`: Refetch every board and all actions, ignoring cursors.
-- `--board STR`: Limit to board id/shortLink/name (repeatable).
+- `--board BOARD`: Limit to board id/shortLink/name (repeatable).
 - `--attachments, --no-attachments`: Download uploaded attachment files (default: from config).
 - `--json`: Emit JSON instead of a table.
 
@@ -59,9 +59,9 @@ Alias for fetch-all.
 
 `treeeeeeeeeeeello sync`
 
-- `--workspace STR`: Workspace name from the config file (repeatable; default: all configured).
+- `--workspace WORKSPACE`: Workspace name from the config file (repeatable; default: all configured).
 - `--full, --no-full`: Refetch every board and all actions, ignoring cursors.
-- `--board STR`: Limit to board id/shortLink/name (repeatable).
+- `--board BOARD`: Limit to board id/shortLink/name (repeatable).
 - `--attachments, --no-attachments`: Download uploaded attachment files (default: from config).
 - `--json`: Emit JSON instead of a table.
 
@@ -112,8 +112,8 @@ API calls made by a sync run, with rate-limit headroom per call.
 
 `treeeeeeeeeeeello calls`
 
-- `--run INT`: Sync run id (default: latest).
-- `--limit INT`: (default: 50)
+- `--run RUN`: Sync run id (default: latest).
+- `--limit LIMIT`: (default: 50)
 - `--json`: Emit JSON instead of a table.
 
 ### `history`
@@ -126,7 +126,7 @@ Every recorded version of one object and which fields changed.
 - `REF`: Id; for board/list/card/label/member any ref form works.
 - `[A] [B]…`: With --diff: one version (against the one before it) or two, by their seq.
 - `--diff`: What each version changed, field by field.
-- `--raw INT`: Print the JSON recorded as this version (its seq).
+- `--raw RAW`: Print the JSON recorded as this version (its seq).
 - `--json`: Emit JSON instead of a table.
 
 ### `boards`
@@ -144,7 +144,7 @@ Lists in board order (all boards unless --board).
 
 `treeeeeeeeeeeello lists`
 
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 - `--all`: Include archived lists.
 - `--json`: Emit JSON instead of a table.
 
@@ -154,13 +154,13 @@ Cards matching every given filter. The `ref` column feeds `card <ref>`.
 
 `treeeeeeeeeeeello cards`
 
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--list STR`: List: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex). Scoped by --board.
-- `--label STR`: Label name, color, or id. Scoped by --board.
-- `--member STR`: Member username, full name, or id.
-- `--search STR`: Substring of name or description.
-- `--status STR`: open | archived | closed-board | all | overdue | due-complete (default: open)
-- `--limit INT`
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--list LIST_`: List: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex). Scoped by --board.
+- `--label LABEL`: Label name, color, or id. Scoped by --board.
+- `--member MEMBER`: Member username, full name, or id.
+- `--search SEARCH`: Substring of name or description.
+- `--status STATUS_`: open | archived | closed-board | all | overdue | due-complete (default: open)
+- `--limit LIMIT`
 - `--json`: Emit JSON instead of a table.
 
 ### `search`
@@ -170,9 +170,9 @@ Search cards, boards, attachment file names, and comments at once (or by meaning
 `treeeeeeeeeeeello search Q`
 
 - `Q`: Text or any ref form (shortLink, id, id suffix, URL, name).
-- `--limit INT`: (default: 25)
+- `--limit LIMIT`: (default: 25)
 - `--semantic`: Search by meaning with every embedding model.
-- `--template STR`: Card text template for --semantic (T0–T5). (default: T3)
+- `--template TEMPLATE`: Card text template for --semantic (T0–T5). (default: T3)
 - `--json`: Emit JSON instead of a table.
 
 ### `card`
@@ -190,11 +190,11 @@ What changed lately: recorded versions across the store, newest first.
 
 `treeeeeeeeeeeello changes`
 
-- `--kind STR`: One of: workspace, member, board, label, custom_field, list, card, checklist, action.
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--run INT`: Only what this sync or import run recorded.
-- `--before INT`: Continue below this version (the last page's lowest #).
-- `--limit INT RANGE`: (default: 50)
+- `--kind KIND`: One of: workspace, member, board, label, custom_field, list, card, checklist, action.
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--run RUN`: Only what this sync or import run recorded.
+- `--before BEFORE`: Continue below this version (the last page's lowest #).
+- `--limit LIMIT`: (default: 50)
 - `--json`: Emit JSON instead of a table.
 
 ### `sql`
@@ -211,7 +211,7 @@ Export current state as nested boards → lists → cards JSON.
 
 `treeeeeeeeeeeello export`
 
-- `--out PATH`: Output JSON file ('-' for stdout). (default: -)
+- `--out OUT`: Output JSON file ('-' for stdout). (default: -)
 
 ### `report`
 
@@ -219,11 +219,11 @@ What is there, what is alive, what is stuck (same figures as /report).
 
 `treeeeeeeeeeeello report`
 
-- `--workspace STR`: Workspace id (default: all open boards).
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--workspace WORKSPACE`: Workspace id (default: all open boards).
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 - `--closed`: Closed boards instead (never mixed with open ones).
-- `--cards STR`: List the cards behind one metric (e.g. stale:year, due:overdue, activity:2026-09:moved).
-- `--grain STR`: Activity periods: month or year. (default: month)
+- `--cards CARDS`: List the cards behind one metric (e.g. stale:year, due:overdue, activity:2026-09:moved).
+- `--grain GRAIN`: Activity periods: month or year. (default: month)
 - `--json`: Emit JSON instead of a table.
 
 ### `serve`
@@ -232,8 +232,8 @@ Run the local web UI (boards, card panel, local edits, audit). The server is rec
 
 `treeeeeeeeeeeello serve`
 
-- `--host STR`: (default: 127.0.0.1)
-- `--port INT`: (default: 8421)
+- `--host HOST`: (default: 127.0.0.1)
+- `--port PORT`: (default: 8421)
 - `--reload, --no-reload`: Auto-reload on code changes (development).
 - `--read-only`: Audit mode: the server refuses every change.
 - `--background`: Run as a managed background process (see `procs list`; stop with `procs stop web:PORT`).
@@ -244,9 +244,9 @@ Open every kind of page and report anything broken (exit 1 on failures).
 
 `treeeeeeeeeeeello smoke`
 
-- `--url STR`: A running server (default: start a managed one for this run).
-- `--max-pages INT`: Stop after this many pages. (default: 250)
-- `--per-pattern INT`: Examples of each kind of page (ids normalised). (default: 3)
+- `--url URL`: A running server (default: start a managed one for this run).
+- `--max-pages MAX_PAGES`: Stop after this many pages. (default: 250)
+- `--per-pattern PER_PATTERN`: Examples of each kind of page (ids normalised). (default: 3)
 - `--models`: Also open model-backed endpoints (queues embedding jobs).
 - `--json`: Emit JSON instead of a table.
 
@@ -256,15 +256,15 @@ Simulate many people on one board (live socket + HTTP) and report latency, messa
 
 `treeeeeeeeeeeello loadtest`
 
-- `--users INT`: Simulated people on the board at once. (default: 50)
-- `--seconds FLOAT`: How long everyone stays (after the ramp-up). (default: 30)
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--url STR`: A running server (default: start a managed one for this run).
-- `--cursor-hz FLOAT`: Cursor updates per second while a person is active. (default: 10)
-- `--active FLOAT`: Share of people moving their cursor at any time. (default: 0.5)
-- `--view-every FLOAT`: Seconds between opening card panels, per person. (default: 20)
-- `--write-every FLOAT`: Seconds between card moves per person (0: no writes). Writes change the store: use a copy (--data-dir). (default: 0)
-- `--max-p95-ms FLOAT`: Fail (exit 1) if any request kind or op delivery has a p95 above this, or if anything errored.
+- `--users USERS`: Simulated people on the board at once. (default: 50)
+- `--seconds SECONDS`: How long everyone stays (after the ramp-up). (default: 30)
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--url URL`: A running server (default: start a managed one for this run).
+- `--cursor-hz CURSOR_HZ`: Cursor updates per second while a person is active. (default: 10)
+- `--active ACTIVE`: Share of people moving their cursor at any time. (default: 0.5)
+- `--view-every VIEW_EVERY`: Seconds between opening card panels, per person. (default: 20)
+- `--write-every WRITE_EVERY`: Seconds between card moves per person (0: no writes). Writes change the store: use a copy (--data-dir). (default: 0)
+- `--max-p95-ms MAX_P95_MS`: Fail (exit 1) if any request kind or op delivery has a p95 above this, or if anything errored.
 - `--json`: Emit JSON instead of a table.
 
 ### `reference`
@@ -340,7 +340,7 @@ Delete old scheduled backups: never others, and never the newest good one.
 
 `treeeeeeeeeeeello backups prune`
 
-- `--keep INT RANGE`: Scheduled backups to keep (default: backup_keep in config).
+- `--keep KEEP`: Scheduled backups to keep (default: backup_keep in config).
 - `--yes, -y`: Don't ask first.
 - `--json`: Emit JSON instead of a table.
 
@@ -370,7 +370,7 @@ GET endpoints, optionally filtered by substring.
 
 `treeeeeeeeeeeello spec paths [CONTAINS]`
 
-- `--spec PATH`: OpenAPI JSON (default: newest in ./priv/).
+- `--spec SPEC_FILE`: OpenAPI JSON (default: newest in ./priv/).
 - `--json`: Emit JSON instead of a table.
 
 #### `spec params`
@@ -379,7 +379,7 @@ Query/path parameters of a GET endpoint.
 
 `treeeeeeeeeeeello spec params PATH`
 
-- `--spec PATH`: OpenAPI JSON (default: newest in ./priv/).
+- `--spec SPEC_FILE`: OpenAPI JSON (default: newest in ./priv/).
 - `--json`: Emit JSON instead of a table.
 
 #### `spec schema`
@@ -388,7 +388,7 @@ List object schemas, or the fields of one (e.g. Card, Board, Action).
 
 `treeeeeeeeeeeello spec schema [NAME]`
 
-- `--spec PATH`: OpenAPI JSON (default: newest in ./priv/).
+- `--spec SPEC_FILE`: OpenAPI JSON (default: newest in ./priv/).
 - `--json`: Emit JSON instead of a table.
 
 ### local
@@ -399,7 +399,7 @@ Fields where local state differs from the Trello mirror.
 
 `treeeeeeeeeeeello local pending`
 
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 - `--json`: Emit JSON instead of a table.
 
 #### `local ops`
@@ -408,7 +408,7 @@ The append-only local edit log, newest first.
 
 `treeeeeeeeeeeello local ops`
 
-- `--limit INT`: (default: 50)
+- `--limit LIMIT`: (default: 50)
 - `--json`: Emit JSON instead of a table.
 
 #### `local edit`
@@ -418,10 +418,10 @@ Edit a card locally.
 `treeeeeeeeeeeello local edit CARD`
 
 - `CARD`: Card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex), or a local-… id.
-- `--name STR`
-- `--description STR`
-- `--list STR`: Move to this list (ref; scoped to the card's board).
-- `--position INT RANGE`: Place in the list, 1 = top (default with --list: the bottom).
+- `--name NAME`
+- `--description DESCRIPTION`
+- `--list LIST_`: Move to this list (ref; scoped to the card's board).
+- `--position POSITION`: Place in the list, 1 = top (default with --list: the bottom).
 - `--archive, --unarchive`
 
 #### `local tick`
@@ -431,7 +431,7 @@ Mark a checklist item complete.
 `treeeeeeeeeeeello local tick ITEM`
 
 - `ITEM`: Checklist item: id, or its name together with --card.
-- `--card STR`: The item's card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--card CARD`: The item's card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 
 #### `local untick`
 
@@ -440,7 +440,7 @@ Mark a checklist item not complete.
 `treeeeeeeeeeeello local untick ITEM`
 
 - `ITEM`: Checklist item: id, or its name together with --card.
-- `--card STR`: The item's card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--card CARD`: The item's card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 
 #### `local bulk`
 
@@ -450,15 +450,15 @@ Archive, unarchive, move or note many cards at once. Name the cards, pipe them i
 
 - `STEP`: What to do to each card: archive, unarchive, move, note.
 - `[CARDS]…`: Cards: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex), or a local-… id. '-' reads them from stdin, one per line or as printed by `cards --json`.
-- `--to STR`: move: the list to move to (id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex)).
-- `--text STR`: note: its text.
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--list STR`: Choose cards as `cards --list` does.
-- `--label STR`: Choose cards as `cards --label` does.
-- `--member STR`: Choose cards as `cards --member` does.
-- `--search STR`: Choose cards as `cards --search` does.
-- `--status STR`: Choose cards as `cards --status` does (default: open; for unarchive: archived).
-- `--limit INT RANGE`: At most this many of the filtered cards.
+- `--to TO`: move: the list to move to (id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex)).
+- `--text TEXT`: note: its text.
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--list LIST_`: Choose cards as `cards --list` does.
+- `--label LABEL`: Choose cards as `cards --label` does.
+- `--member MEMBER`: Choose cards as `cards --member` does.
+- `--search SEARCH`: Choose cards as `cards --search` does.
+- `--status STATUS_`: Choose cards as `cards --status` does (default: open; for unarchive: archived).
+- `--limit LIMIT`: At most this many of the filtered cards.
 - `--dry-run`: List the cards and change nothing.
 - `--yes, -y`: Don't ask.
 - `--json`: Emit JSON instead of a table.
@@ -479,7 +479,7 @@ Create a local-only card at the bottom of a list.
 `treeeeeeeeeeeello local add LIST NAME`
 
 - `LIST`: List: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--board STR`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--board BOARD`: Board: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 
 #### `local note`
 
@@ -525,10 +525,10 @@ Run one plugin over cards in scope; the run and its results are recorded.
 
 `treeeeeeeeeeeello plugins run NAME`
 
-- `--param, -p STR`: key=value (TOML value), repeatable.
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--status STR`: open | archived | closed-board | all (default: open)
-- `--limit INT`: (default: 25)
+- `--param, -p PARAM`: key=value (TOML value), repeatable.
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--status STATUS_`: open | archived | closed-board | all (default: open)
+- `--limit LIMIT`: (default: 25)
 - `--json`: Emit JSON instead of a table.
 
 #### `plugins runs`
@@ -537,7 +537,7 @@ Recorded plugin runs with provenance (input snapshot, params).
 
 `treeeeeeeeeeeello plugins runs`
 
-- `--limit INT`: (default: 30)
+- `--limit LIMIT`: (default: 30)
 - `--json`: Emit JSON instead of a table.
 
 #### `plugins results`
@@ -546,7 +546,7 @@ Results of one recorded run.
 
 `treeeeeeeeeeeello plugins results RUN_ID`
 
-- `--limit INT`
+- `--limit LIMIT`
 - `--json`: Emit JSON instead of a table.
 
 ### synth
@@ -557,7 +557,7 @@ Create or update (append a new version of) a synthetic workspace definition.
 
 `treeeeeeeeeeeello synth define NAME`
 
-- `--file, -f PATH`: TOML definition (see `synth example`).
+- `--file, -f FILE`: TOML definition (see `synth example`).
 
 #### `synth seed`
 
@@ -627,7 +627,7 @@ Print a board's definition, ready for `synth define -f`.
 
 `treeeeeeeeeeeello synth toml NAME`
 
-- `--version INT`: An earlier version (see `synth history`).
+- `--version VERSION`: An earlier version (see `synth history`).
 - `--json`: Emit JSON instead of a table.
 
 #### `synth edit`
@@ -719,7 +719,7 @@ Move a card to another topic of a snapshot board, or out of every topic.
 
 - `CARD`: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex)
 - `[TOPIC]`: An existing topic (omit to take it out of every topic).
-- `--position INT`: Place in the topic, from 1 (default: last).
+- `--position POSITION`: Place in the topic, from 1 (default: last).
 
 ### chat
 
@@ -747,9 +747,9 @@ Recorded model calls, newest first. `models call ID` shows one in full.
 
 `treeeeeeeeeeeello models calls`
 
-- `--run INT`: Only calls made by this plugin run.
-- `--card STR`: Only calls that included this card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--limit INT`: (default: 50)
+- `--run RUN`: Only calls made by this plugin run.
+- `--card CARD`: Only calls that included this card: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--limit LIMIT`: (default: 50)
 - `--json`: Emit JSON instead of a table.
 
 #### `models call`
@@ -776,8 +776,8 @@ Length profile of what would be embedded: titles, descriptions, comments, attach
 
 `treeeeeeeeeeeello models profile-text`
 
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--status STR`: open | archived | closed-board | all (default: open)
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--status STATUS_`: open | archived | closed-board | all (default: open)
 - `--json`: Emit JSON instead of a table.
 
 #### `models replay`
@@ -789,7 +789,7 @@ Resend a recorded request exactly as it was sent. For an embedding call: which i
 - `CALL_ID`: A recorded call (`models calls`).
 - `--split, --no-split`: Also send each input on its own, to see if the batch matters.
 - `--batch, --no-batch`: Send the whole batch (--no-batch with --split: inputs one by one only, in order).
-- `--only STR`: Only these input indices, in this order (e.g. 11,0,10).
+- `--only ONLY`: Only these input indices, in this order (e.g. 11,0,10).
 - `--compare, --no-compare`: Cosine of each replayed vector to the originally recorded one.
 - `--json`: Emit JSON instead of a table.
 
@@ -810,7 +810,7 @@ Start llama-server for each profile (idempotent; waits until healthy).
 `treeeeeeeeeeeello embed serve [PROFILES]…`
 
 - `[PROFILES]…`: Profile names (default: all configured).
-- `--server-arg STR`: Extra llama-server flag for this start (repeatable; for experiments; permanent ones go in the profile's server_args).
+- `--server-arg SERVER_ARG`: Extra llama-server flag for this start (repeatable; for experiments; permanent ones go in the profile's server_args).
 
 #### `embed stop`
 
@@ -834,11 +834,11 @@ Pre-compute card embeddings (only new or changed text is sent; every call record
 
 `treeeeeeeeeeeello embed cards`
 
-- `--profile STR`: Profile (default: [embedding] default).
-- `--template STR`: Card text T0–T5, or sub-documents U-mean / U-head / U-mean/md / U-mean/md512c (see `embed templates`). (default: T3)
-- `--purpose STR`: document | clustering (default: document)
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--status STR`: open | archived | closed-board | all (default: open)
+- `--profile PROFILE_NAME`: Profile (default: [embedding] default).
+- `--template TEMPLATE`: Card text T0–T5, or sub-documents U-mean / U-head / U-mean/md / U-mean/md512c (see `embed templates`). (default: T3)
+- `--purpose PURPOSE`: document | clustering (default: document)
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--status STATUS_`: open | archived | closed-board | all (default: open)
 - `--skip-long, --no-skip-long`: Leave out cards whose text exceeds the model's context instead of failing.
 - `--json`: Emit JSON instead of a table.
 
@@ -848,8 +848,8 @@ How many cards have a vector of their current text, per profile and template; `e
 
 `treeeeeeeeeeeello embed coverage`
 
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--status STR`: open | archived | closed-board | all (default: open)
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--status STATUS_`: open | archived | closed-board | all (default: open)
 - `--json`: Emit JSON instead of a table.
 
 #### `embed templates`
@@ -858,7 +858,7 @@ Card text compositions (T0–T5), optionally rendered for one card exactly as em
 
 `treeeeeeeeeeeello embed templates`
 
-- `--card STR`: Show a card's exact text under each template: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--card CARD`: Show a card's exact text under each template: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
 - `--json`: Emit JSON instead of a table.
 
 #### `embed units`
@@ -867,8 +867,8 @@ Sub-documents: per-kind totals, or one card's chunks with spans, tokens and text
 
 `treeeeeeeeeeeello embed units`
 
-- `--card STR`: One card's sub-documents with exact text: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--profile STR`: Profile (default: all).
+- `--card CARD`: One card's sub-documents with exact text: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--profile PROFILE_NAME`: Profile (default: all).
 - `--json`: Emit JSON instead of a table.
 
 #### `embed audit`
@@ -878,8 +878,8 @@ Does each profile work? Prompts match the model's published config, llama.cpp ve
 `treeeeeeeeeeeello embed audit [PROFILES]…`
 
 - `[PROFILES]…`: Profile names (default: all configured).
-- `--sample INT RANGE`: Real text units to compare per purpose. (default: 24)
-- `--threshold FLOAT`: Minimum cosine between runtime and reference. (default: 0.99)
+- `--sample SAMPLE`: Real text units to compare per purpose. (default: 24)
+- `--threshold THRESHOLD`: Minimum cosine between runtime and reference. (default: 0.99)
 - `--json`: Emit JSON instead of a table.
 
 ### eval
@@ -896,9 +896,9 @@ Rank all cards per query under every strategy (profile × template + BM25) and s
 
 `treeeeeeeeeeeello eval run`
 
-- `--profile STR`: Embedding profiles (default: all).
-- `--template STR`: Strategies (default: T0 T2 T3 T5 U-mean U-head U-max).
-- `--depth INT`: (default: 10)
+- `--profile PROFILE`: Embedding profiles (default: all).
+- `--template TEMPLATE`: Strategies (default: T0 T2 T3 T5 U-mean U-head U-max).
+- `--depth DEPTH`: (default: 10)
 
 #### `eval add`
 
@@ -946,7 +946,7 @@ The cards to grade for a query, blind: in shuffled order, without saying which s
 `treeeeeeeeeeeello eval candidates QUERY`
 
 - `QUERY`: Query number or exact text.
-- `--run INT`: Eval run (default: latest).
+- `--run RUN`: Eval run (default: latest).
 - `--json`: Emit JSON instead of a table.
 
 #### `eval judge`
@@ -966,7 +966,7 @@ Grade the pooled cards one key at a time, blind, as on the web's /eval page. 0 n
 `treeeeeeeeeeeello eval grade [QUERY]`
 
 - `[QUERY]`: Query number or exact text (default: all, in turn).
-- `--run INT`: Eval run (default: latest).
+- `--run RUN`: Eval run (default: latest).
 
 #### `eval metrics`
 
@@ -974,9 +974,9 @@ Per-strategy recall@10, MRR, nDCG@10 from your judgments (unjudged = not relevan
 
 `treeeeeeeeeeeello eval metrics`
 
-- `--run INT`: Eval run (default: latest).
+- `--run RUN`: Eval run (default: latest).
 - `--by-query`: Every strategy on every graded query.
-- `--query STR`: Only this query (number or exact text).
+- `--query QUERY`: Only this query (number or exact text).
 - `--json`: Emit JSON instead of a table.
 
 ### cluster
@@ -988,10 +988,10 @@ Run every clustering setting in the grid on the same card vectors; record and ra
 `treeeeeeeeeeeello cluster sweep [PROFILES]…`
 
 - `[PROFILES]…`: Profile names (default: all configured).
-- `--template STR`: Card vectors: U-mean/md512c (content only, default), U-mean, U-head, T0–T5. (default: U-mean/md512c)
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--subsamples INT`: 80% subsamples per setting for the stability score. (default: 3)
-- `--top INT`: Rows to print per profile (all are recorded). (default: 15)
+- `--template TEMPLATE`: Card vectors: U-mean/md512c (content only, default), U-mean, U-head, T0–T5. (default: U-mean/md512c)
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--subsamples SUBSAMPLES`: 80% subsamples per setting for the stability score. (default: 3)
+- `--top TOP`: Rows to print per profile (all are recorded). (default: 15)
 - `--json`: Emit JSON instead of a table.
 
 #### `cluster sweeps`
@@ -1000,10 +1000,10 @@ Newest recorded sweep per profile × card text: the most stable settings within 
 
 `treeeeeeeeeeeello cluster sweeps`
 
-- `--template STR`: Only sweeps of this card text.
-- `--max-noise FLOAT`: Keep settings leaving at most this % of cards unclustered. (default: 35)
-- `--max-largest FLOAT`: …and whose largest cluster holds at most this % of cards. (default: 15)
-- `--top INT`: Settings per sweep, most stable first. (default: 5)
+- `--template TEMPLATE`: Only sweeps of this card text.
+- `--max-noise MAX_NOISE`: Keep settings leaving at most this % of cards unclustered. (default: 35)
+- `--max-largest MAX_LARGEST`: …and whose largest cluster holds at most this % of cards. (default: 15)
+- `--top TOP`: Settings per sweep, most stable first. (default: 5)
 - `--json`: Emit JSON instead of a table.
 
 #### `cluster map`
@@ -1012,21 +1012,21 @@ What /explore shows for these settings: clusters with sizes, terms and typical c
 
 `treeeeeeeeeeeello cluster map`
 
-- `--profile STR`: Embedding profile (default: the configured one).
-- `--template STR`: Card vectors, as for `cluster sweep`. (default: U-mean/md512c)
-- `--board STR`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
-- `--method STR`: hdbscan | kmeans (default: hdbscan)
-- `--min-cluster-size INT`: hdbscan: smallest group you would call a topic. (default: 15)
-- `--min-samples INT`: hdbscan: lower = fewer cards left out; 0 = library default. (default: 1)
-- `--selection STR`: hdbscan: eom | leaf (default: eom)
-- `--epsilon FLOAT`: hdbscan: merge clusters closer than this. (default: 0.0)
-- `--reducer STR`: hdbscan: umap | pca (default: umap)
-- `--dims INT`: hdbscan: dimensions after reducing (0: all). (default: 16)
-- `--k INT`: kmeans: number of clusters. (default: 8)
-- `--points STR`: cards | subdocs (default: cards)
+- `--profile PROFILE`: Embedding profile (default: the configured one).
+- `--template TEMPLATE`: Card vectors, as for `cluster sweep`. (default: U-mean/md512c)
+- `--board BOARD`: Board scope: id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex) (repeatable).
+- `--method METHOD`: hdbscan | kmeans (default: hdbscan)
+- `--min-cluster-size MIN_CLUSTER_SIZE`: hdbscan: smallest group you would call a topic. (default: 15)
+- `--min-samples MIN_SAMPLES`: hdbscan: lower = fewer cards left out; 0 = library default. (default: 1)
+- `--selection SELECTION`: hdbscan: eom | leaf (default: eom)
+- `--epsilon EPSILON`: hdbscan: merge clusters closer than this. (default: 0.0)
+- `--reducer REDUCER`: hdbscan: umap | pca (default: umap)
+- `--dims DIMS`: hdbscan: dimensions after reducing (0: all). (default: 16)
+- `--k K`: kmeans: number of clusters. (default: 8)
+- `--points POINTS`: cards | subdocs (default: cards)
 - `--embed`: First compute missing vectors (may start the embedding server).
-- `--save STR`: Save this clustering as a board with this name.
-- `--as STR`: With --save: snapshot (exactly these clusters) | live (re-clusters as cards change). (default: snapshot)
+- `--save SAVE`: Save this clustering as a board with this name.
+- `--as MODE`: With --save: snapshot (exactly these clusters) | live (re-clusters as cards change). (default: snapshot)
 - `--json`: Emit JSON instead of a table.
 
 ### interchange
@@ -1047,8 +1047,8 @@ Import boards into the store: validated, idempotent, one run per import.
 `treeeeeeeeeeeello interchange import PATH`
 
 - `PATH`: A TIX document, or the input of --from.
-- `--from STR`: Convert with this adapter first (see `interchange adapters`).
-- `--option, -o STR`: Adapter option key=value (repeatable).
+- `--from FROM_`: Convert with this adapter first (see `interchange adapters`).
+- `--option, -o OPTION`: Adapter option key=value (repeatable).
 - `--dry-run`: Show what would be added, changed and removed; write nothing.
 - `--json`: Emit JSON instead of a table.
 
@@ -1058,10 +1058,10 @@ Export boards (from any source) as a TIX document.
 
 `treeeeeeeeeeeello interchange export`
 
-- `--board STR`: Board to export (repeatable): id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
-- `--workspace STR`: Every open board of this workspace id.
-- `-o, --out PATH`: Output file ('-' for stdout). (default: -)
-- `--key STR`: source.key for the document (namespaces ids when imported). (default: export)
+- `--board BOARD`: Board to export (repeatable): id, shortLink/URL, name (case-insensitive), or unique id suffix (≥6 hex).
+- `--workspace WORKSPACE`: Every open board of this workspace id.
+- `-o, --out OUT`: Output file ('-' for stdout). (default: -)
+- `--key KEY`: source.key for the document (namespaces ids when imported). (default: export)
 - `--mirror-only`: Leave out local edits.
 - `--files, --no-files`: Copy stored attachment files next to the document.
 
@@ -1080,9 +1080,9 @@ Translate a source into a TIX document (validated before it is written).
 `treeeeeeeeeeeello interchange convert PATH`
 
 - `PATH`: The adapter's input: a file or a folder.
-- `--from STR`: Adapter (see `interchange adapters`).
-- `--option, -o STR`: Adapter option key=value (repeatable).
-- `--out PATH`: Output file ('-' for stdout). (default: -)
+- `--from FROM_`: Adapter (see `interchange adapters`).
+- `--option, -o OPTION`: Adapter option key=value (repeatable).
+- `--out OUT`: Output file ('-' for stdout). (default: -)
 
 #### `interchange check`
 
@@ -1092,7 +1092,7 @@ Conformance: convert, validate, deterministic, import, idempotent, rebuild, roun
 
 - `ADAPTER_NAME`: Adapter to check (see `interchange adapters`).
 - `PATH`: A real input for it.
-- `--option, -o STR`: Adapter option key=value (repeatable).
+- `--option, -o OPTION`: Adapter option key=value (repeatable).
 - `--pages, --no-pages`: Also crawl every page of a server on the result.
 - `--json`: Emit JSON instead of a table.
 
@@ -1103,8 +1103,8 @@ Scaffold a working adapter plus a sample input it converts (then: interchange ch
 `treeeeeeeeeeeello interchange new-adapter NAME`
 
 - `NAME`: Adapter name, e.g. linear, jira-cloud.
-- `--dir PATH`: Where your adapters live (add it to [interchange] adapters). (default: adapters)
-- `--input STR`: What the adapter reads, for --help texts. (default: a JSON export)
+- `--dir DIRECTORY`: Where your adapters live (add it to [interchange] adapters). (default: adapters)
+- `--input INPUT_HELP`: What the adapter reads, for --help texts. (default: a JSON export)
 
 ### ops
 
@@ -1133,7 +1133,7 @@ Jobs the server remembers, newest first.
 
 `treeeeeeeeeeeello jobs list`
 
-- `--url STR`: The web server to ask (default: the one on this data dir).
+- `--url URL`: The web server to ask (default: the one on this data dir).
 - `--json`: Emit JSON instead of a table.
 
 #### `jobs show`
@@ -1142,7 +1142,7 @@ One job: its state, parameters, steps, and error with traceback.
 
 `treeeeeeeeeeeello jobs show ID`
 
-- `--url STR`: The web server to ask (default: the one on this data dir).
+- `--url URL`: The web server to ask (default: the one on this data dir).
 - `--json`: Emit JSON instead of a table.
 
 #### `jobs cancel`
@@ -1151,7 +1151,7 @@ Cancel a job. A queued one is dropped; a running one stops at its next step (wor
 
 `treeeeeeeeeeeello jobs cancel ID`
 
-- `--url STR`: The web server to ask (default: the one on this data dir).
+- `--url URL`: The web server to ask (default: the one on this data dir).
 - `--json`: Emit JSON instead of a table.
 
 #### `jobs watch`
@@ -1161,8 +1161,8 @@ Follow jobs until they finish, one line per change. Exits 1 if one of them faile
 `treeeeeeeeeeeello jobs watch [ID]`
 
 - `[ID]`: One job (default: every unfinished one).
-- `--url STR`: The web server to ask (default: the one on this data dir).
-- `--interval FLOAT RANGE`: Seconds between looks. (default: 1.0)
+- `--url URL`: The web server to ask (default: the one on this data dir).
+- `--interval INTERVAL`: Seconds between looks. (default: 1.0)
 - `--json`: One JSON object per line and change.
 
 ### procs
@@ -1183,7 +1183,7 @@ Stop managed processes (SIGTERM to the process group, SIGKILL after 10 s).
 
 - `[NAMES]…`: Process names from `procs list` (e.g. web:8421).
 - `--all`: Stop every registered process.
-- `--owner STR`: Stop everything this owner started.
+- `--owner OWNER`: Stop everything this owner started.
 - `--owner-gone`: Stop processes whose owner has exited.
 - `--orphans`: Also stop unregistered listeners of ours.
 
@@ -1193,7 +1193,7 @@ The last lines of a managed process's log.
 
 `treeeeeeeeeeeello procs logs NAME`
 
-- `-n INT`: Lines from the end. (default: 40)
+- `-n LINES`: Lines from the end. (default: 40)
 
 #### `procs memory`
 

@@ -53,7 +53,7 @@ def options(command: Any) -> list[tuple[str, str]]:
         else:
             written = ", ".join([*p.opts, *p.secondary_opts])
             if not (p.is_flag or p.count):
-                written += f" {(p.metavar or p.type.name).upper().strip('<>')}"
+                written += f" {p.metavar or p.name.upper()}"
             default = p.default
             if not p.is_flag and isinstance(default, (str, int, float, Path)):
                 help_text += f" (default: {default})" if str(default) else ""

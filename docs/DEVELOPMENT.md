@@ -23,6 +23,18 @@ uv run treeeeeeeeeeeello reference --write   # after changing a command or a rou
 uv run treeeeeeeeeeeello smoke               # open every kind of page of a real store
 ```
 
+Use the ruff in the project (`uv run ruff`), not one installed elsewhere: another version
+has other rules. To bring every dependency up to date, ruff included:
+
+```sh
+uv lock --upgrade && uv sync
+uv run pytest
+```
+
+The browser libraries are pinned in `web/static/vendor/VERSIONS.txt` and `web/runner.py`,
+the packages for `embed audit` in `embedding/reference.py`. Run `embed audit` after
+changing those.
+
 The slowest tests start real servers. To save time, run `tests/test_live.py`,
 `tests/test_web_server.py` with `tests/test_operations.py`, and the rest in three
 terminals; they don't interfere.

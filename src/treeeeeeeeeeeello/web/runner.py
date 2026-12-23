@@ -21,9 +21,9 @@ from __future__ import annotations
 
 import json
 
-REACT_VERSION = "19.3.0"
+REACT_VERSION = "19.3.1"
 SUCRASE_VERSION = "3.35.1"
-TAILWIND_BROWSER_VERSION = "4.3.3"
+TAILWIND_BROWSER_VERSION = "4.3.5"
 
 ESM = "https://esm.sh"
 JSDELIVR = "https://cdn.jsdelivr.net"

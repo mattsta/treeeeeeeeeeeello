@@ -708,7 +708,7 @@ How the queue works:
   its own connection with a 30 s busy timeout, which lets web edits and a
   background sync share the WAL-mode database.
 - **Vendored assets** (`static/vendor/`, versions in `VERSIONS.txt`): htmx
-  2.0.11, SortableJS 1.15.7, and KaTeX 0.18.9, so there's no build step and it
+  2.0.11, SortableJS 1.15.7, and KaTeX 0.19.1, so there's no build step and it
   works offline.
 - **Markdown** (`markdown.py`) is rendered server-side: CommonMark with
   tables, strikethrough, task lists, and autolinks; raw HTML is escaped.

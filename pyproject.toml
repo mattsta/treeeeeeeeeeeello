@@ -8,21 +8,21 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
-    "fastapi>=0.141.1",
-    "httpx>=0.28",
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
     "jinja2>=3.1.6",
     "jsonschema>=4.26.0",
-    "markdown-it-py[linkify]>=4.2.0",
-    "mdit-py-plugins>=0.6.1",
-    "numpy>=2.5.3",
-    "pygments>=2.21.0",
-    "python-multipart>=0.0.32",
-    "scikit-learn>=1.9.1",
+    "markdown-it-py[linkify]>=4.4.0",
+    "mdit-py-plugins>=0.8.0",
+    "numpy>=2.5.5",
+    "pygments>=2.21.1",
+    "python-multipart>=0.0.37",
+    "scikit-learn>=1.10.0",
     "sqlite-vec>=0.1.9",
-    "typer>=0.16",
-    "umap-learn>=0.5.12",
-    "uvicorn>=0.53.0",
-    "websockets>=17.1",
+    "typer>=0.29.5",
+    "umap-learn>=0.6.1",
+    "uvicorn>=0.58.0",
+    "websockets>=17.4",
 ]
 
 [project.scripts]
@@ -38,5 +38,7 @@ venv = ".venv"
 
 [dependency-groups]
 dev = [
-    "pytest>=9.1.1",
+    "httpx2>=2.18.2",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
 ]
