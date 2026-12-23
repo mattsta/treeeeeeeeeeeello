@@ -1,4 +1,4 @@
-"""Managed processes: list, stop, logs."""
+"""Managed processes: list, stop, logs, and the memory they compete for."""
 
 from __future__ import annotations
 
@@ -11,12 +11,12 @@ from .common import (
     console,
     emit,
     fail,
-    known_ports,
+    state,
 )
 
 procs_app = typer.Typer(
     no_args_is_help=True,
-    help="Managed processes (web and embedding servers): list, stop, logs.",
+    help="Managed processes (web and model servers): list, stop, logs, memory.",
 )
 
 
@@ -29,9 +29,9 @@ def human_uptime(seconds: int) -> str:
 @procs_app.command("list")
 def procs_list(as_json: JsonOpt = False) -> None:
     """Every process this project started (any data dir), and unregistered ones of ours."""
-    from .. import procs
+    from .. import model_tools, procs
 
-    rows, strays = procs.summary(known_ports())
+    rows, strays = procs.summary(model_tools.known_ports(state.config()))
     if as_json:
         emit({"registered": rows, "orphans": strays}, True)
         return
@@ -88,19 +88,10 @@ def procs_stop(
     ] = False,
 ) -> None:
     """Stop managed processes (SIGTERM to the process group, SIGKILL after 10 s)."""
-    from .. import procs
+    from .. import model_tools, procs
 
-    live = procs.all_procs()
-    live_names = {p.name for p in live}
-    chosen = [
-        p
-        for p in live
-        if all_
-        or p.name in (names or ())
-        or (owner and p.owner == owner)
-        or (owner_gone and procs.owner_gone(p, live_names))
-    ]
-    unknown = sorted(set(names or ()) - live_names)
+    chosen = procs.choose(names or (), everything=all_, owner=owner, gone=owner_gone)
+    unknown = sorted(set(names or ()) - {p.name for p in chosen})
     if not (chosen or orphans or unknown):
         fail(
             "nothing chosen: name processes, or use --all / --owner / --owner-gone / --orphans"
@@ -110,8 +101,9 @@ def procs_stop(
     for name in procs.stop_many(chosen):
         console.print(f"{name}: stopped")
     if orphans:
-        for port, pid, cmd in procs.orphans(known_ports(), procs.looks_ours):
-            procs.kill_pid(pid)
+        for port, pid, cmd in procs.stop_orphans(
+            model_tools.known_ports(state.config())
+        ):
             console.print(f"orphan pid {pid} on port {port}: stopped ({cmd[:80]})")
 
 
@@ -132,6 +124,20 @@ def procs_logs(
         return
     console.print(f"[dim]{proc.log}[/dim]")
     print(proc.log_tail(lines))
+
+
+@procs_app.command("memory")
+def procs_memory(as_json: JsonOpt = False) -> None:
+    """Available memory and every model server on this machine, as the memory guard sees them."""
+    from .. import resources
+
+    now = resources.overview()
+    if as_json:
+        emit(now, True)
+        return
+    servers = now.pop("model_servers")
+    emit(now, False, title="Memory (GB)")
+    emit(servers, False, title="Model servers (whoever started them)")
 
 
 def register(app: typer.Typer) -> None:

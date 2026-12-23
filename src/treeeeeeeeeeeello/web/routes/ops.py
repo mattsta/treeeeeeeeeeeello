@@ -8,14 +8,14 @@ import time
 import traceback
 from collections import Counter
 from datetime import datetime
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, Response
 
-from ... import operations, procs
-from ...embedding.profiles import from_config as embedding_profiles_from
+from ... import model_tools, operations, procs
 from ...jobs import Job
 from ..deps import DB, Web, is_htmx, log, utcnow_minus
 from ..metrics import prometheus
@@ -175,20 +175,45 @@ def register(app: FastAPI, web: Web) -> None:
             media_type="text/plain; version=0.0.4",
         )
 
+    # --- processes: the table, stopping, logs ------------------------------------------
+
+    def our_ports(request: Request) -> list[int]:
+        return model_tools.known_ports(web.config, request.url.port or 8421)
+
     @app.get("/procs", response_class=HTMLResponse)
-    def procs_fragment(request: Request):
-        ports = [
-            request.url.port or 8421,
-            *(p.port for p in embedding_profiles_from(web.config)[1].values()),
-        ]
-        rows, strays = procs.summary(ports)
+    def procs_fragment(request: Request, job: int | None = None):
+        """The table; with ?job= also the progress or error of that stop request."""
+        rows, strays = procs.summary(our_ports(request))
+        owners: dict[str, list[str]] = {}
+        for row in rows:
+            row["self"] = row["pid"] == os.getpid()
+            if not row["self"]:
+                owners.setdefault(row["owner"], []).append(row["name"])
+        stopping = web.jobs.get(job) if job is not None else None
         return web.render(
             request,
             "_procs_table.html",
             procs=rows,
             orphans=strays,
+            owners=owners,
             registry=procs.registry_dir(),
+            job=stopping.view() if stopping else None,
+            ahead=web.jobs.ahead_of(stopping) if stopping else 0,
         )
+
+    def stop_job(
+        request: Request, title: str, stop: Callable[[], list[str]]
+    ) -> HTMLResponse:
+        """Stopping can take seconds per process, so it is a job; the table shows it."""
+
+        def work(jc) -> None:
+            jc.progress(title)
+            stopped = stop()
+            jc.progress(f"stopped: {', '.join(stopped) or 'nothing was running'}")
+
+        log.info("%s, from the web UI", title)
+        job = web.jobs.submit("ops", f"procs|{title}", title, work)
+        return procs_fragment(request, job.id)
 
     @app.post("/procs/{name}/stop", response_class=HTMLResponse)
     def procs_stop(request: Request, name: str):
@@ -199,9 +224,51 @@ def register(app: FastAPI, web: Web) -> None:
                 "this is the server you are using; stop it from its terminal or "
                 f"`treeeeeeeeeeeello procs stop {name}`",
             )
-        log.info("stopping %s from the web UI", name)
-        procs.stop(name)
-        return procs_fragment(request)
+        return stop_job(
+            request, f"stop {name}", lambda: [name] if procs.stop(name) else []
+        )
+
+    @app.post("/procs/stop", response_class=HTMLResponse)
+    def procs_stop_many(
+        request: Request,
+        owner: str | None = None,
+        owner_gone: bool = False,
+        orphans: bool = False,
+    ):
+        """Stop everything one owner started, everything whose owner is gone, or the
+        orphans. Never this server itself."""
+        ports = our_ports(request)
+
+        def stop_chosen() -> list[str]:
+            return procs.stop_many(
+                p
+                for p in procs.choose(owner=owner, gone=owner_gone)
+                if p.pid != os.getpid()
+            )
+
+        if orphans:
+            return stop_job(
+                request,
+                "stop orphans",
+                lambda: [f"pid {pid}" for _, pid, _ in procs.stop_orphans(ports)],
+            )
+        if owner or owner_gone:
+            what = f"started by {owner}" if owner else "whose owner is gone"
+            return stop_job(request, f"stop everything {what}", stop_chosen)
+        raise HTTPException(400, "say what to stop: owner, owner_gone or orphans")
+
+    @app.get("/procs/{name}/logs", response_class=HTMLResponse)
+    def procs_logs(
+        request: Request, name: str, lines: Annotated[int, Query(ge=1, le=2000)] = 200
+    ):
+        """The end of a registered process's log. The file is the one its registry
+        record names; nothing in the request can point elsewhere."""
+        proc = procs.get(name)
+        if proc is None or proc.name != name:
+            raise HTTPException(404, f"no registered process {name!r} is running")
+        return web.render(
+            request, "_procs_log.html", proc=proc, text=proc.log_tail(lines)
+        )
 
     @app.get("/healthz")
     def healthz():

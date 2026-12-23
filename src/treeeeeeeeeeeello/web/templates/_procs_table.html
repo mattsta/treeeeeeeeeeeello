@@ -1,5 +1,11 @@
-<div id="procs-table" hx-get="/procs" hx-trigger="every 10s" hx-swap="outerHTML">
+{% set busy = job and job.status in ("queued", "running") %}
+<div id="procs-table" hx-get="/procs{{ '?job=%d' % job.id if job }}" hx-trigger="every {{ '1s' if busy else '10s' }}" hx-swap="outerHTML">
+  {% if job %}
+  {% include "_job_progress.html" %}
+  {% if job.status == "failed" %}<div class="error-box" role="alert"><div data-error-detail>{{ job.error }}</div></div>{% endif %}
+  {% endif %}
   {% if procs %}
+  <div class="table-wrap">
   <table class="grid small">
     <tr><th>name</th><th>pid</th><th>port</th><th>owner</th><th>health</th><th>started</th><th>data dir</th><th>log</th><th></th></tr>
     {% for p in procs %}
@@ -12,20 +18,32 @@
       <td>{{ p.started | ts }}</td>
       <td class="muted">{{ p.data_dir or "" }}</td>
       <td class="muted">{{ p.log or "" }}</td>
-      <td>{% if not p.name.startswith("web:") %}<button class="small" hx-post="/procs/{{ p.name }}/stop" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop {{ p.name }}?">Stop</button>{% endif %}</td>
+      <td class="nowrap">{% if p.log %}<button class="small" hx-get="/procs/{{ p.name | urlencode }}/logs" hx-target="#modal" hx-swap="innerHTML" aria-label="Show the log of {{ p.name }}">Log</button>{% endif %}
+        {% if not read_only and not p.name.startswith("web:") %}<button class="small" hx-post="/procs/{{ p.name | urlencode }}/stop" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop {{ p.name }}?">Stop</button>{% endif %}</td>
     </tr>
     {% endfor %}
   </table>
+  </div>
+  {% if owners and not read_only %}
+  <p class="row small">Stop everything started by:
+    {% for owner, names in owners.items() %}
+    <button class="small" hx-post="/procs/stop?owner={{ owner | urlencode }}" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop {{ names | join(', ') }}?">{{ owner }} ({{ names | length }})</button>
+    {% endfor %}
+    {% if procs | selectattr("owner_gone") | list %}
+    <button class="small" hx-post="/procs/stop?owner_gone=true" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop every process whose owner is gone?">any owner that is gone</button>
+    {% endif %}</p>
+  {% endif %}
   {% else %}
   <p class="muted">No managed processes are running.</p>
   {% endif %}
   {% if orphans %}
   <p class="small error-text">Unregistered processes of ours hold these ports (started before the registry, or their record was lost).
-    Stop them with <code>treeeeeeeeeeeello procs stop --orphans</code>.</p>
+    {% if not read_only %}<button class="small" hx-post="/procs/stop?orphans=true" hx-target="#procs-table" hx-swap="outerHTML" hx-confirm="Stop {{ orphans | length }} unregistered process(es) of ours: pid {{ orphans | map(attribute='pid') | join(', ') }}?">Stop them</button>{% endif %}
+    CLI: <code>treeeeeeeeeeeello procs stop --orphans</code></p>
   <table class="grid small">
     <tr><th>port</th><th>pid</th><th>command</th></tr>
     {% for o in orphans %}<tr><td>{{ o.port }}</td><td>{{ o.pid }}</td><td><code>{{ o.command }}</code></td></tr>{% endfor %}
   </table>
   {% endif %}
-  <p class="small muted">Registry: <code>{{ registry }}</code> · CLI: <code>treeeeeeeeeeeello procs list | stop | logs</code></p>
+  <p class="small muted">Registry: <code>{{ registry }}</code> · Memory and model servers: <a href="/models/embeddings#chat">models page</a> · CLI: <code>treeeeeeeeeeeello procs list | stop | logs | memory</code></p>
 </div>

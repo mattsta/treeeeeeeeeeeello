@@ -39,7 +39,9 @@ START = [
     "/live/status.json",
     "/healthz",
 ]
-SKIP = re.compile(r"^/(static|assets)/|/raw$|/run$|\.csv$|^/api/|/cancel$|/debug/")
+SKIP = re.compile(
+    r"^/(static|assets)/|/raw$|/run$|^/procs/.+/logs$|\.csv$|^/api/|/cancel$|/debug/"
+)
 MODEL = re.compile(
     r"/similar$|^/search/semantic|^/explore/(data|compare)\.json|^/explore/sweeps"
 )

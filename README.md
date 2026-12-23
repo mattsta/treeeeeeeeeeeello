@@ -107,14 +107,18 @@ launched and forgotten:
 uv run treeeeeeeeeeeello procs list             # what is running, healthy, since when, owned by whom
 uv run treeeeeeeeeeeello procs logs web:8421    # tail a process's log
 uv run treeeeeeeeeeeello procs stop web:8421    # or --all, --owner NAME, --owner-gone, --orphans
+uv run treeeeeeeeeeeello procs memory           # available memory and every model server on this machine
 ```
 
 A server refuses a port held by a process it did not start (and names it)
 instead of killing it. A process that never becomes healthy is stopped again
 and its log tail reported. Embedding servers the web UI starts on demand are
 owned by it and stopped when it exits. `procs list` also reports _orphans_:
-unregistered servers of ours on our ports. The same table is on the `/jobs`
-page.
+unregistered servers of ours on our ports. A model server counts as ours only
+if it writes its log into one of our data dirs, so another project's
+`llama-server` is never claimed, whatever model or port it uses. The same table
+is on the `/jobs` and `/ops` pages, where you can also read each log and stop
+processes by name or by owner, or all orphans.
 
 - **Boards:** Trello-style columns with drag-and-drop cards, plus a live filter
   by text, label, member, and status (open, archived, all, or changed locally).

@@ -34,6 +34,9 @@ from pathlib import Path
 
 import httpx
 
+from .config import DB_FILENAME
+from .resources import is_model_server, redact
+
 log = logging.getLogger("treeeeeeeeeeeello.procs")
 
 OWNER_ENV = "TREEEEEEEEEEEELLO_PROC_OWNER"
@@ -92,7 +95,7 @@ class Proc:
         return _http_ok(self.health_url)
 
     def log_tail(self, lines: int = 20) -> str:
-        return tail(Path(self.log), lines) if self.log else ""
+        return redact(tail(Path(self.log), lines)) if self.log else ""
 
 
 # --- process inspection ---------------------------------------------------------------
@@ -142,7 +145,7 @@ def tail(path: Path, lines: int = 20) -> str:
     try:
         with path.open("rb") as f:
             f.seek(0, os.SEEK_END)
-            f.seek(max(0, f.tell() - 16_000))
+            f.seek(max(0, f.tell() - max(16_000, 400 * lines)))
             return "\n".join(f.read().decode("utf-8", "replace").splitlines()[-lines:])
     except OSError:
         return ""
@@ -232,7 +235,7 @@ def all_procs(owner: str | None = None, kind: str | None = None) -> list[Proc]:
 
 def _port_holder(port: int) -> str:
     return "; ".join(
-        f"pid {pid}: {command_line(pid) or '?'}" for pid in listeners(port)
+        f"pid {pid}: {redact(command_line(pid) or '?')}" for pid in listeners(port)
     )
 
 
@@ -267,12 +270,12 @@ def spawn(
     if port is not None and listeners(port):
         raise ProcError(
             f"{name}: port {port} is already in use by a process this project did not start "
-            f"({_port_holder(port)}). Stop it, or see `treeeeeeeeeeeello procs orphans`."
+            f"({_port_holder(port)}). Stop it, or see `treeeeeeeeeeeello procs list`."
         )
     log_path.parent.mkdir(parents=True, exist_ok=True)
     with log_path.open("a") as out:
         out.write(
-            f"\n# started {time.strftime('%Y-%m-%d %H:%M:%S')} as {name}: {' '.join(command)}\n"
+            f"\n# started {time.strftime('%Y-%m-%d %H:%M:%S')} as {name}: {redact(' '.join(command))}\n"
         )
         out.flush()
         process = subprocess.Popen(
@@ -439,19 +442,17 @@ def stop_many(procs: Iterable[Proc]) -> list[str]:
     return [p.name for p in procs if stop(p.name)]
 
 
-def orphans(
-    ports: Iterable[int], looks_ours: Callable[[str], bool]
-) -> list[tuple[int, int, str]]:
-    """(port, pid, command) for listeners on our ports that are not registered and
-    whose command looks like ours. Reported, never killed implicitly."""
+def orphans(ports: Iterable[int]) -> list[tuple[int, int, str]]:
+    """(port, pid, command) for listeners on our ports that are not registered but
+    are ours. Reported, never killed implicitly."""
     registered = {p.pid for p in all_procs()}
     by_port = all_listeners()
     found = []
     for port in sorted(set(ports)):
         for pid in sorted(by_port.get(port, ())):
             cmd = command_line(pid) or ""
-            if pid not in registered and looks_ours(cmd):
-                found.append((port, pid, cmd))
+            if pid not in registered and is_ours(pid, cmd):
+                found.append((port, pid, redact(cmd)))
     return found
 
 
@@ -472,11 +473,59 @@ def all_listeners() -> dict[int, set[int]]:
     return found
 
 
-def looks_ours(cmd: str) -> bool:
-    """A command line this project could have started (web server or embedding server)."""
-    return "treeeeeeeeeeeello" in cmd or (
-        "llama-server" in cmd and "--embeddings" in cmd
+def writes_our_log(pid: int) -> bool:
+    """Its output goes to <data dir>/logs/*.log of one of our data dirs (one that
+    holds a store). Whatever we start does that; nobody else's process does."""
+    out = subprocess.run(
+        ["lsof", "-nP", "-a", "-p", str(pid), "-d", "1,2", "-Fn"],
+        capture_output=True,
+        text=True,
+    ).stdout
+    files = (Path(line[1:]) for line in out.splitlines() if line.startswith("n/"))
+    return any(
+        f.suffix == ".log"
+        and f.parent.name == "logs"
+        and (f.parent.parent / DB_FILENAME).exists()
+        for f in files
     )
+
+
+def is_ours(pid: int, cmd: str) -> bool:
+    """Did this project start this process? A model server's command line proves
+    nothing: another project may serve the same model file, with the same options,
+    even from our data dir. So a model server is ours only if it writes our log."""
+    if is_model_server(cmd) or ".gguf" in cmd:
+        return writes_our_log(pid)
+    return "treeeeeeeeeeeello" in cmd or writes_our_log(pid)
+
+
+def choose(
+    names: Iterable[str] = (),
+    *,
+    everything: bool = False,
+    owner: str | None = None,
+    gone: bool = False,
+) -> list[Proc]:
+    """The live processes a stop request means: by name, all of them, everything one
+    owner started, or everything whose owner has exited."""
+    live = all_procs()
+    live_names, wanted = {p.name for p in live}, set(names)
+    return [
+        p
+        for p in live
+        if everything
+        or p.name in wanted
+        or (owner and p.owner == owner)
+        or (gone and owner_gone(p, live_names))
+    ]
+
+
+def stop_orphans(ports: Iterable[int]) -> list[tuple[int, int, str]]:
+    """Stop every orphan on `ports` (see orphans()); returns what was stopped."""
+    found = orphans(ports)
+    for _port, pid, _cmd in found:
+        kill_pid(pid)
+    return found
 
 
 def owner_gone(proc: Proc, live_names: set[str]) -> bool:
@@ -507,8 +556,7 @@ def summary(ports: Iterable[int] = ()) -> tuple[list[dict], list[dict]]:
     ]
     scan = set(ports) | {p.port for p in live if p.port}
     strays = [
-        {"port": port, "pid": pid, "command": cmd}
-        for port, pid, cmd in orphans(scan, looks_ours)
+        {"port": port, "pid": pid, "command": cmd} for port, pid, cmd in orphans(scan)
     ]
     return rows, strays
 

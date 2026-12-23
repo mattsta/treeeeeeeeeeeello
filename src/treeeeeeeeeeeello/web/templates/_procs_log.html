@@ -1,0 +1,13 @@
+<div class="modal-dialog viewer" role="dialog" aria-label="Log of {{ proc.name }}">
+  <header class="viewer-head">
+    <div class="viewer-title"><div>
+      <div class="name">Log of {{ proc.name }}</div>
+      <div class="muted small"><code>{{ proc.log or "no log file" }}</code> · pid {{ proc.pid }}</div>
+    </div></div>
+    <div class="viewer-actions">
+      <button hx-get="/procs/{{ proc.name | urlencode }}/logs" hx-target="#modal" hx-swap="innerHTML">Refresh</button>
+      <button onclick="closeModal()" aria-label="Close the log">✕</button>
+    </div>
+  </header>
+  <pre class="sent procs-log" tabindex="0">{{ text or "(empty)" }}</pre>
+</div>

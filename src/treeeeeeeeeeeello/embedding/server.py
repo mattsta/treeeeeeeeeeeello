@@ -73,16 +73,17 @@ def healthy(profile: EmbeddingProfile) -> bool:
         return False
 
 
-def looks_like_llama(cmd: str) -> bool:
-    return "llama-server" in cmd and "--embeddings" in cmd
-
-
 def _adopt_unregistered(data_dir: Path, profile: EmbeddingProfile) -> procs.Proc | None:
     """A llama-server for this very model holding the profile's port without a
-    record (started before the registry, or its record was lost): record it."""
+    record (started before the registry, or its record was lost): record it. Only one
+    we started (procs.is_ours): a stranger's server must never become ours to stop."""
     for pid in procs.listeners(profile.port):
         cmd = procs.command_line(pid) or ""
-        if looks_like_llama(cmd) and str(profile.gguf) in cmd:
+        if (
+            "--embeddings" in cmd
+            and str(profile.gguf) in cmd
+            and procs.is_ours(pid, cmd)
+        ):
             log.info(
                 "adopting unregistered llama-server pid %d for %s", pid, profile.name
             )
