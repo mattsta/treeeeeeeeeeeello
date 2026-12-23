@@ -1,8 +1,12 @@
 """Operator actions: health checks, backup, WAL checkpoint, rebuilds, embedding servers.
 
 One registry for every front end. An Operation only does the work and reports
-its progress; it knows nothing about web requests, jobs, or terminals. The web
-UI runs one as a background job (see web/routes/ops.py).
+its progress; it knows nothing about web requests, jobs, or terminals. The /ops
+page shows a button for each and runs it as a background job (web/routes/ops.py);
+`treeeeeeeeeeeello ops run NAME` runs it in the terminal (commands/ops.py).
+
+To add actions, write a function `(ctx) -> list[Operation]` and list it in
+PROVIDERS: both front ends pick them up.
 """
 
 from __future__ import annotations
@@ -40,7 +44,8 @@ class Operation:
     """One action. `title` says what this run does (it becomes the job's title),
     `description` explains the action, and `confirm` is a question to ask first.
     `params` holds what was settled when the operation was looked up, such as a
-    backup's destination: look it up again for each run."""
+    backup's destination: look it up again for each run. `label` is the button's
+    text and `group` the heading it is listed under."""
 
     name: str
     title: str
@@ -48,6 +53,8 @@ class Operation:
     run: Callable[[OperationContext, Progress], dict[str, Any]]
     confirm: str | None = None
     params: dict[str, Any] = field(default_factory=dict)
+    label: str = ""
+    group: str = "store"
 
 
 def _doctor(ctx: OperationContext, progress: Progress) -> dict[str, Any]:
@@ -85,6 +92,7 @@ def _backup(ctx: OperationContext) -> Operation:
         "Consistent online copy of the store and attachments into data/backups/<time>",
         run,
         params={"dest": str(dest)},
+        label="Back up now",
     )
 
 
@@ -115,6 +123,8 @@ def _embed_start(profile: EmbeddingProfile) -> Operation:
         lambda ctx, _progress: {
             "pid": embed_server.start(ctx.config.data_dir, profile)
         },
+        label=f"Start {profile.name}",
+        group="embedding servers",
     )
 
 
@@ -126,24 +136,26 @@ def _embed_stop(profile: EmbeddingProfile) -> Operation:
         lambda ctx, _progress: {
             "stopped": embed_server.stop(ctx.config.data_dir, profile)
         },
+        label=f"Stop {profile.name}",
+        group="embedding servers",
     )
 
 
-def operations(ctx: OperationContext) -> dict[str, Operation]:
-    """Every operation available with this config, by name, including a start and
-    a stop for each embedding profile."""
+def _core(ctx: OperationContext) -> list[Operation]:
     found = [
         Operation(
             "doctor",
             "health checks (doctor)",
             "Check the store, local edits, sync, disk, processes and models",
             _doctor,
+            label="Run health checks",
         ),
         Operation(
             "checkpoint",
             "checkpoint the write-ahead log",
             "Fold the write-ahead log into the store file and truncate it",
             _checkpoint,
+            label="Checkpoint WAL",
         ),
         _backup(ctx),
         Operation(
@@ -152,11 +164,21 @@ def operations(ctx: OperationContext) -> dict[str, Operation]:
             "Rebuild every synthetic board from its definition",
             _rebuild,
             confirm="Rebuild every synthetic board now?",
+            label="Rebuild all synthetic boards",
         ),
     ]
     for profile in embedding_profiles_from(ctx.config)[1].values():
         found += [_embed_start(profile), _embed_stop(profile)]
-    return {op.name: op for op in found}
+    return found
+
+
+PROVIDERS: list[Callable[[OperationContext], list[Operation]]] = [_core]
+
+
+def operations(ctx: OperationContext) -> dict[str, Operation]:
+    """Every operation available with this config, by name, including a start and
+    a stop for each embedding profile."""
+    return {op.name: op for provider in PROVIDERS for op in provider(ctx)}
 
 
 def get(ctx: OperationContext, name: str) -> Operation:

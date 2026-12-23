@@ -5,29 +5,25 @@
   <h1>Ops <span class="muted small">what this server is doing, live</span></h1>
   <p class="muted small">Refreshes every 3 s. Machine-readable: <a href="/ops.json">/ops.json</a> ·
     Prometheus: <a href="/metrics">/metrics</a> · stacks of every thread now: <a href="/debug/threads">/debug/threads</a> ·
-    CLI: <code>treeeeeeeeeeeello doctor</code>, <code>smoke</code>, <code>loadtest</code>.</p>
+    CLI: <code>treeeeeeeeeeeello ops</code>, <code>doctor</code>, <code>smoke</code>, <code>loadtest</code>.</p>
   {% include "_ops_panel.html" %}
   <div class="report-grid">
     <section class="section">
       <h2>Health</h2>
-      {% if not read_only %}<button hx-post="/ops/doctor" hx-target="#ops-action" hx-swap="innerHTML">Run health checks</button>{% endif %}
       <div hx-get="/ops/doctor" hx-trigger="load" hx-swap="outerHTML"></div>
     </section>
     <section class="section">
       <h2>Actions <span class="muted small">each runs as a job (see Jobs)</span></h2>
       {% if read_only %}<p class="muted">Read-only mode: no actions.</p>{% else %}
+      {% for group, actions in groups.items() %}
+      <h3 class="small muted">{{ group }}</h3>
       <div class="row ops-actions">
-        <button hx-post="/ops/checkpoint" hx-target="#ops-action" title="Fold the write-ahead log into the store file and truncate it">Checkpoint WAL</button>
-        <button hx-post="/ops/backup" hx-target="#ops-action" title="Consistent online copy of the store and attachments into data/backups/<time>">Back up now</button>
-        <button hx-post="/ops/rebuild" hx-target="#ops-action" hx-confirm="Rebuild every synthetic board now?">Rebuild all synthetic boards</button>
-      </div>
-      <div class="row ops-actions">
-        {% for p in profiles %}
-        <span class="small">{{ p }}:</span>
-        <button class="small" hx-post="/ops/embed-start:{{ p }}" hx-target="#ops-action">start</button>
-        <button class="small" hx-post="/ops/embed-stop:{{ p }}" hx-target="#ops-action">stop</button>
+        {% for a in actions %}
+        <button class="small" hx-post="/ops/{{ a.name }}" hx-target="#ops-action" title="{{ a.description }}"
+                {% if a.confirm %}hx-confirm="{{ a.confirm }}"{% endif %}>{{ a.label or a.title }}</button>
         {% endfor %}
       </div>
+      {% endfor %}
       {% endif %}
       <div id="ops-action"></div>
     </section>

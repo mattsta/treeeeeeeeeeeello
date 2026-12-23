@@ -14,6 +14,7 @@ import math
 import re
 import sqlite3
 import time
+import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -48,6 +49,12 @@ def cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b))
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return dot / norm if norm else 0.0
+
+
+def body_text(value: str | bytes | None) -> str | None:
+    """A recorded request or response body as text. Read model_calls bodies through
+    this: a compacted store holds them zlib-compressed (as BLOBs)."""
+    return zlib.decompress(value).decode() if isinstance(value, bytes) else value
 
 
 class ModelError(RuntimeError):

@@ -14,6 +14,7 @@ from .commands import (
     interchange,
     local,
     models,
+    ops,
     plugins,
     procs,
     read,
@@ -68,6 +69,7 @@ for group in (
     eval,
     cluster,
     interchange,
+    ops,
     procs,
 ):
     group.register(app)

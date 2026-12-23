@@ -104,8 +104,16 @@ def register(app: FastAPI, web: Web) -> None:
             request,
             page,
             ops=ops_view(ctx.conn),
-            profiles=sorted(web.profiles_by_name()),
+            groups=action_groups(),
         )
+
+    def action_groups() -> dict[str, list[operations.Operation]]:
+        """The page's buttons: every registered operation, by group."""
+        ctx = operations.OperationContext(web.config, web.env_file)
+        groups: dict[str, list[operations.Operation]] = {}
+        for operation in operations.operations(ctx).values():
+            groups.setdefault(operation.group, []).append(operation)
+        return groups
 
     def ops_action_job(action: str) -> Job:
         """The work behind one /ops button, as a visible, logged job."""
