@@ -4,13 +4,15 @@ from __future__ import annotations
 
 import json
 import time
-from typing import Annotated
+from typing import Annotated, Any
 
 from fastapi import FastAPI, Form, HTTPException, Request
 from fastapi.responses import HTMLResponse, Response
 
 from ...plugins import evaluation
-from ..deps import DB, Web, guard
+from ..deps import DB, Ctx, Web, guard
+
+RELOAD = {"HX-Refresh": "true"}
 
 
 def register(app: FastAPI, web: Web) -> None:
@@ -21,11 +23,10 @@ def register(app: FastAPI, web: Web) -> None:
             request,
             "eval.html",
             run=run,
-            queries=evaluation.queries(ctx.conn),
-            progress=evaluation.progress(ctx.conn, run["id"]) if run else {},
-            next_todo=evaluation.next_to_judge(ctx.conn, run["id"]) if run else None,
+            overview=evaluation.overview(ctx.conn),
+            retired=evaluation.queries(ctx.conn, retired=True),
             metrics=evaluation.metrics(ctx.conn, run["id"]) if run else [],
-            coverage=json.loads(run["coverage"] or "{}") if run else {},
+            basis=evaluation.basis(ctx.conn, run["id"]) if run else None,
             strategies=evaluation.DEFAULT_TEMPLATES,
         )
 
@@ -53,12 +54,17 @@ def register(app: FastAPI, web: Web) -> None:
             reload=True,
         )
 
-    @app.get("/eval/{query_id}", response_class=HTMLResponse)
-    def eval_query(request: Request, ctx: DB, query_id: int):
+    def ranked_query(ctx: Ctx, query_id: int) -> tuple[dict[str, Any], dict[str, Any]]:
+        """(latest run, query), for pages that need both."""
         run = evaluation.latest_run(ctx.conn)
         q = next((q for q in evaluation.queries(ctx.conn) if q["id"] == query_id), None)
         if run is None or q is None:
-            raise HTTPException(404, "no eval run or unknown query")
+            raise HTTPException(404, "no eval run, or an unknown or retired query")
+        return run, q
+
+    @app.get("/eval/{query_id}", response_class=HTMLResponse)
+    def eval_query(request: Request, ctx: DB, query_id: int):
+        run, q = ranked_query(ctx, query_id)
         return web.render(
             request,
             "eval_query.html",
@@ -66,8 +72,22 @@ def register(app: FastAPI, web: Web) -> None:
             q=q,
             pool=evaluation.pool(ctx.conn, run["id"], query_id),
             strategies=json.loads(run["strategies"]),
-            queries=evaluation.queries(ctx.conn),
             next_todo=evaluation.next_to_judge(ctx.conn, run["id"], after=query_id),
+        )
+
+    @app.get("/eval/{query_id}/metrics", response_class=HTMLResponse)
+    def eval_query_metrics(request: Request, ctx: DB, query_id: int):
+        """How every strategy did on one query. Names strategies, so it is a page of
+        its own and never part of grading."""
+        run, q = ranked_query(ctx, query_id)
+        rows = evaluation.query_metrics(ctx.conn, run["id"], query_id=query_id)
+        return web.render(
+            request,
+            "eval_query_metrics.html",
+            run=run,
+            q=q,
+            progress=evaluation.progress(ctx.conn, run["id"]).get(query_id),
+            rows=sorted(rows, key=lambda r: -r["ndcg@10"]),
         )
 
     @app.post("/eval/{query_id}/judge", response_class=HTMLResponse)
@@ -78,13 +98,31 @@ def register(app: FastAPI, web: Web) -> None:
         card_id: Annotated[str, Form()],
         grade: Annotated[int, Form()],
     ):
-        guard(lambda: evaluation.judge(ctx.conn, query_id, card_id, grade))
+        try:
+            guard(lambda: evaluation.judge(ctx.conn, query_id, card_id, grade))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
         return web.render(
             request, "_eval_grade.html", query_id=query_id, card_id=card_id, grade=grade
         )
 
-    @app.post("/eval/queries", response_class=HTMLResponse)
+    @app.post("/eval/seed")
+    def eval_seed(ctx: DB):
+        evaluation.seed_queries(ctx.conn)
+        return Response(status_code=204, headers=RELOAD)
+
+    @app.post("/eval/queries")
     def eval_add_query(ctx: DB, text: Annotated[str, Form()]):
-        if text.strip():
+        try:
             evaluation.add_query(ctx.conn, text)
-        return Response(status_code=204, headers={"HX-Refresh": "true"})
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        return Response(status_code=204, headers=RELOAD)
+
+    @app.post("/eval/{query_id}/retire")
+    def eval_retire_query(
+        ctx: DB, query_id: int, retired: Annotated[bool, Form()] = True
+    ):
+        """Leave a query out of new runs, grading and metrics, or use it again."""
+        guard(lambda: evaluation.retire_query(ctx.conn, query_id, retired))
+        return Response(status_code=204, headers=RELOAD)

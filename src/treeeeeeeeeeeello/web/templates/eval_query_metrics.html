@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Metrics: {{ q.text }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/eval">← all queries</a> · <a href="/eval/{{ q.id }}">grade this query</a></p>
+  <h1>“{{ q.text }}”</h1>
+  <p class="muted">Every strategy on this one query, run #{{ run.id }}.
+    {% if progress %}{{ progress.judged }} of {{ progress.pooled }} pooled cards graded.{% endif %}
+    One query says little about a strategy: use this to see where a strategy fails, not which is best.</p>
+  {% if rows %}
+  <div class="table-wrap">
+    <table class="grid small">
+      <tr><th>strategy</th><th>nDCG@10</th><th>recall@10</th><th title="1 / rank of the first relevant card">reciprocal rank</th><th>top-10 judged</th></tr>
+      {% for m in rows %}
+      <tr><td><code>{{ m.strategy }}</code></td><td><b>{{ m["ndcg@10"] | round(3) }}</b></td><td>{{ m["recall@10"] | round(3) }}</td>
+        <td>{{ m.rr | round(3) }}</td><td>{{ m.top_k_judged | round(2) }}</td></tr>
+      {% endfor %}
+    </table>
+  </div>
+  {% else %}
+  <p class="empty">No metrics yet: grade at least one card of this query as partly or fully relevant.</p>
+  {% endif %}
+</div>
+{% endblock %}

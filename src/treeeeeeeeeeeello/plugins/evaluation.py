@@ -69,28 +69,76 @@ def seed_queries(conn: sqlite3.Connection) -> int:
     return added
 
 
-def queries(conn: sqlite3.Connection) -> list[dict[str, Any]]:
+def queries(conn: sqlite3.Connection, retired: bool = False) -> list[dict[str, Any]]:
+    """The queries in use (or, instead, the retired ones)."""
     return [
         dict(r)
         for r in conn.execute(
             "SELECT q.id, q.text, q.note,"
             " (SELECT count(DISTINCT card_id) FROM eval_judgments j WHERE j.query_id = q.id) AS judged"
-            " FROM eval_queries q WHERE q.retired = 0 ORDER BY q.id"
+            " FROM eval_queries q WHERE q.retired = ? ORDER BY q.id",
+            (int(retired),),
         )
     ]
 
 
-def add_query(conn: sqlite3.Connection, text: str) -> None:
+def add_query(conn: sqlite3.Connection, text: str) -> int:
+    """Add a query and return its id; adding a retired one again brings it back."""
+    text = text.strip()
+    if not text:
+        raise ValueError("a query needs some text")
     conn.execute(
-        "INSERT OR IGNORE INTO eval_queries (text, created_at) VALUES (?, ?)",
-        (text.strip(), utcnow()),
+        "INSERT INTO eval_queries (text, created_at) VALUES (?, ?)"
+        " ON CONFLICT (text) DO UPDATE SET retired = 0",
+        (text, utcnow()),
     )
     conn.commit()
+    return int(
+        conn.execute("SELECT id FROM eval_queries WHERE text = ?", (text,)).fetchone()[
+            0
+        ]
+    )
+
+
+def find_query(conn: sqlite3.Connection, ref: str) -> dict[str, Any]:
+    """A query by its number or its exact text (any case), retired ones included."""
+    ref = ref.strip()
+    row = None
+    if ref.isdecimal():
+        row = conn.execute(
+            "SELECT id, text, retired FROM eval_queries WHERE id = ?", (int(ref),)
+        ).fetchone()
+    row = (
+        row
+        or conn.execute(
+            "SELECT id, text, retired FROM eval_queries WHERE text = ? COLLATE NOCASE"
+            " ORDER BY retired LIMIT 1",
+            (ref,),
+        ).fetchone()
+    )
+    if row is None:
+        raise LookupError(f"no eval query {ref!r}")
+    return dict(row)
+
+
+def retire_query(conn: sqlite3.Connection, query_id: int, retired: bool = True) -> None:
+    """Leave a query out of new runs, grading and metrics (or use it again). Its
+    results and grades are kept."""
+    done = conn.execute(
+        "UPDATE eval_queries SET retired = ? WHERE id = ?", (int(retired), query_id)
+    )
+    conn.commit()
+    if not done.rowcount:
+        raise LookupError(f"no eval query {query_id}")
 
 
 def judge(conn: sqlite3.Connection, query_id: int, card_id: str, grade: int) -> None:
     if grade not in (0, 1, 2):
         raise ValueError("grade must be 0 (not), 1 (partly) or 2 (relevant)")
+    if not conn.execute(
+        "SELECT 1 FROM eval_queries WHERE id = ?", (query_id,)
+    ).fetchone():
+        raise LookupError(f"no eval query {query_id}")
     conn.execute(
         "INSERT INTO eval_judgments (query_id, card_id, grade, at) VALUES (?, ?, ?, ?)",
         (query_id, card_id, grade, utcnow()),
@@ -267,8 +315,45 @@ def pool(conn: sqlite3.Connection, run_id: int, query_id: int) -> list[dict[str,
     return out
 
 
+def candidates(
+    conn: sqlite3.Connection, run_id: int, query_id: int
+) -> list[dict[str, Any]]:
+    """The pool to grade, blind: the same order as `pool`, and nothing about which
+    strategies found a card, how many did, or where they ranked it."""
+    out = []
+    for item in pool(conn, run_id, query_id):
+        card = item["card"]
+        out.append(
+            {
+                "query_id": query_id,
+                "card_id": card["id"],
+                "ref": card.get("short_link") or card["id"],
+                "name": card["name"],
+                "board": card.get("board"),
+                "list": card.get("list"),
+                "description": card.get("description") or "",
+                "grade": item["grade"],
+            }
+        )
+    return out
+
+
+def to_grade(
+    conn: sqlite3.Connection, run_id: int, query_id: int | None = None
+) -> list[dict[str, Any]]:
+    """What is left to grade, blind, query by query (or for one query), each with the
+    query's text."""
+    chosen = [q for q in queries(conn) if query_id in (None, q["id"])]
+    return [
+        {"query": q["text"], **c}
+        for q in chosen
+        for c in candidates(conn, run_id, q["id"])
+        if c["grade"] is None
+    ]
+
+
 def progress(conn: sqlite3.Connection, run_id: int) -> dict[int, dict[str, int]]:
-    """Per query: how many cards were pooled, and how many of those are graded."""
+    """Per query in use: how many cards were pooled, and how many of those are graded."""
     out: dict[int, dict[str, int]] = {}
     for r in conn.execute(
         """
@@ -276,11 +361,43 @@ def progress(conn: sqlite3.Connection, run_id: int) -> dict[int, dict[str, int]]
                    sum(EXISTS (SELECT 1 FROM eval_judgments j WHERE j.query_id = p.query_id AND j.card_id = p.card_id))
                      AS judged
             FROM (SELECT DISTINCT query_id, card_id FROM eval_results WHERE run_id = ?) p
+            JOIN eval_queries q ON q.id = p.query_id AND q.retired = 0
             GROUP BY p.query_id""",
         (run_id,),
     ):
         out[r["query_id"]] = {"pooled": r["pooled"], "judged": r["judged"]}
     return out
+
+
+def overview(conn: sqlite3.Connection) -> dict[str, Any]:
+    """Grading progress against the latest run: totals, and one row per query in use."""
+    run = latest_run(conn)
+    done = progress(conn, run["id"]) if run else {}
+    rows = []
+    for q in queries(conn):
+        p = done.get(q["id"])
+        rows.append(
+            {
+                "id": q["id"],
+                "query": q["text"],
+                "graded": p["judged"] if p else 0,
+                "pooled": p["pooled"] if p else 0,
+                "state": "not ranked yet: start a run"
+                if p is None
+                else "done"
+                if p["judged"] == p["pooled"]
+                else "to grade",
+            }
+        )
+    return {
+        "run": run["id"] if run else None,
+        "queries": len(rows),
+        "queries_done": sum(r["state"] == "done" for r in rows),
+        "pooled": sum(r["pooled"] for r in rows),
+        "graded": sum(r["graded"] for r in rows),
+        "next_query": next_to_judge(conn, run["id"]) if run else None,
+        "rows": rows,
+    }
 
 
 def next_to_judge(
@@ -295,48 +412,115 @@ def next_to_judge(
     return next((q for q in todo if after is None or q > after), todo[0])
 
 
-def metrics(conn: sqlite3.Connection, run_id: int, k: int = 10) -> list[dict[str, Any]]:
+# Below this many scored queries, metrics carry a warning: differences between
+# strategies are then mostly differences between the few queries graded.
+FEW_QUERIES = 25
+
+
+def query_metrics(
+    conn: sqlite3.Connection, run_id: int, k: int = 10, query_id: int | None = None
+) -> list[dict[str, Any]]:
+    """nDCG@k, recall@k and reciprocal rank of every strategy on every scored query:
+    one in use, ranked in this run, with at least one graded card that is relevant."""
     run_row = conn.execute(
-        "SELECT strategies, coverage FROM eval_runs WHERE id = ?", (run_id,)
+        "SELECT strategies FROM eval_runs WHERE id = ?", (run_id,)
     ).fetchone()
-    strategies = json.loads(run_row["strategies"])
-    coverage = json.loads(run_row["coverage"] or "{}")
-    grades = judgments(conn)
-    results: dict[tuple[str, int], list[str]] = {}
+    if run_row is None:
+        raise LookupError(f"no eval run {run_id}")
+    grades: dict[int, dict[str, int]] = {}
+    for (q, card), grade in judgments(conn, query_id).items():
+        grades.setdefault(q, {})[card] = grade
+    results: dict[int, dict[str, list[str]]] = {}
     for r in conn.execute(
         "SELECT strategy, query_id, card_id FROM eval_results WHERE run_id = ? ORDER BY rank",
         (run_id,),
     ):
-        results.setdefault((r["strategy"], r["query_id"]), []).append(r["card_id"])
-    judged_queries = sorted({q for (q, _), g in grades.items() if g > 0})
+        results.setdefault(r["query_id"], {}).setdefault(r["strategy"], []).append(
+            r["card_id"]
+        )
     out = []
-    for strategy in strategies:
-        recalls, rrs, ndcgs, judged_frac = [], [], [], []
-        for q in judged_queries:
-            ranked = results.get((strategy, q), [])[:k]
-            relevant = {c for (qq, c), g in grades.items() if qq == q and g > 0}
-            gains = [grades.get((q, c), 0) for c in ranked]
-            recalls.append(len(relevant & set(ranked)) / len(relevant))
-            rrs.append(next((1 / (i + 1) for i, g in enumerate(gains) if g > 0), 0.0))
-            ideal = sorted(
-                (g for (qq, _), g in grades.items() if qq == q), reverse=True
-            )[:k]
+    for query in queries(conn):
+        graded, ranked_by = grades.get(query["id"], {}), results.get(query["id"])
+        relevant = {c for c, g in graded.items() if g > 0}
+        if not relevant or ranked_by is None:
+            continue
+        ideal = sorted(graded.values(), reverse=True)[:k]
+        idcg = sum(g / math.log2(i + 2) for i, g in enumerate(ideal))
+        for strategy in json.loads(run_row["strategies"]):
+            ranked = ranked_by.get(strategy, [])[:k]
+            gains = [graded.get(c, 0) for c in ranked]
             dcg = sum(g / math.log2(i + 2) for i, g in enumerate(gains))
-            idcg = sum(g / math.log2(i + 2) for i, g in enumerate(ideal)) or 1.0
-            ndcgs.append(dcg / idcg)
-            judged_frac.append(
-                sum(1 for c in ranked if (q, c) in grades) / max(len(ranked), 1)
+            out.append(
+                {
+                    "query_id": query["id"],
+                    "query": query["text"],
+                    "strategy": strategy,
+                    f"ndcg@{k}": dcg / idcg,
+                    f"recall@{k}": len(relevant & set(ranked)) / len(relevant),
+                    "rr": next(
+                        (1 / (i + 1) for i, g in enumerate(gains) if g > 0), 0.0
+                    ),
+                    "top_k_judged": sum(c in graded for c in ranked)
+                    / max(len(ranked), 1),
+                }
             )
-        n = len(judged_queries)
+    return out
+
+
+def basis(conn: sqlite3.Connection, run_id: int) -> dict[str, Any]:
+    """How much grading a run's metrics rest on, and the same in words (`note`)."""
+    done = progress(conn, run_id)
+    scored = len({r["query_id"] for r in query_metrics(conn, run_id)})
+    pooled = sum(p["pooled"] for p in done.values())
+    graded = sum(p["judged"] for p in done.values())
+    note = (
+        f"Based on {scored} of {len(done)} queries (those with at least one relevant card"
+        f" graded); {graded} of {pooled} pooled cards are graded."
+    )
+    few = scored < FEW_QUERIES
+    if few:
+        note += (
+            " That is few: treat differences between strategies as hints, not results."
+        )
+    return {
+        "queries_scored": scored,
+        "queries_in_run": len(done),
+        "cards_graded": graded,
+        "cards_pooled": pooled,
+        "few": few,
+        "note": note,
+    }
+
+
+def metrics(conn: sqlite3.Connection, run_id: int, k: int = 10) -> list[dict[str, Any]]:
+    """Per strategy, the mean over the scored queries (see `query_metrics`), best
+    nDCG first. `queries` of `queries_in_run` says how many that is."""
+    rows = query_metrics(conn, run_id, k)
+    run_row = conn.execute(
+        "SELECT strategies, coverage FROM eval_runs WHERE id = ?", (run_id,)
+    ).fetchone()
+    coverage = json.loads(run_row["coverage"] or "{}")
+    in_run = len(progress(conn, run_id))
+    out = []
+    for strategy in json.loads(run_row["strategies"]):
+        mine = [r for r in rows if r["strategy"] == strategy]
+        n = len(mine)
+
+        def mean(field: str, digits: int = 3, mine: list = mine) -> float | None:
+            return (
+                round(sum(r[field] for r in mine) / len(mine), digits) if mine else None
+            )
+
         cov = coverage.get(strategy, {})
         out.append(
             {
                 "strategy": strategy,
                 "queries": n,
-                f"recall@{k}": round(sum(recalls) / n, 3) if n else None,
-                "mrr": round(sum(rrs) / n, 3) if n else None,
-                f"ndcg@{k}": round(sum(ndcgs) / n, 3) if n else None,
-                "top_k_judged": round(sum(judged_frac) / n, 2) if n else None,
+                "queries_in_run": in_run,
+                f"recall@{k}": mean(f"recall@{k}"),
+                "mrr": mean("rr"),
+                f"ndcg@{k}": mean(f"ndcg@{k}"),
+                "top_k_judged": mean("top_k_judged", 2),
                 "cards_covered": cov.get("cards"),
                 "cards_skipped": cov.get("skipped"),
                 "error": cov.get("error"),

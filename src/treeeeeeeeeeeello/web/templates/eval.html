@@ -7,48 +7,70 @@
     every query. Their top results are pooled and shown to you <b>blind</b>, shuffled and without saying who found them.
     Your grades decide which strategy is best. Unjudged results count as not relevant.</p>
 
-  {% if not run %}
-  <p class="empty">No eval run yet: <code>treeeeeeeeeeeello eval seed</code> then <code>treeeeeeeeeeeello eval run</code>.</p>
-  {% else %}
   <section class="section">
-    <h2>Queries <span class="muted small">run #{{ run.id }} · {{ run.started_at | ts }} · depth {{ run.depth }}</span></h2>
-    {% set total = progress.values() | sum(attribute="pooled") %}{% set done = progress.values() | sum(attribute="judged") %}
-    <p class="row">{% if next_todo %}<a class="button primary" href="/eval/{{ next_todo }}">Start judging →</a>{% endif %}
-      <span class="muted">{{ done }} of {{ total }} pooled cards graded{% if not next_todo and total %}: everything is graded{% endif %}.
+    <h2>Queries {% if run %}<span class="muted small">run #{{ run.id }} · {{ run.started_at | ts }} · depth {{ run.depth }}</span>{% endif %}</h2>
+    {% if run %}
+    <p class="row">{% if overview.next_query %}<a class="button primary" href="/eval/{{ overview.next_query }}">Start judging →</a>{% endif %}
+      <span class="muted">{{ overview.graded }} of {{ overview.pooled }} pooled cards graded, {{ overview.queries_done }} of {{ overview.queries }} queries done{% if not overview.next_query and overview.pooled %}: everything is graded{% endif %}.
         On a query page: <kbd>j</kbd>/<kbd>k</kbd> move · <kbd>2</kbd> relevant · <kbd>1</kbd> partly · <kbd>0</kbd> not · <kbd>o</kbd> read the card.</span></p>
+    {% elif overview.rows %}
+    <p class="empty">No eval run yet. Start one below; then the results can be graded.</p>
+    {% else %}
+    <p class="empty">No queries yet. Add some you would actually search for{% if not read_only and not retired %}, or
+      <button hx-post="/eval/seed" hx-swap="none">Add the starter queries</button>{% endif %}</p>
+    {% endif %}
+    {% if overview.rows %}
     <div class="table-wrap">
       <table class="grid small">
-        <tr><th>#</th><th>query</th><th>graded</th><th class="bar-cell"></th><th></th></tr>
-        {% for q in queries %}
-        {% set p = progress.get(q.id, {"pooled": 0, "judged": 0}) %}
-        <tr><td>{{ q.id }}</td><td><a href="/eval/{{ q.id }}">{{ q.text }}</a></td>
-          <td class="num">{{ p.judged }}/{{ p.pooled }}</td>
-          <td class="bar-cell"><span class="report-bar"><span style="width: {{ (100 * p.judged / p.pooled) | round(1) if p.pooled else 0 }}%"></span></span></td>
-          <td>{% if p.pooled and p.judged == p.pooled %}<span class="badge done">✓ done</span>{% else %}<a class="button" href="/eval/{{ q.id }}">judge →</a>{% endif %}</td></tr>
+        <tr><th>#</th><th>query</th><th>graded</th><th class="bar-cell"></th><th></th><th></th></tr>
+        {% for q in overview.rows %}
+        <tr><td>{{ q.id }}</td><td>{% if q.pooled %}<a href="/eval/{{ q.id }}">{{ q.query }}</a>{% else %}{{ q.query }}{% endif %}</td>
+          <td class="num">{{ q.graded }}/{{ q.pooled }}</td>
+          <td class="bar-cell"><span class="report-bar"><span style="width: {{ (100 * q.graded / q.pooled) | round(1) if q.pooled else 0 }}%"></span></span></td>
+          <td>{% if q.state == "done" %}<span class="badge done">✓ done</span>{% elif q.pooled %}<a class="button" href="/eval/{{ q.id }}">judge →</a>{% else %}<span class="muted">ranked in the next run</span>{% endif %}</td>
+          <td class="nowrap">{% if q.graded %}<a href="/eval/{{ q.id }}/metrics">metrics</a>{% endif %}
+            {% if not read_only %}<button class="small" hx-post="/eval/{{ q.id }}/retire" hx-swap="none" aria-label="Retire “{{ q.query }}”"
+              title="Leave it out of new runs, grading and metrics; its grades are kept">Retire</button>{% endif %}</td></tr>
         {% endfor %}
       </table>
     </div>
+    {% endif %}
+    {% if retired %}
+    <details>
+      <summary class="muted">{{ retired | length }} retired: left out of runs, grading and metrics</summary>
+      <table class="grid small">
+        {% for q in retired %}
+        <tr><td>{{ q.id }}</td><td>{{ q.text }}</td><td class="muted">{{ q.judged }} graded</td>
+          <td>{% if not read_only %}<button class="small" hx-post="/eval/{{ q.id }}/retire" hx-vals='{"retired": false}' hx-swap="none" aria-label="Use “{{ q.text }}” again">Use again</button>{% endif %}</td></tr>
+        {% endfor %}
+      </table>
+    </details>
+    {% endif %}
     {% if not read_only %}
     <form class="row" hx-post="/eval/queries" hx-swap="none" style="margin-top:8px">
-      <input name="text" placeholder="Add a query you'd actually search for…" style="flex:1" required>
+      <input name="text" aria-label="New query" placeholder="Add a query you'd actually search for…" style="flex:1" required>
       <button type="submit">Add query</button>
     </form>
     <p class="muted small">New queries are ranked on the next eval run.</p>
+    {% if overview.rows %}
     <p class="small"><button hx-post="/eval/run" hx-target="#eval-run-job" hx-swap="innerHTML"
         title="Background job: every model × {{ strategies | join(', ') }}, plus BM25; your existing grades carry over">
         Start a new eval run</button>
       <span class="muted">every model × {{ strategies | join(" · ") }} + BM25 (same as <code>treeeeeeeeeeeello eval run</code>); grades you already gave carry over, so only newly pooled cards need judging.</span></p>
     <div id="eval-run-job"></div>
     {% endif %}
+    {% endif %}
   </section>
 
+  {% if run %}
   <section class="section">
     <h2>Metrics by strategy <span class="muted small">best nDCG@10 first</span></h2>
+    <p>{% if basis.few %}<span class="badge warn">few grades</span> {% endif %}{{ basis.note }}</p>
     <div class="table-wrap">
       <table class="grid small">
-        <tr><th>strategy</th><th>queries judged</th><th>nDCG@10</th><th>recall@10</th><th>MRR</th><th>top-10 judged</th><th>cards covered</th><th>skipped (over context)</th></tr>
+        <tr><th>strategy</th><th title="Queries with at least one relevant card graded, of those in this run">queries judged</th><th>nDCG@10</th><th>recall@10</th><th>MRR</th><th>top-10 judged</th><th>cards covered</th><th>skipped (over context)</th></tr>
         {% for m in metrics %}
-        <tr><td><code>{{ m.strategy }}</code></td><td>{{ m.queries }}</td><td><b>{{ m["ndcg@10"] if m["ndcg@10"] is not none else "—" }}</b></td>
+        <tr><td><code>{{ m.strategy }}</code></td><td>{{ m.queries }} of {{ m.queries_in_run }}</td><td><b>{{ m["ndcg@10"] if m["ndcg@10"] is not none else "—" }}</b></td>
           <td>{{ m["recall@10"] if m["recall@10"] is not none else "—" }}</td><td>{{ m.mrr if m.mrr is not none else "—" }}</td>
           <td>{{ m.top_k_judged if m.top_k_judged is not none else "—" }}</td><td>{{ m.cards_covered }}</td>
           <td>{{ m.cards_skipped }}{% if m.error %} <span class="badge warn" title="{{ m.error }}">error</span>{% endif %}</td></tr>
