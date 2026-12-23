@@ -178,6 +178,16 @@ def _card_tiles(
     return cards
 
 
+def _own_reason(placed: Record) -> str:
+    """Why a card is here, without what its column's heading already says."""
+    heading = {
+        f"{kind}: {placed['list_name']}"
+        for kind in ("snapshot group", "cluster", "category")
+    }
+    parts = placed["reason"].split("; ")
+    return "; ".join(p for p in parts if p not in heading)
+
+
 def synthetic_columns(
     conn: sqlite3.Connection, name: str
 ) -> tuple[Record | None, list[Record]]:
@@ -214,7 +224,7 @@ def synthetic_columns(
             by_name[p["list_name"]].append(
                 {
                     **tile,
-                    "reason": p["reason"],
+                    "reason": _own_reason(p),
                     "score": p["score"],
                     "origin": True,
                     "pinned_from": p["pinned_from"],

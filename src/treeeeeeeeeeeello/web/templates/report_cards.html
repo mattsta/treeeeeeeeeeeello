@@ -30,7 +30,7 @@
       <td>{{ c.created_at | ts }}</td>
       <td>{% if c.due %}{{ c.due | ts }}{% if c.due_complete %} ✓{% endif %}{% endif %}</td>
       <td class="num">{{ c.open_items or "" }}</td>
-      <td><code>{{ c.ref or c.id }}</code></td>
+      <td class="nowrap"><code>{{ c.ref or c.id }}</code></td>
     </tr>
     {% endfor %}
     </tbody>

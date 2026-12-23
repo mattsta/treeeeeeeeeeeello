@@ -9,6 +9,7 @@ from pathlib import Path
 
 import pytest
 
+from treeeeeeeeeeeello import markdown
 from treeeeeeeeeeeello.config import load_env
 from treeeeeeeeeeeello.local import LocalLayer
 from treeeeeeeeeeeello.store import Store, connect
@@ -82,3 +83,8 @@ def test_repair_waits_for_an_edit_in_progress(tmp_path: Path) -> None:
         r[0] for r in sqlite3.connect(path).execute("SELECT id FROM local_patches")
     }
     assert names == {"c1", "c2"}
+
+
+def test_previews_read_like_text() -> None:
+    text = "# Plan\n- see [the cat](/r/TC-1) and **do** `it`\n> quote\n![x](a.png)"
+    assert markdown.plain(text) == "Plan\nsee the cat and do it\nquote\nx"

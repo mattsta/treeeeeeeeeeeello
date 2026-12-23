@@ -261,9 +261,7 @@ def explore(
             "workspace_id": card["workspace_id"],
             "ref": card.get("short_link"),
             "similarity": None,
-            "snippet": markdown.unescape_trello(card.get("description") or "").strip()[
-                :180
-            ],
+            "snippet": markdown.plain(card.get("description") or "")[:180],
         }
         if unit:
             view = subdocs.matched_view(unit)

@@ -228,6 +228,7 @@ def create_app(
 
     templates.env.globals["static"] = static_url
     templates.env.filters["md"] = lambda text: Markup(markdown.render(text))
+    templates.env.filters["plain"] = markdown.plain  # markdown as preview text
     templates.env.filters["ts"] = timefmt.ago  # exact timestamp + live "(… ago)"
     templates.env.filters["ts_exact"] = timefmt.exact  # just the timestamp
     templates.env.filters["age"] = timefmt.age  # just the live age, own column

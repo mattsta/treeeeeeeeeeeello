@@ -741,3 +741,15 @@ h2.h-card { font-size: 14px; margin: 0; }
 .models-page form.row select { max-width: 320px; }
 .models-page input[type=number] { width: 84px; }
 pre.sent.procs-log { flex: 1; max-height: none; margin: 0; border-radius: 0; }
+
+/* On a coloured background, quiet text is the text colour made fainter, not grey. */
+.board-tile .ago, .board-tile .muted, .board-bar .muted, .board-bar .ago, .badge.done .ago { color: inherit; opacity: .8; }
+.on-board .jump input::placeholder { color: rgba(255, 255, 255, .75); }
+.on-board .live-dot.on { background: #7ee2b8; }
+.board-tile.new-tile .muted { color: var(--muted); }
+.board-tile .board-source { align-self: flex-start; }
+.panel table.grid td, .local-block td.clip { white-space: normal; overflow-wrap: anywhere; max-width: none; }
+.nowrap { white-space: nowrap; }
+.board-bar button, .board-bar a.button { background: rgba(255, 255, 255, .18); border-color: transparent; color: #fff; }
+.board-bar button:hover, .board-bar a.button:hover { background: rgba(255, 255, 255, .3); }
+.board-bar .badge:not(.warn) { background: rgba(255, 255, 255, .18); color: #fff; }

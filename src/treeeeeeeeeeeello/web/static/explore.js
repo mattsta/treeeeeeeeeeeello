@@ -232,7 +232,7 @@
         typ.appendChild(b); typ.appendChild(document.createTextNode(" " + p.similarity.toFixed(2)));
       } else typ.textContent = "—";
       tr.appendChild(typ);
-      tr.appendChild(el("td", "muted", p.ref || ""));
+      tr.appendChild(el("td", "muted nowrap", p.ref || ""));
       tr.addEventListener("click", function (e) { if (e.target.closest("a")) return; openAt(i); });
       tr.addEventListener("mouseenter", function () { hover = p; draw(); });
       tr.addEventListener("mouseleave", function () { hover = null; draw(); });

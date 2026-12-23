@@ -47,7 +47,7 @@
     <div class="row save-row">
       <button type="submit" class="primary">Save locally</button>
       <button type="button" onclick="toggleEdit(this.closest('form'), false)">Cancel</button>
-      <span class="muted small">Recorded in the local op log; Trello is never modified.</span>
+      <span class="muted small">Recorded in the local op log; {{ card.source or "Trello" }} is never modified.</span>
     </div>
   </form>
 
@@ -60,7 +60,7 @@
     <button hx-post="/c/{{ card.id }}/archive" hx-target="#panel">{{ "Unarchive" if card.closed else "Archive" }}</button>
     {% if card.local_modified %}
     <button class="danger" hx-post="/c/{{ card.id }}/reset" hx-target="#panel"
-            hx-confirm="Revert every local edit on this card?">Reset to Trello</button>
+            hx-confirm="Revert every local edit on this card?">Reset to {{ card.source or "Trello" }}</button>
     {% endif %}
     {% if card.url %}<a class="button" href="{{ card.url }}" target="_blank" rel="noopener">{{ card.source or "Trello" }} ↗</a>{% endif %}
   </div>
@@ -70,7 +70,7 @@
   <section class="section local-block">
     <h4>Local changes</h4>
     <table class="kv">
-      <tr><th>Field</th><th>Trello</th><th>Local</th></tr>
+      <tr><th>Field</th><th>{{ card.source or "Trello" }}</th><th>Local</th></tr>
       {% for p in card.pending %}
       <tr class="{{ 'conflict' if p.trello_moved }}">
         <td>{{ p.field }}{% if p.trello_moved %} <span class="badge warn" title="Trello changed this field after your edit (was: {{ pretty(p.base) }})">conflict</span>{% endif %}</td>

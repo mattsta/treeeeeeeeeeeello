@@ -121,6 +121,14 @@ def _parser(dollars: bool) -> MarkdownIt:
 _TRELLO_ESCAPE = re.compile(r"\\(?![()\[\]])([!-/:-@\[-`{-~])")
 
 
+def plain(text: str) -> str:
+    """Markdown as one would read it aloud, for short previews: links by their words,
+    no emphasis marks, headings, bullets or fences."""
+    text = re.sub(r"!?\[([^\]]*)\]\([^)\s]*\)", r"\1", unescape_trello(text))
+    text = re.sub(r"^\s*(#{1,6}|[-*+]|>|`{3}\w*)\s+", "", text, flags=re.MULTILINE)
+    return re.sub(r"\*\*|__|`", "", text).strip()
+
+
 def unescape_trello(text: str) -> str:
     return _TRELLO_ESCAPE.sub(r"\1", text)
 
