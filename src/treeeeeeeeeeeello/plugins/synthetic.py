@@ -48,7 +48,7 @@ description = "Infra work that is still alive, most urgent first"
 [source]                          # scope (all optional)
 boards = ["Product Roadmap"]      # any board ref form: name, shortLink, id, id suffix
 # workspaces = ["my-workspace"]  # Trello workspace short names or ids
-status = "open"                   # open | archived | all
+status = "open"                   # open | archived | closed-board | all
 
 [[select]]                        # zero or more selectors; a card must match all
 plugin = "text"

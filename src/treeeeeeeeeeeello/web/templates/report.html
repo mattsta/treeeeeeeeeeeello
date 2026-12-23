@@ -23,6 +23,7 @@
         {% for b in boards %}<option value="{{ b.id }}" {{ 'selected' if sc.board == b.id }}>{{ b.name }}</option>{% endfor %}
       </select></label>
     <input type="hidden" name="grain" value="{{ grain }}">
+    {% if sc.closed %}<input type="hidden" name="closed" value="1">{% endif %}
     <span class="muted">Local edits included · generated {{ r.generated | ts }} · also <code>treeeeeeeeeeeello report</code></span>
   </form>
 
@@ -34,6 +35,14 @@
     <div class="stat"><b>{{ drill("status:archived", t.archived) }}</b><span>archived</span></div>
     <div class="stat"><b>{{ drill("status:local", t.local) }}</b><span>changed locally</span></div>
   </section>
+  {% set scoped = ("&workspace=" ~ (sc.workspace | urlencode)) if sc.workspace else "" %}
+  {% if sc.closed %}
+  <p class="small muted">Closed boards only, as they were when they were closed. Nothing here counts towards the
+    <a href="/report?grain={{ grain }}{{ scoped }}">report on open boards</a>.</p>
+  {% elif r.closed_boards and r.closed_boards.boards %}
+  <p class="small muted">Not counted here: {{ r.closed_boards.cards }} cards on {{ r.closed_boards.boards }} closed board{{ "s" if r.closed_boards.boards != 1 }}, which have
+    <a href="/report?closed=1&grain={{ grain }}{{ scoped }}">their own report</a>.</p>
+  {% endif %}
 
   <section class="section">
     <h2>Activity

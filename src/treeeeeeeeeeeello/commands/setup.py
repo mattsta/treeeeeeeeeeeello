@@ -1,4 +1,4 @@
-"""Credentials and discovery: auth-url, whoami, workspaces."""
+"""Credentials and discovery: auth-url, whoami, workspaces, account."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ from typing import Annotated
 
 import typer
 
+from .. import query
 from ..client import TrelloClient, TrelloError, authorize_url
 from ..config import ConfigError, load_api_key, load_credentials
 from .common import (
@@ -14,6 +15,7 @@ from .common import (
     console,
     emit,
     fail,
+    open_readonly,
     state,
 )
 
@@ -76,7 +78,42 @@ def workspaces(as_json: JsonOpt = False) -> None:
     )
 
 
+def account(as_json: JsonOpt = False) -> None:
+    """Every board this token can see on Trello, and whether it is mirrored here."""
+    with client() as trello:
+        try:
+            boards = trello.my_boards()
+            names = {o["id"]: o["name"] for o in trello.my_organizations()}
+        except TrelloError as exc:
+            fail(str(exc))
+            return
+    here = {b["id"] for b in query.boards(open_readonly(), include_closed=True)}
+    rows = [
+        {
+            "name": b["name"],
+            "workspace": names.get(b["idOrganization"], "(a workspace you are not in)")
+            if b.get("idOrganization")
+            else "(no workspace)",
+            "state": "closed" if b["closed"] else "open",
+            "mirrored": b["id"] in here,
+            "last activity": b.get("dateLastActivity"),
+            "id": b["id"],
+        }
+        for b in sorted(boards, key=lambda b: (b["id"] in here, b["name"].lower()))
+    ]
+    emit(
+        rows,
+        as_json,
+        title="Boards on Trello",
+        columns=("name", "workspace", "state", "mirrored", "last activity"),
+    )
+    if not as_json:
+        missing = sum(not r["mirrored"] for r in rows)
+        console.print(f"{len(rows)} boards on Trello, {missing} not mirrored here")
+
+
 def register(app: typer.Typer) -> None:
+    app.command("account")(account)
     app.command("auth-url")(auth_url_cmd)
     app.command()(whoami)
     app.command()(workspaces)

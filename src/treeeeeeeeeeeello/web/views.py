@@ -79,7 +79,7 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
 def board_header(conn: sqlite3.Connection, board_id: str) -> Record:
     rows = query.rows(
         conn,
-        "SELECT b.id, b.name, b.short_link, b.url, b.description, s.last_fetched_at,"
+        "SELECT b.id, b.name, b.short_link, b.url, b.description, b.closed, s.last_fetched_at,"
         " json_extract(b.raw, '$.prefs.backgroundColor') AS bg,"
         " json_extract(b.raw, '$.prefs.backgroundBottomColor') AS bg2"
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id WHERE b.id = ?",
@@ -235,11 +235,11 @@ def board_columns(
 ) -> list[Record]:
     where = ["c.board_id = ?"]
     params: list[Any] = [board_id]
-    match filters.status:
+    match filters.status:  # on the board's own page, whether or not it is closed
         case "open":
-            where.append("c.is_open = 1")
+            where.append("c.open_on_board = 1")
         case "archived":
-            where.append("c.is_open = 0")
+            where.append("c.open_on_board = 0")
         case "local":
             where.append("c.local_modified = 1")
     if filters.q:

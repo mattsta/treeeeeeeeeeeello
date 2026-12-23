@@ -122,13 +122,13 @@ def categorize(store: Store, settings: ChatSettings | None, **params):
 
 def test_labels_every_card_and_redacts_the_key(store, settings, fake) -> None:
     labels = categorize(store, settings)
-    assert set(labels.values()) == {"infra"} and len(labels) == 7
+    assert set(labels.values()) == {"infra"} and len(labels) == 6
     assert len(fake.asked) == 1
     call = store.conn.execute("SELECT * FROM model_calls").fetchone()
     recorded = "".join(str(v) for v in call_detail(store.conn, call["id"]).values())
     assert "fake-model" in recorded and KEY not in recorded
     assert (
-        store.conn.execute("SELECT count(*) FROM model_call_cards").fetchone()[0] == 7
+        store.conn.execute("SELECT count(*) FROM model_call_cards").fetchone()[0] == 6
     )
 
 
@@ -136,9 +136,9 @@ def test_unchanged_cards_are_not_asked_again(store, settings, fake) -> None:
     categorize(store, settings)
     LocalLayer(store.conn, actor="test").update("card", "c1", name="renamed")
     categorize(store, settings)
-    assert [len(a) for a in fake.asked] == [7, 1] and "renamed" in fake.asked[1]["1"]
+    assert [len(a) for a in fake.asked] == [6, 1] and "renamed" in fake.asked[1]["1"]
     categorize(store, settings, categories=["infra", "garden"])
-    assert len(fake.asked[2]) == 7  # other categories: a new question for every card
+    assert len(fake.asked[2]) == 6  # other categories: a new question for every card
 
 
 def test_invalid_answers_are_retried_alone_then_reported(store, settings, fake) -> None:
@@ -148,7 +148,7 @@ def test_invalid_answers_are_retried_alone_then_reported(store, settings, fake) 
     fake.answer = answer
     labels = categorize(store, settings)
     assert labels.pop("c2") == FAILED and set(labels.values()) == {"home"}
-    assert [len(a) for a in fake.asked] == [7, 1, 1]
+    assert [len(a) for a in fake.asked] == [6, 1, 1]
     fake.answer = lambda texts: {n: "infra" for n in texts}
     assert categorize(store, settings)["c2"] == "infra"  # a failure is not remembered
 
@@ -188,7 +188,7 @@ def test_a_board_groups_cards_by_category(store, settings, fake) -> None:
         " GROUP BY list_name ORDER BY min(list_pos)",
         (build,),
     ).fetchall()
-    assert [tuple(r) for r in lists] == [("home", 1), ("(none of these)", 6)]
+    assert [tuple(r) for r in lists] == [("home", 1), ("(none of these)", 5)]
 
 
 def test_clear_refusals(store, settings, fake, tmp_path: Path) -> None:
@@ -245,4 +245,4 @@ def test_an_interrupted_run_keeps_its_answers(
     fake.fail_next = []
     fake.answer = lambda texts: {n: "home" for n in texts}
     labels = list(categorize(store, settings).values())
-    assert (labels.count("infra"), labels.count("home")) == (3, 4)
+    assert (labels.count("infra"), labels.count("home")) == (3, 3)

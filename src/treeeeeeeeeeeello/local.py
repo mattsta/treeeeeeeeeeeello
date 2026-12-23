@@ -9,6 +9,7 @@ simply moves the "Trello" side of every comparison forward.
 from __future__ import annotations
 
 import json
+import re
 import sqlite3
 import uuid
 from collections.abc import Iterator
@@ -46,14 +47,24 @@ class LocalNotFound(LocalError, LookupError):
     pass
 
 
+def layer_is_current(conn: sqlite3.Connection) -> bool:
+    """Whether the store's views are the ones this version defines."""
+    wanted = re.findall(
+        r"^(CREATE VIEW (\w+) .*?);$",
+        resources.files(__package__).joinpath("local_schema.sql").read_text(),
+        re.DOTALL | re.MULTILINE,
+    )
+    have = dict(conn.execute("SELECT name, sql FROM sqlite_master WHERE type = 'view'"))
+    return all(have.get(name) == sql for sql, name in wanted)
+
+
 def ensure_layer(db_path: Path) -> None:
     """Give a store that was synced or imported but never opened for editing its
-    edit layer: readers of the effective state (the eff_* views) need it."""
+    edit layer, and an older store the current views: readers of the effective
+    state (the eff_* views) need them."""
     conn = connect(db_path)
     try:
-        if not conn.execute(
-            "SELECT 1 FROM sqlite_master WHERE name = 'local_changes'"
-        ).fetchone():
+        if not layer_is_current(conn):
             LocalLayer(conn)
     finally:
         conn.close()

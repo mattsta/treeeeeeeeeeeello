@@ -60,7 +60,7 @@ def plugins_run(
         list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")
     ] = None,
     status_: Annotated[
-        str, typer.Option("--status", help="open | archived | all")
+        str, typer.Option("--status", help="open | archived | closed-board | all")
     ] = "open",
     limit: int = 25,
     as_json: JsonOpt = False,

@@ -7,7 +7,6 @@ from typing import Annotated
 import typer
 
 from .. import refs
-from ..local import ensure_layer
 from .common import (
     BoardOpt,
     JsonOpt,
@@ -15,7 +14,6 @@ from .common import (
     emit,
     fail,
     open_readonly,
-    state,
 )
 
 
@@ -24,6 +22,12 @@ def report_cmd(
         str | None, typer.Option(help="Workspace id (default: all open boards).")
     ] = None,
     board: BoardOpt = None,
+    closed: Annotated[
+        bool,
+        typer.Option(
+            "--closed", help="Closed boards instead (never mixed with open ones)."
+        ),
+    ] = False,
     cards: Annotated[
         str | None,
         typer.Option(
@@ -41,9 +45,8 @@ def report_cmd(
     from .. import report as reports
 
     conn = open_readonly()
-    ensure_layer(state.config().db_path)
     try:
-        sc = reports.scope(conn, workspace, board)
+        sc = reports.scope(conn, workspace, board, closed)
         if cards:
             emit(
                 reports.cards(conn, sc.board_ids, cards),
@@ -73,6 +76,11 @@ def report_cmd(
         f"({t['stale']} with no activity for {data['stale_days']}+ days), {t['archived']} archived, "
         f"{t['local']} changed locally"
     )
+    if (left_out := data["closed_boards"]) and left_out["boards"]:
+        console.print(
+            f"not counted: {left_out['cards']} cards on {left_out['boards']} closed board(s); "
+            "see `report --closed`"
+        )
     emit(
         [
             {"metric": s["key"], "last active": s["label"], "cards": s["count"]}

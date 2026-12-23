@@ -14,7 +14,7 @@ from . import cards as card_rows
 from . import runner
 from .base import Plugin, PluginError, check_params
 
-STATUSES = ("open", "archived", "all")
+STATUSES = ("open", "archived", "closed-board", "all")
 
 
 def described() -> list[dict[str, Any]]:

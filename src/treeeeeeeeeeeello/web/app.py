@@ -30,7 +30,7 @@ from markupsafe import Markup
 from .. import markdown
 from ..config import AppConfig
 from ..jobs import JobQueue, setup_logging
-from ..local import LocalLayer
+from ..local import LocalLayer, layer_is_current
 from ..plugins import synthetic as plugin_synthetic
 from ..schedule import Scheduler
 from ..store import SchemaOutdated, Store, connect, ensure_schema
@@ -114,9 +114,7 @@ def create_app(
         ensure_schema(config.db_path, allow_upgrade=False)
         probe = connect(config.db_path, read_only=True)
         try:
-            if not probe.execute(
-                "SELECT 1 FROM sqlite_master WHERE name = 'local_changes'"
-            ).fetchone():
+            if not layer_is_current(probe):
                 raise SchemaOutdated(
                     "local edit layer not initialized or out of date; start once without --read-only"
                 )

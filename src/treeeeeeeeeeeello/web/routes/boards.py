@@ -17,6 +17,9 @@ def register(app: FastAPI, web: Web) -> None:
             request,
             "index.html",
             workspaces=views.workspaces_with_boards(ctx.conn),
+            closed_boards=ctx.conn.execute(
+                "SELECT count(*) FROM boards WHERE closed = 1 AND deleted = 0"
+            ).fetchone()[0],
             synthetic=plugin_synthetic.definitions(ctx.conn),
             sync=web.syncer.status,
         )

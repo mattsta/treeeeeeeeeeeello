@@ -14,10 +14,10 @@ from ..deps import DB, Ctx, Web
 
 def register(app: FastAPI, web: Web) -> None:
     def report_scope(
-        ctx: Ctx, workspace: str | None, board: str | None
+        ctx: Ctx, workspace: str | None, board: str | None, closed: bool = False
     ) -> reports.Scope:
         try:
-            return reports.scope(ctx.conn, workspace or None, board or None)
+            return reports.scope(ctx.conn, workspace or None, board or None, closed)
         except (reports.ReportError, refs.RefError) as exc:
             raise HTTPException(404, str(exc)) from exc
 
@@ -27,9 +27,10 @@ def register(app: FastAPI, web: Web) -> None:
         ctx: DB,
         workspace: str | None = None,
         board: str | None = None,
+        closed: bool = False,
         grain: str = "month",
     ):
-        sc = report_scope(ctx, workspace, board)
+        sc = report_scope(ctx, workspace, board, closed)
         try:
             data = reports.build(ctx.conn, sc, grain)
         except reports.ReportError as exc:
@@ -58,8 +59,9 @@ def register(app: FastAPI, web: Web) -> None:
         metric: str,
         workspace: str | None = None,
         board: str | None = None,
+        closed: bool = False,
     ):
-        sc = report_scope(ctx, workspace, board)
+        sc = report_scope(ctx, workspace, board, closed)
         cards = report_cards_for(ctx, sc, metric)
         list_name = None
         if metric.startswith("list:"):
@@ -84,11 +86,12 @@ def register(app: FastAPI, web: Web) -> None:
         metric: str,
         workspace: str | None = None,
         board: str | None = None,
+        closed: bool = False,
     ):
         import csv
         import io
 
-        sc = report_scope(ctx, workspace, board)
+        sc = report_scope(ctx, workspace, board, closed)
         out = io.StringIO()
         columns = (
             "ref",

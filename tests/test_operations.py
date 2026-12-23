@@ -121,5 +121,5 @@ def test_missing_credentials_are_explained(tmp_path: Path) -> None:
 def test_example_config_loads() -> None:
     example = Path(__file__).parent.parent / "workspaces.config.example.toml"
     config = load_config(example)
-    assert list(config.workspaces) == ["personal"]
+    assert list(config.workspaces) == ["personal", "other-boards"]
     assert len(profiles_from(config)[1]) == 3

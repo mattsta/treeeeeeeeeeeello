@@ -33,7 +33,7 @@ def stamp(hours_ago: float) -> str:
 def config(tmp_path: Path):
     path = tmp_path / "c.toml"
     path.write_text(
-        '[settings]\ndata_dir = "data"\n'
+        '[settings]\ndata_dir = "data"\nother_boards = false\n'
         "[schedule]\nsync_every_hours = 6\nbackup_every_hours = 24\nbackup_keep = 2\n"
         '[workspaces.one]\norganization = "o1"\n[workspaces.two]\norganization = "o2"\n'
     )

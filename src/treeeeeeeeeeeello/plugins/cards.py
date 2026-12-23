@@ -27,7 +27,8 @@ def load(
     ids: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Cards in scope. `boards`: board refs (any ref form); `workspaces`: Trello
-    workspace short names or ids; `status`: open | archived | all; `ids`: exact card ids."""
+    workspace short names or ids; `status`: open | archived | closed-board (cards on
+    closed boards, which are neither) | all; `ids`: exact card ids."""
     where, params = ["1 = 1"], []
     if ids is not None:
         where.append(f"c.id IN ({', '.join('?' for _ in ids) or 'NULL'})")
@@ -48,7 +49,9 @@ def load(
     if status == "open":
         where.append("c.is_open = 1")
     elif status == "archived":
-        where.append("c.is_open = 0")
+        where.append("c.open_on_board = 0 AND c.board_closed = 0")
+    elif status == "closed-board":
+        where.append("c.board_closed = 1")
     elif status != "all":
         raise ValueError(f"unknown status {status!r}")
 

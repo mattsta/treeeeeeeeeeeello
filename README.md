@@ -35,6 +35,7 @@ not a token.
 ```sh
 uv run treeeeeeeeeeeello whoami        # verify credentials
 uv run treeeeeeeeeeeello workspaces    # what the token can read
+uv run treeeeeeeeeeeello account       # every board on Trello, and whether it is mirrored here
 ```
 
 Then list the workspaces to mirror. The config file is yours and gitignored:
@@ -54,6 +55,16 @@ uv run treeeeeeeeeeeello fetch-all --no-attachments        # skip attachment fil
 ```
 
 `sync` is an alias for `fetch-all`.
+
+Everything the token can see is mirrored: closed boards too, and boards in none
+of your workspaces (personal ones, those you were invited to), which sync as
+`other-boards`. `include_closed_boards = false` on a workspace, or
+`other_boards = false` under `[settings]`, leaves them out. A sync also notices
+when a board was closed, reopened, moved or deleted.
+
+Cards on a closed board are out of reach, so they count as neither open nor
+archived. They have a report of their own (`report --closed`, or the link on
+`/report`) and a status of their own (`cards --status closed-board`).
 
 ## Query
 

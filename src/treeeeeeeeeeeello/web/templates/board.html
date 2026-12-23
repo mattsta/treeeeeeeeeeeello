@@ -4,6 +4,7 @@
 {% block main %}
 <div class="board-bar">
   <h1>{{ board.name }}</h1>
+  {% if board.closed %}<span class="badge warn" title="Closed on Trello: its cards count as neither open nor archived, and have their own report">closed board</span>{% endif %}
   {% if board.url %}<a class="muted" href="{{ board.url }}" target="_blank" rel="noopener">open in {{ board.source }} ↗</a>{% endif %}
   <form class="filters" hx-get="/b/{{ board.id }}/columns" hx-target="#columns" hx-swap="outerHTML"
         hx-trigger="input changed delay:250ms from:find input, change from:find select">

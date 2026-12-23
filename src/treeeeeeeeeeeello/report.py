@@ -61,10 +61,17 @@ class Scope:
     label: str
     workspace: str | None = None
     board: str | None = None
+    closed: bool = False  # closed boards only: a separate set of figures
 
     def params(self) -> dict[str, str]:
         return {
-            k: v for k, v in (("workspace", self.workspace), ("board", self.board)) if v
+            k: v
+            for k, v in (
+                ("workspace", self.workspace),
+                ("board", self.board),
+                ("closed", "1" if self.closed else None),
+            )
+            if v
         }
 
 
@@ -79,20 +86,25 @@ def workspaces(conn: sqlite3.Connection) -> list[Record]:
 
 
 def scope(
-    conn: sqlite3.Connection, workspace: str | None = None, board: str | None = None
+    conn: sqlite3.Connection,
+    workspace: str | None = None,
+    board: str | None = None,
+    closed: bool = False,
 ) -> Scope:
-    """Open boards of everything, one workspace (id), or one board (any board ref)."""
+    """Open boards of everything, one workspace (id), or one board (any board ref).
+    `closed`: the closed boards instead. The two are never added together."""
     if board:
         ids = query.board_scope(conn, board) or []
         if not ids:
             raise ReportError(f"no board matching {board!r}")
-        name = conn.execute(
-            "SELECT name FROM boards WHERE id = ?", (ids[0],)
-        ).fetchone()[0]
-        return Scope(ids, f"board {name}", board=board)
-    sql = "SELECT id FROM boards WHERE closed = 0 AND deleted = 0"
+        name, is_closed = conn.execute(
+            "SELECT name, closed FROM boards WHERE id = ?", (ids[0],)
+        ).fetchone()
+        label = f"{'closed board' if is_closed else 'board'} {name}"
+        return Scope(ids, label, board=board)
+    sql = f"SELECT id FROM boards WHERE closed = {int(closed)} AND deleted = 0"
     params: list[Any] = []
-    label = "all open boards"
+    label = "all closed boards" if closed else "all open boards"
     if workspace:
         row = conn.execute(
             "SELECT COALESCE(display_name, name) FROM workspaces WHERE id = ?",
@@ -102,8 +114,21 @@ def scope(
             raise ReportError(f"no workspace {workspace!r}")
         sql += " AND workspace_id = ?"
         params.append(workspace)
-        label = f"workspace {row[0]}"
-    return Scope([r[0] for r in conn.execute(sql, params)], label, workspace=workspace)
+        label = f"{'closed boards of ' if closed else ''}workspace {row[0]}"
+    ids = [r[0] for r in conn.execute(sql, params)]
+    return Scope(ids, label, workspace=workspace, closed=closed)
+
+
+def closed_boards(conn: sqlite3.Connection, sc: Scope) -> Record | None:
+    """What a report over open boards leaves out: closed boards in the same scope and
+    the cards on them. None when the scope is one board, or already the closed ones."""
+    if sc.board or sc.closed:
+        return None
+    ids = scope(conn, sc.workspace, closed=True).board_ids
+    cards = conn.execute(
+        f"SELECT count(*) FROM eff_cards WHERE board_id IN {_in(ids)}", ids
+    ).fetchone()[0]
+    return {"boards": len(ids), "cards": cards}
 
 
 def _in(ids: list[str]) -> str:
@@ -128,8 +153,9 @@ def _stale_where(key: str) -> str:
 
 # The effective cards of a scope, with created_at (derived from the Trello id).
 # `closed` here means "not open": archived itself or sitting in an archived list.
+# Whether the board itself is closed is the scope's business, never mixed in here.
 CARDS_SQL = """
-    SELECT e.id, e.name, e.board_id, e.list_id, 1 - e.is_open AS closed, e.list_closed,
+    SELECT e.id, e.name, e.board_id, e.list_id, 1 - e.open_on_board AS closed, e.list_closed,
            e.due, e.due_complete, e.short_link,
            e.date_last_activity, e.local_modified, e.local_new, c.created_at,
            b.name AS board, l.name AS list
@@ -212,6 +238,7 @@ def build(conn: sqlite3.Connection, sc: Scope, grain: str = "month") -> Record:
     return {
         "scope": sc.label,
         "totals": totals,
+        "closed_boards": closed_boards(conn, sc),
         "stale": stale,
         "stale_days": STALE_DAYS,
         "due": due,

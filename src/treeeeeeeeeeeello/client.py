@@ -186,6 +186,14 @@ class TrelloClient:
     def my_organizations(self) -> list[dict[str, Any]]:
         return self.get("/members/me/organizations", fields="all")
 
+    def my_boards(self) -> list[dict[str, Any]]:
+        """Every board this token can see, closed ones and other people's included."""
+        return self.get(
+            "/members/me/boards",
+            filter="all",
+            fields="id,name,closed,dateLastActivity,shortLink,url,idOrganization",
+        )
+
     def organization(self, org: str) -> dict[str, Any]:
         return self.get(f"/organizations/{org}", fields="all")
 
@@ -196,6 +204,14 @@ class TrelloClient:
             f"/organizations/{org}/boards",
             filter="all" if include_closed else "open",
             fields="id,name,closed,dateLastActivity,shortLink,url",
+        )
+
+    def board_state(self, board_id: str) -> dict[str, Any]:
+        """One board's own fields only. TrelloError 404: it was deleted, or this
+        token can no longer see it."""
+        return self.get(
+            f"/boards/{board_id}",
+            fields="id,name,closed,dateLastActivity,shortLink,url,idOrganization",
         )
 
     def board_snapshot(self, board_id: str) -> dict[str, Any]:

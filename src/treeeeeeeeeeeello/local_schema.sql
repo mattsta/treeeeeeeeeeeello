@@ -43,12 +43,19 @@ CREATE TABLE IF NOT EXISTS local_patches (
 
 -- `local_modified`: the local value differs from Trello's (an edit undone by hand does not).
 -- `closed` is the card's own archived flag (what Archive/Unarchive toggles).
--- A card in an archived list is hidden in Trello too, so "open" means neither
--- is archived: filter on `is_open`, not `closed`, when you mean live cards.
+-- A card in an archived list is hidden in Trello too, and nothing on a closed board
+-- can be reached at all. So:
+--   is_open        live: the card, its list and its board are all open. Filter on
+--                  this, not on `closed`, when you mean live cards
+--   board_closed   its board is closed or gone: neither open nor archived
+--   open_on_board  open as far as card and list go, whatever the board's state
 DROP VIEW IF EXISTS eff_cards;
 CREATE VIEW eff_cards AS
     SELECT u.*, COALESCE(l.closed, 0) AS list_closed,
-           (u.closed = 0 AND COALESCE(l.closed, 0) = 0) AS is_open
+           (COALESCE(b.closed, 0) = 1 OR COALESCE(b.deleted, 0) = 1) AS board_closed,
+           (u.closed = 0 AND COALESCE(l.closed, 0) = 0) AS open_on_board,
+           (u.closed = 0 AND COALESCE(l.closed, 0) = 0
+            AND COALESCE(b.closed, 0) = 0 AND COALESCE(b.deleted, 0) = 0) AS is_open
     FROM (
     SELECT c.id, c.board_id,
            COALESCE(json_extract(p.patch, '$.list_id'), c.list_id)         AS list_id,
@@ -74,7 +81,7 @@ CREATE VIEW eff_cards AS
            NULL, 0, NULL, NULL, NULL,
            1, 1
     FROM local_patches p WHERE p.kind = 'card' AND p.is_new = 1
-    ) u LEFT JOIN lists l ON l.id = u.list_id;
+    ) u LEFT JOIN lists l ON l.id = u.list_id LEFT JOIN boards b ON b.id = u.board_id;
 
 DROP VIEW IF EXISTS eff_check_items;
 CREATE VIEW eff_check_items AS

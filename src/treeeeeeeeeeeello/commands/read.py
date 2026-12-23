@@ -78,7 +78,10 @@ def cards(
     ] = None,
     status_: Annotated[
         str,
-        typer.Option("--status", help="open | archived | all | overdue | due-complete"),
+        typer.Option(
+            "--status",
+            help="open | archived | closed-board | all | overdue | due-complete",
+        ),
     ] = "open",
     limit: int | None = None,
     as_json: JsonOpt = False,

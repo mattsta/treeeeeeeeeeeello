@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 DEFAULT_CONFIG_PATH = Path("workspaces.config.toml")
+OTHER_BOARDS = "other-boards"  # the pass for boards outside every workspace
 DEFAULT_DATA_DIR = Path("data")
 DB_FILENAME = "treeeeeeeeeeeello.sqlite3"
 
@@ -91,10 +92,13 @@ class WorkspaceConfig:
     name: str
     """Trello organization id or short name (the `name` in trello.com/w/<name>)."""
     organization: str
-    include_closed_boards: bool = False
+    include_closed_boards: bool = True
     """Empty means every board in the workspace; otherwise board ids or names."""
     boards: tuple[str, ...] = ()
     download_attachments: bool = True
+    """Not a workspace: every board the token can see that is in none of its
+    workspaces (personal boards, boards you were invited to)."""
+    outside: bool = False
 
 
 @dataclass(frozen=True)
@@ -267,10 +271,20 @@ def load_config(path: Path | None = None, data_dir: Path | None = None) -> AppCo
         workspaces[name] = WorkspaceConfig(
             name=name,
             organization=ws["organization"],
-            include_closed_boards=ws.get("include_closed_boards", False),
+            include_closed_boards=ws.get("include_closed_boards", True),
             boards=tuple(ws.get("boards", ())),
             download_attachments=ws.get(
                 "download_attachments", settings.get("download_attachments", True)
+            ),
+        )
+    if workspaces and settings.get("other_boards", True):
+        workspaces.setdefault(
+            OTHER_BOARDS,
+            WorkspaceConfig(
+                name=OTHER_BOARDS,
+                organization="in none of your workspaces",
+                download_attachments=settings.get("download_attachments", True),
+                outside=True,
             ),
         )
     models = None

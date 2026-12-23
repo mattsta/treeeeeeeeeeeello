@@ -126,14 +126,14 @@ def counts(setup: Setup, template: str = "T3") -> tuple[int, int, int]:
 @pytest.mark.parametrize("template", ["T3", "U-mean", "U-mean/md512c"])
 def test_coverage_follows_embedding_and_edits(setup: Setup, template: str) -> None:
     """Also the guard that coverage computes the same hashes the embedder stores."""
-    assert counts(setup) == (0, 0, 7)
+    assert counts(setup) == (0, 0, 6)
     done = tools.embed_cards(setup.store.conn, setup.profile, template)
-    assert (done["cards"], done["embedded"], done["too_long"]) == (7, 7, [])
-    assert counts(setup, template) == (7, 0, 0)
+    assert (done["cards"], done["embedded"], done["too_long"]) == (6, 6, [])
+    assert counts(setup, template) == (6, 0, 0)
     LocalLayer(setup.store.conn, actor="test").update("card", "c1", name="renamed")
-    assert counts(setup, template) == (6, 1, 0)
+    assert counts(setup, template) == (5, 1, 0)
     tools.embed_cards(setup.store.conn, setup.profile, template)
-    assert counts(setup, template) == (7, 0, 0)
+    assert counts(setup, template) == (6, 0, 0)
 
 
 def test_too_long_cards_fail_or_are_left_out(setup: Setup) -> None:
@@ -142,7 +142,7 @@ def test_too_long_cards_fail_or_are_left_out(setup: Setup) -> None:
     with pytest.raises(ModelError, match="exceed"):
         tools.embed_cards(setup.store.conn, setup.profile, "T3")
     done = tools.embed_cards(setup.store.conn, setup.profile, "T3", skip_long=True)
-    assert done["embedded"] == 6 and done["too_long"][0]["card"] == "c1"
+    assert done["embedded"] == 5 and done["too_long"][0]["card"] == "c1"
     with pytest.raises(ValueError, match="unknown template"):
         tools.embed_cards(setup.store.conn, setup.profile, "T9")
     with pytest.raises(ValueError, match="unknown purpose"):
@@ -154,15 +154,15 @@ def test_replay_shows_old_and_new(setup: Setup) -> None:
     tools.embed_cards(conn, setup.profile, "T3")
     [call] = conn.execute("SELECT max(id) FROM model_calls").fetchone()
     result = model_tools.replay(conn, setup.config, call, split=True)
-    assert result["invalid"] == 0 and len(result["rows"]) == 7
+    assert result["invalid"] == 0 and len(result["rows"]) == 6
     row = result["rows"][0]
     assert row["cosine"] == 1.0 and row["recorded"] == row["replayed"] == row["alone"]
     cards = "SELECT count(*) FROM model_call_cards WHERE call_id = ?"
-    assert conn.execute(cards, (result["new_call"],)).fetchone()[0] == 7
+    assert conn.execute(cards, (result["new_call"],)).fetchone()[0] == 6
     picked = model_tools.replay(conn, setup.config, call, only=[3, 1])
     assert [r["input"] for r in picked["rows"]] == [3, 1]
-    with pytest.raises(ValueError, match="inputs 0 to 6"):
-        model_tools.replay(conn, setup.config, call, only=[7])
+    with pytest.raises(ValueError, match="inputs 0 to 5"):
+        model_tools.replay(conn, setup.config, call, only=[6])
     with pytest.raises(LookupError):
         model_tools.replay(conn, setup.config, 9999)
     alone = result["rows"][0]["alone_call"]  # one text sent: linked to its card only
@@ -225,9 +225,9 @@ def test_audit_reports_a_profile_that_cannot_start(setup: Setup) -> None:
 
 
 def test_cli(setup: Setup, monkeypatch) -> None:
-    assert '"missing": 7' in setup.cli("embed", "coverage", "--json").output
+    assert '"missing": 6' in setup.cli("embed", "coverage", "--json").output
     embedded = setup.cli("embed", "cards", "--template", "U-mean")
-    assert "7 cards embedded with tiny U-mean/document" in embedded.output
+    assert "6 cards embedded with tiny U-mean/document" in embedded.output
     units = json.loads(setup.cli("embed", "units", "--card", "c1", "--json").output)
     assert units[0]["kind"] == "head" and "card c1" in units[0]["text"]
     assert "T5: T4 + comments" in setup.cli("embed", "templates", "--card", "c1").output
@@ -245,7 +245,7 @@ def test_cli(setup: Setup, monkeypatch) -> None:
     fake_reference(monkeypatch, {})
     assert "PASS" in setup.cli("embed", "audit", "--json").output
     kinds = json.loads(setup.cli("models", "profile-text", "--json").output)
-    assert kinds[0]["kind"] == "title" and kinds[0]["units"] == 7
+    assert kinds[0]["kind"] == "title" and kinds[0]["units"] == 6
 
 
 def test_the_models_page(setup: Setup, web: TestClient, monkeypatch) -> None:
@@ -261,13 +261,13 @@ def test_the_models_page(setup: Setup, web: TestClient, monkeypatch) -> None:
         finish(web, web.post("/models/embeddings/embed", data=form))["status"] == "done"
     )
     page = web.get("/models/embeddings").text
-    assert "7 of 7 open cards have current vectors" in re.sub(r"\s+", " ", page)
+    assert "6 of 6 open cards have current vectors" in re.sub(r"\s+", " ", page)
     for _ in range(100):
         coverage = web.get("/models/embeddings/coverage").text
         if "Stale:" in coverage:
             break
         time.sleep(0.05)
-    assert '<td class="num">7</td>' in coverage
+    assert '<td class="num">6</td>' in coverage
 
     fake_reference(monkeypatch, {"query": "other: "})
     finish(web, web.post("/models/embeddings/audit", data={"profile": "tiny"}))
@@ -276,7 +276,7 @@ def test_the_models_page(setup: Setup, web: TestClient, monkeypatch) -> None:
         assert "prompts equal the published config" in page
         assert '<span class="badge warn">fail</span>' in page
     finish(web, web.post("/models/embeddings/lengths"))
-    assert "7 open cards" in web.get("/models/embeddings").text
+    assert "6 open cards" in web.get("/models/embeddings").text
 
     assert (
         web.post("/models/embeddings/embed", data={"profile": "x"}).status_code == 404

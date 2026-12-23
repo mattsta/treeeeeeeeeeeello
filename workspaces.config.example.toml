@@ -3,12 +3,14 @@
 
 [settings]
 data_dir = "data"          # SQLite store + downloaded attachments (gitignored)
+# other_boards = false     # by default, boards in none of your workspaces (personal
+#                          # ones, those you were invited to) are mirrored as well
 
 # One section per workspace; the section name is what you call it here.
 # `uv run treeeeeeeeeeeello workspaces` lists what your token can read.
 #
 # organization          = Trello workspace short name or id (required)
-# include_closed_boards = also mirror closed boards (default false)
+# include_closed_boards = also mirror closed boards, counted separately (default true)
 # boards                = only these board ids / shortLinks / names (default: all)
 # download_attachments  = also store uploaded attachment files (default true)
 [workspaces.personal]

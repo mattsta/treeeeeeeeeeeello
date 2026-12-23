@@ -111,7 +111,7 @@ def embed_cards(
         list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")
     ] = None,
     status_: Annotated[
-        str, typer.Option("--status", help="open | archived | all")
+        str, typer.Option("--status", help="open | archived | closed-board | all")
     ] = "open",
     skip_long: Annotated[
         bool,
@@ -166,7 +166,7 @@ def embed_coverage(
         list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")
     ] = None,
     status_: Annotated[
-        str, typer.Option("--status", help="open | archived | all")
+        str, typer.Option("--status", help="open | archived | closed-board | all")
     ] = "open",
     as_json: JsonOpt = False,
 ) -> None:

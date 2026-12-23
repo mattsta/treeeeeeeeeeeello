@@ -38,12 +38,19 @@ def rows(
     return [dict(r) for r in conn.execute(sql, params).fetchall()]
 
 
-# A mirror card `c` that is live: not archived itself and not in an archived list
-# (Trello hides those too). eff_cards carries the same rule as `is_open`.
-OPEN_CARD = (
+# A mirror card `c` that is not archived itself and not in an archived list (Trello
+# hides those too). eff_cards carries the same rules as `open_on_board`,
+# `board_closed` and `is_open`.
+OPEN_ON_BOARD = (
     "c.closed = 0 AND NOT EXISTS"
     " (SELECT 1 FROM lists ol WHERE ol.id = c.list_id AND ol.closed = 1)"
 )
+# On a closed (or deleted) board: out of reach, so neither open nor archived.
+BOARD_CLOSED = (
+    "EXISTS (SELECT 1 FROM boards ob WHERE ob.id = c.board_id"
+    " AND (ob.closed = 1 OR ob.deleted = 1))"
+)
+OPEN_CARD = f"{OPEN_ON_BOARD} AND NOT {BOARD_CLOSED}"
 
 
 def _in(column: str, values: list[str]) -> str:
@@ -55,8 +62,8 @@ def boards(conn: sqlite3.Connection, include_closed: bool = False) -> list[Recor
         conn,
         "SELECT b.short_link AS ref, b.id, b.name, b.closed, b.date_last_activity,"
         " (SELECT count(*) FROM lists l WHERE l.board_id = b.id AND l.deleted = 0 AND l.closed = 0) AS lists,"
-        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND {OPEN_CARD}) AS open_cards,"
-        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND NOT ({OPEN_CARD})) AS archived_cards,"
+        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND {OPEN_ON_BOARD}) AS open_cards,"
+        f" (SELECT count(*) FROM cards c WHERE c.board_id = b.id AND c.deleted = 0 AND NOT ({OPEN_ON_BOARD})) AS archived_cards,"
         " s.last_fetched_at"
         " FROM boards b LEFT JOIN sync_state s ON s.board_id = b.id"
         " WHERE b.deleted = 0"
@@ -85,6 +92,8 @@ def lists(
         params += board_ids
     if not include_closed:
         where.append("l.closed = 0")
+        if board is None:
+            where.append("b.closed = 0 AND b.deleted = 0")
     return rows(
         conn,
         "SELECT l.id AS ref, b.name AS board, l.name, l.closed,"
@@ -108,7 +117,8 @@ def cards(
     """Filter cards. Every ref accepts id, shortLink/URL, name, or unique id suffix
     (see refs.py); filters combine with AND, and --board scopes --list/--label.
 
-    status: open | archived | all | overdue | due-complete.
+    status: open | archived | closed-board | all | overdue | due-complete. Cards on a
+    closed board count only under closed-board and all.
     """
     where = ["1 = 1"]
     params: list[Any] = []
@@ -144,14 +154,16 @@ def cards(
         case "open":
             where.append(OPEN_CARD)
         case "archived":
-            where.append(f"NOT ({OPEN_CARD})")
+            where.append(f"NOT ({OPEN_ON_BOARD}) AND NOT {BOARD_CLOSED}")
+        case "closed-board":
+            where.append(BOARD_CLOSED)
         case "overdue":
             where.append(
                 f"{OPEN_CARD} AND c.due IS NOT NULL AND c.due_complete = 0"
                 " AND c.due < strftime('%Y-%m-%dT%H:%M:%fZ', 'now')"
             )
         case "due-complete":
-            where.append("c.due_complete = 1")
+            where.append(f"c.due_complete = 1 AND NOT {BOARD_CLOSED}")
         case "all":
             pass
         case _:

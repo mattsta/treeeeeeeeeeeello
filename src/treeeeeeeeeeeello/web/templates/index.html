@@ -28,6 +28,9 @@
       {% endif %}
     </div>
   </section>
+  {% if closed_boards %}
+  <p class="small muted">{{ closed_boards }} closed board{{ "s" if closed_boards != 1 }} not shown: see the <a href="/report?closed=1">report on closed boards</a>.</p>
+  {% endif %}
   {% for ws in workspaces %}
   <section class="workspace" id="ws-{{ ws.id }}">
     <h2>{{ ws.display_name }}</h2>

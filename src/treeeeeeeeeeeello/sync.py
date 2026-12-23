@@ -18,6 +18,7 @@ grows with the size of the change, not the size of the board.
 from __future__ import annotations
 
 import hashlib
+import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -26,7 +27,7 @@ from typing import Any
 
 import httpx
 
-from .client import TrelloClient
+from .client import TrelloClient, TrelloError
 from .config import AppConfig, WorkspaceConfig
 from .store import BOARD_SCOPED_KINDS, Store, utcnow
 
@@ -117,36 +118,48 @@ class WorkspaceSync:
         selectors = board_selectors or self.workspace.boards
 
         try:
-            org = self.client.organization(self.workspace.organization)
-            with self.store.transaction():
-                report.versions_added += self.store.record(
-                    "workspace", org, run_id, None
-                ).changed
-
-            boards = self.client.organization_boards(
-                self.workspace.organization, self.workspace.include_closed_boards
+            workspace_id, boards = self._listing(run_id, report)
+            changed = self._board_states(
+                workspace_id, boards, run_id, report, look_up=not selectors
             )
             for board in boards:
                 if not board_matches(board, selectors):
                     continue
+                if board.get("closed") and not self.workspace.include_closed_boards:
+                    continue
                 report.boards_seen += 1
                 state = self.store.sync_state(board["id"])
-                unchanged = state is not None and state[
-                    "date_last_activity"
-                ] == board.get("dateLastActivity")
+                unchanged = (
+                    state is not None
+                    and board["id"] not in changed
+                    and state["date_last_activity"] == board.get("dateLastActivity")
+                )
                 if unchanged and not full:
                     report.boards_skipped.append(board["name"])
                     self.progress(f"· {board['name']}: unchanged since last sync")
                 else:
-                    self._sync_board(
-                        board["id"],
-                        run_id,
-                        report,
-                        full=full,
-                        last_action_id=(
-                            None if full or state is None else state["last_action_id"]
-                        ),
-                    )
+                    try:
+                        self._sync_board(
+                            board["id"],
+                            run_id,
+                            report,
+                            full=full,
+                            last_action_id=(
+                                None
+                                if full or state is None
+                                else state["last_action_id"]
+                            ),
+                        )
+                    except TrelloError as exc:
+                        # A board someone else owns may be listed but closed to us.
+                        if not self.workspace.outside or exc.status not in (
+                            401,
+                            403,
+                            404,
+                        ):
+                            raise
+                        self.progress(f"! {board['name']}: can't be read ({exc})")
+                        continue
                 # Every board, changed or not: files missing locally (never fetched,
                 # or a previous download failed/was interrupted) are fetched now.
                 if download:
@@ -158,6 +171,83 @@ class WorkspaceSync:
             raise
         self._finish(report, requests_before, wait_before, status="ok")
         return report
+
+    def _listing(
+        self, run_id: int, report: SyncReport
+    ) -> tuple[str | None, list[dict[str, Any]]]:
+        """(workspace id, its boards). Closed boards too (still one request): that is
+        how a board we already have is noticed when it is closed."""
+        if self.workspace.outside:
+            mine = {org["id"] for org in self.client.my_organizations()}
+            boards = self.client.my_boards()
+            return None, [b for b in boards if b.get("idOrganization") not in mine]
+        org = self.client.organization(self.workspace.organization)
+        with self.store.transaction():
+            report.versions_added += self.store.record(
+                "workspace", org, run_id, None
+            ).changed
+        return org["id"], self.client.organization_boards(
+            self.workspace.organization, include_closed=True
+        )
+
+    def _board_states(
+        self,
+        workspace_id: str | None,
+        listed: list[dict[str, Any]],
+        run_id: int,
+        report: SyncReport,
+        look_up: bool,
+    ) -> set[str]:
+        """Bring what we know about each mirrored board's own state up to date: closed,
+        reopened, moved to another workspace, or deleted. None of these need change its
+        last activity. Returns the ids of boards that must be fetched for it."""
+        found = {b["id"]: b for b in listed}
+        fetch: set[str] = set()
+        known = self.store.conn.execute(
+            "SELECT b.id, b.name, b.closed, b.deleted, b.workspace_id, s.workspace, v.raw"
+            " FROM boards b JOIN sync_state s ON s.board_id = b.id"
+            " JOIN object_heads h ON h.kind = 'board' AND h.id = b.id"
+            " JOIN object_versions v ON v.seq = h.seq"
+        ).fetchall()
+        for board in known:
+            ours = (
+                board["workspace_id"] == workspace_id
+                if workspace_id
+                else board["workspace"] == self.workspace.name
+            )
+            if not ours and board["id"] not in found:
+                continue
+            now, deleted, what = found.get(board["id"]), False, ""
+            if now is None:
+                if board["deleted"] or not look_up:
+                    continue
+                try:
+                    now = self.client.board_state(board["id"])
+                    what = "moved to another workspace"
+                except TrelloError as exc:
+                    if exc.status != 404:
+                        self.progress(f"! {board['name']}: can't be checked ({exc})")
+                        continue
+                    now, deleted, what = {}, True, "no longer on Trello"
+            closed = bool(now.get("closed", board["closed"]))
+            if closed != bool(board["closed"]):
+                what = "closed on Trello" if closed else "reopened on Trello"
+            elif board["deleted"]:
+                what = "back on Trello"
+            elif not what:
+                continue
+            if not closed or self.workspace.include_closed_boards:
+                fetch.add(board["id"])
+            with self.store.transaction():
+                raw = {**json.loads(board["raw"]), **now}
+                recorded = self.store.record(
+                    "board", raw, run_id, board["id"], deleted=deleted
+                )
+            if recorded.changed:
+                report.versions_added += 1
+                report.tombstones += deleted
+                self.progress(f"✓ {board['name']}: {what}")
+        return fetch
 
     def _finish(
         self,
