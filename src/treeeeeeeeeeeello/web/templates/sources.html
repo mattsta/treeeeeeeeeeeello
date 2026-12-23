@@ -43,6 +43,36 @@
   </section>
   {% endif %}
 
+  <section class="section" id="adapters">
+    <h2>Adapters <span class="muted small">what the import can translate</span></h2>
+    {% if adapter_error %}<div class="error-box" role="alert"><b>Your own adapters are left out until this is fixed.</b> <span data-error-detail>{{ adapter_error }}</span></div>{% endif %}
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>adapter</th><th>reads</th><th>options</th><th>from</th></tr>
+      {% for a in adapters %}
+      <tr><td><b>{{ a.name }}</b><div class="muted">{{ a.description }}</div></td><td>{{ a.input }}</td>
+        <td>{% for k, help in a.options.items() %}<div><code>{{ k }}</code> {{ help }}</div>{% else %}<span class="muted">none</span>{% endfor %}</td>
+        <td>{{ a.from }}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% if not read_only %}
+    <h3>Check an adapter on a sample</h3>
+    <form class="source-upload" hx-post="/sources/check" hx-encoding="multipart/form-data" hx-target="#check-result" hx-swap="innerHTML">
+      <label>sample <input type="file" name="file" required></label>
+      <label>adapter <select name="adapter">{% for a in adapters %}<option>{{ a.name }}</option>{% endfor %}</select></label>
+      <label>options <input name="options" placeholder="key=value, key=value" size="30"></label>
+      <button type="submit">Check</button>
+    </form>
+    <p class="muted small">Converts it twice, imports it into a throwaway store, rebuilds, and exports it again; your store is not touched
+      and the sample is not kept. Zip a folder to check it. From the terminal, <code>treeeeeeeeeeeello interchange check NAME FILE</code>
+      also opens every page on the result.</p>
+    <div id="check-result"></div>
+    {% endif %}
+    <p class="muted small">An adapter is code, so it is written on this machine, not uploaded here:
+      <code>treeeeeeeeeeeello interchange new-adapter NAME</code> writes a working one with a sample to start from.</p>
+  </section>
+
+  <p><a href="/exports">Export</a> the whole store, a board or a workspace.</p>
+
   {% if uploads %}
   <section class="section">
     <h2>Recent uploads <span class="muted small">kept in data/imports, so they can be imported again</span></h2>

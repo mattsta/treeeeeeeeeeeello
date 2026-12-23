@@ -8,7 +8,6 @@ from typing import Annotated
 
 import typer
 
-from .. import query
 from ..store import Store, SyncBusy
 from .common import (
     REF_HELP,
@@ -170,32 +169,26 @@ def tix_export(
     ] = True,
 ) -> None:
     """Export boards (from any source) as a TIX document."""
-    from ..interchange import exporter
+    from ..interchange import exporter, exports
 
     conn = open_readonly()
-    ids: list[str] = []
-    for ref in board or []:
-        ids += query.board_scope(conn, ref) or []
-    if workspace:
-        ids += [
-            r[0]
-            for r in conn.execute(
-                "SELECT id FROM boards WHERE workspace_id = ? AND closed = 0 AND deleted = 0",
-                (workspace,),
-            )
-        ]
+    try:
+        ids = exports.choose_boards(conn, board, workspace)
+    except LookupError as exc:
+        fail(str(exc))
+        return
     if not ids:
         fail("choose boards: --board (repeatable) or --workspace")
         return
     files_dir = out.parent if files and str(out) != "-" else None
     doc = exporter.export(
         conn,
-        list(dict.fromkeys(ids)),
+        ids,
         key=key,
         local_edits=not mirror_only,
         files_dir=files_dir,
     )
-    text = json.dumps(doc, indent=1, ensure_ascii=False)
+    text = exports.tix_text(doc)
     if str(out) == "-":
         print(text)
     else:
@@ -209,20 +202,10 @@ def tix_adapters(as_json: JsonOpt = False) -> None:
     """Translators available to --from (built in, and from [interchange] adapters directories)."""
     from ..interchange import adapters
 
-    found = adapters.all_adapters(state.config())
     emit(
         [
-            {
-                "name": a.name,
-                "system": a.system,
-                "input": a.input_help,
-                "description": a.description,
-                "options": ", ".join(f"{k}: {v}" for k, v in a.options.items()),
-                "from": "built in"
-                if a.__module__.startswith("treeeeeeeeeeeello.")
-                else a.__module__,
-            }
-            for a in found.values()
+            a | {"options": ", ".join(f"{k}: {v}" for k, v in a["options"].items())}
+            for a in adapters.describe(state.config())
         ],
         as_json,
         title="TIX adapters",

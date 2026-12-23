@@ -84,10 +84,19 @@ def run(
     options: dict[str, str],
     workdir: Path | None = None,
     pages: Callable[[Path], list[str]] | None = None,
+    progress: Callable[..., None] | None = None,
 ) -> Result:
-    """Run every step (stopping at the first one later steps depend on)."""
+    """Run every step (stopping at the first one later steps depend on). `progress`
+    hears about each finished step."""
     result = Result()
-    add = result.steps.append
+    total = 7 if pages is None else 8
+
+    def add(step: Step) -> None:
+        result.steps.append(step)
+        if progress:
+            mark = "✓" if step.ok else "✗"
+            progress(f"{mark} {step.name}: {step.detail}", len(result.steps), total)
+
     base = path if path.is_dir() else path.parent
     try:
         doc = adapter.convert(path, options)

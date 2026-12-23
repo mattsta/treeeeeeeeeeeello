@@ -1,0 +1,11 @@
+{# A running job with the steps it has finished so far; asks `url` again every second
+   until the job ends, then shows its result, its error, or that it was cancelled. #}
+{% set active = job.status in ("queued", "running") %}
+<div class="job-wait" {% if active %}hx-get="{{ url }}" hx-trigger="load delay:1s" hx-swap="outerHTML"{% endif %}>
+  {% include "_job_progress.html" %}
+  <ul class="plain small">{% for _at, message in job.steps[-12:] %}<li>{{ message }}</li>{% endfor %}</ul>
+  {% if job.status == "failed" %}
+  <div class="error-box" role="alert"><div data-error-detail>{{ job.error }}</div>
+    <div class="muted small"><a href="/jobs/{{ job.id }}">Traceback and steps</a></div></div>
+  {% elif job.status == "done" %}<p class="small">Finished. The result is no longer in memory: reload the page.</p>{% endif %}
+</div>

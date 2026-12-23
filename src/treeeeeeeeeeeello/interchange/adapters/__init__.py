@@ -183,3 +183,21 @@ def get(name: str, config: AppConfig | None = None) -> Adapter:
             f"no adapter {name!r}; available: {', '.join(sorted(adapters))}"
         )
     return adapters[name]()
+
+
+def describe(config: AppConfig | None = None) -> list[dict[str, Any]]:
+    """Every available adapter as plain data: name, system, what it reads, its
+    options ({option: help}), and where it comes from."""
+    return [
+        {
+            "name": a.name,
+            "system": a.system,
+            "input": a.input_help,
+            "description": a.description,
+            "options": dict(a.options),
+            "from": "built in"
+            if a.__module__.startswith("treeeeeeeeeeeello.")
+            else a.__module__,
+        }
+        for a in all_adapters(config).values()
+    ]

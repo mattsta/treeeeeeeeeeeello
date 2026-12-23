@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import shutil
 import sqlite3
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -60,6 +61,7 @@ def export(
     system: str = "treeeeeeeeeeeello",
     local_edits: bool = True,
     files_dir: Path | None = None,
+    progress: Callable[..., None] | None = None,
 ) -> dict[str, Any]:
     """A TIX document for these boards. With `files_dir`, stored attachment files
     are copied there and referenced by relative `file` paths."""
@@ -72,12 +74,15 @@ def export(
     people: set[str] = set()
     workspaces: set[str] = set()
     boards_out = []
-    for board in _rows(
+    rows = _rows(
         conn,
         f"SELECT * FROM boards WHERE id IN ({_in(board_ids)}) AND deleted = 0",
         board_ids,
-    ):
+    )
+    for done, board in enumerate(rows):
         bid = board["id"]
+        if progress:
+            progress(f"exporting {board['name']}", done, len(rows))
         if board["workspace_id"]:
             workspaces.add(board["workspace_id"])
         members = [

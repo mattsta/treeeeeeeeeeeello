@@ -1,0 +1,13 @@
+<div class="source-result">
+  <p><b>{{ job.params.adapter }}</b> on {{ job.params.file }}:
+    <span class="badge {{ 'done' if check.ok else 'warn' }}">{{ "conforms" if check.ok else "does not conform" }}</span>
+    <a class="small" href="/jobs/{{ job.id }}">job #{{ job.id }}</a></p>
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>step</th><th>result</th><th>detail</th></tr>
+    {% for s in check.steps %}
+    <tr class="{{ '' if s.ok else 'doctor-warn' }}"><td>{{ s.name }}</td><td class="nowrap">{{ "✓ passed" if s.ok else "✗ failed" }}</td>
+      <td class="hist-value">{{ s.detail }}</td></tr>
+    {% endfor %}
+  </table></div>
+  {% for w in check.warnings %}<p class="small doctor-warn">{{ w }}</p>{% endfor %}
+</div>

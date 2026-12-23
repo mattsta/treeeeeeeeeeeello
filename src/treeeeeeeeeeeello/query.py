@@ -6,6 +6,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import sys
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -367,12 +368,17 @@ def search(conn: sqlite3.Connection, q: str, limit: int = 50) -> Record:
     return out
 
 
-def export_state(conn: sqlite3.Connection) -> Record:
+def export_state(
+    conn: sqlite3.Connection, progress: Callable[..., None] | None = None
+) -> Record:
     """Nested board → lists → cards document of current state (interop / UI seed)."""
     out: Record = {"boards": []}
-    for board in rows(
+    boards = rows(
         conn, "SELECT id, name, closed, url FROM boards WHERE deleted = 0 ORDER BY name"
-    ):
+    )
+    for done, board in enumerate(boards):
+        if progress:
+            progress(f"exporting {board['name']}", done, len(boards))
         board["labels"] = rows(
             conn,
             "SELECT id, name, color FROM labels WHERE board_id = ? AND deleted = 0",

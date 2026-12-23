@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tempfile
 import time
 from pathlib import Path
 from typing import Annotated
@@ -9,8 +10,19 @@ from typing import Annotated
 from fastapi import FastAPI, Form, HTTPException, Request, UploadFile
 from fastapi.responses import HTMLResponse
 
+from ...jobs import Job
 from ...store import Store, connect
 from ..deps import DB, Web, log
+
+
+def parse_options(text: str) -> dict[str, str]:
+    """Adapter options as typed into a form: key=value, separated by commas or lines."""
+    pairs = (
+        line.split("=", 1)
+        for line in text.replace(",", "\n").splitlines()
+        if "=" in line
+    )
+    return {k.strip(): v.strip() for k, v in pairs}
 
 
 def register(app: FastAPI, web: Web) -> None:
@@ -35,14 +47,18 @@ def register(app: FastAPI, web: Web) -> None:
         from ...interchange import adapters as tix_adapters
         from ...interchange import sources as tix_sources
 
+        adapter_error = None
+        try:
+            adapters = tix_adapters.describe(web.config)
+        except tix_adapters.AdapterError as exc:  # one of your own files is broken
+            adapters, adapter_error = tix_adapters.describe(), str(exc)
         return web.render(
             request,
             "sources.html",
             sources=tix_sources.sources(ctx.conn),
             uploads=tix_sources.uploads(web.config.data_dir),
-            adapters=sorted(
-                tix_adapters.all_adapters(web.config).values(), key=lambda a: a.name
-            ),
+            adapters=sorted(adapters, key=lambda a: a["name"]),
+            adapter_error=adapter_error,
         )
 
     @app.post("/sources/upload", response_class=HTMLResponse)
@@ -55,12 +71,7 @@ def register(app: FastAPI, web: Web) -> None:
         """Keep the file, then preview what importing it would do (a job)."""
         from ...interchange import sources as tix_sources
 
-        parsed = dict(
-            line.split("=", 1)
-            for line in options.replace(",", "\n").splitlines()
-            if "=" in line
-        )
-        parsed = {k.strip(): v.strip() for k, v in parsed.items()}
+        parsed = parse_options(options)
         payload = await file.read()
         try:
             meta = tix_sources.save_upload(
@@ -158,6 +169,69 @@ def register(app: FastAPI, web: Web) -> None:
             upload_id=job.params.get("upload"),
             error=None,
             imported=True,
+        )
+
+    @app.post("/sources/check", response_class=HTMLResponse)
+    async def adapter_check(
+        request: Request,
+        file: UploadFile,
+        adapter: Annotated[str, Form()],
+        options: Annotated[str, Form()] = "",
+    ):
+        """Run the conformance check on a sample, as a job. The sample is only read:
+        it is converted and imported in a throwaway folder, never into the store."""
+        from ...interchange import adapters as tix_adapters
+        from ...interchange import conformance
+        from ...interchange import sources as tix_sources
+
+        try:
+            chosen = tix_adapters.get(adapter, web.config)
+        except tix_adapters.AdapterError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        parsed = parse_options(options)
+        name, payload = file.filename or "sample", await file.read()
+
+        def work(jc):
+            jc.progress(f"reading {name}")
+            with tempfile.TemporaryDirectory() as tmp:
+                meta = tix_sources.save_upload(
+                    Path(tmp), name, payload, adapter, parsed
+                )
+                _, path = tix_sources.upload(Path(tmp), meta["id"])
+                result = conformance.run(
+                    chosen, path, parsed, workdir=Path(tmp), progress=jc.progress
+                )
+            return {"check": result}
+
+        job = web.jobs.submit(
+            "check",
+            f"check|{adapter}|{time.time()}",
+            f"check adapter {adapter} on {name}",
+            work,
+            {"adapter": adapter, "file": name, "options": parsed},
+        )
+        return check_status(request, job)
+
+    @app.get("/sources/checked/{job_id}", response_class=HTMLResponse)
+    def adapter_checked(request: Request, job_id: int):
+        job = web.jobs.get(job_id)
+        if job is None or job.kind != "check":
+            raise HTTPException(
+                404, "that check is no longer in memory; run it again to see its result"
+            )
+        return check_status(request, job)
+
+    def check_status(request: Request, job: Job) -> HTMLResponse:
+        if job.status == "done" and job.result:
+            return web.render(
+                request, "_adapter_check.html", job=job.view(), **job.result
+            )
+        return web.render(
+            request,
+            "_job_steps.html",
+            job=job.view(steps=True),
+            ahead=web.jobs.ahead_of(job),
+            url=f"/sources/checked/{job.id}",
         )
 
     def snapshot_now() -> str:

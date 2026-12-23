@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Exports · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page exports-page">
+  <h1>Exports</h1>
+  <p class="muted">Everything here can leave: the whole store as nested JSON (boards → lists → cards), or one board or
+    workspace as a <a href="https://github.com/mattsta/treeeeeeeeeeeello/blob/main/docs/INTERCHANGE.md">TIX</a> document that
+    can be imported again.</p>
+  {% if read_only %}
+  <p class="muted">Read-only mode builds no new exports here. From the terminal:
+    <code>treeeeeeeeeeeello export --out store.json</code> or
+    <code>treeeeeeeeeeeello interchange export --board NAME -o board.tix.json</code>.</p>
+  {% else %}
+  <section class="section">
+    <h2>New export</h2>
+    <form class="source-upload" hx-post="/exports" hx-target="#export-result" hx-swap="innerHTML">
+      <label>what
+        <select name="what">
+          <option value="store">Whole store (JSON)</option>
+          <optgroup label="Workspace, every open board (TIX)">
+            {% for w in workspaces %}<option value="workspace:{{ w.id }}" {{ 'selected' if what == "workspace:" ~ w.id }}>{{ w.name }}</option>{% endfor %}
+          </optgroup>
+          <optgroup label="Board (TIX)">
+            {% for b in boards %}<option value="board:{{ b.id }}" {{ 'selected' if what == "board:" ~ b.id }}>{{ b.name }}{{ " (closed)" if b.closed }}</option>{% endfor %}
+          </optgroup>
+        </select></label>
+      <fieldset class="row"><legend class="small muted">TIX only</legend>
+        <label title="Namespaces the ids when the document is imported">source key
+          <input name="key" value="export" pattern="[a-z0-9][a-z0-9\-]{0,31}" size="12" required></label>
+        <label><input type="checkbox" name="local_edits" value="true" checked> with local edits</label>
+        <label><input type="checkbox" name="files" value="true" checked> with stored attachment files (a .zip)</label>
+      </fieldset>
+      <button type="submit" class="primary">Export</button>
+    </form>
+    <div id="export-result"></div>
+  </section>
+  {% endif %}
+  <section class="section">
+    <h2>Kept exports <span class="muted small">in data/exports, until deleted</span></h2>
+    {% if kept %}
+    <div class="table-wrap"><table class="grid small">
+      <tr><th>what</th><th>file</th><th class="num">size</th><th>built</th><th></th></tr>
+      {% for e in kept %}
+      <tr><td>{{ e.name }}</td><td><a href="/exports/{{ e.id }}/file" download>{{ e.filename }}</a></td>
+        <td class="num">{{ e.bytes | filesizeformat }}</td><td>{{ e.created_at | ts }}</td>
+        <td>{% if not read_only %}<button class="small" hx-post="/exports/{{ e.id }}/delete" hx-swap="none"
+              hx-confirm="Delete this export file?">Delete</button>{% endif %}</td></tr>
+      {% endfor %}
+    </table></div>
+    {% else %}<p class="muted">None yet.</p>{% endif %}
+  </section>
+</div>
+{% endblock %}

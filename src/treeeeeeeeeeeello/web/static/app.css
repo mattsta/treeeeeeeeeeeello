@@ -706,3 +706,24 @@ h2.h-card { font-size: 14px; margin: 0; }
 /* Backups */
 .backups-page pre { white-space: pre-wrap; overflow-wrap: anywhere; }
 .backups-page .row { margin-bottom: 10px; }
+
+/* Version history, field diffs, exports */
+.hist-compare { gap: 12px; margin: 10px 0 18px; }
+.hist-compare select { max-width: min(320px, 80vw); }
+.hist-version h3 { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; margin-bottom: 6px; }
+.hist-version:target { outline: 2px solid var(--accent); outline-offset: 6px; border-radius: 4px; }
+.hist-version { scroll-margin-top: calc(var(--topbar-h) + 12px); }
+.hist-changes td:first-child { width: 1%; white-space: nowrap; }
+.hist-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.hist-text { border: 1px solid var(--border); border-radius: 6px; overflow: hidden; font-size: 13px; }
+.hist-line { display: grid; grid-template-columns: 20px minmax(0, 1fr); white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.4em; }
+.hist-op { text-align: center; color: var(--muted); user-select: none; }
+.hist-line.ins { background: color-mix(in srgb, var(--ok) 14%, transparent); }
+.hist-line.del { background: color-mix(in srgb, var(--warn) 14%, transparent); }
+.hist-line.ins mark { background: color-mix(in srgb, var(--ok) 34%, transparent); }
+.hist-line.del mark { background: color-mix(in srgb, var(--warn) 34%, transparent); }
+.hist-line mark { color: inherit; border-radius: 2px; }
+.hist-line.skip { background: var(--surface-2); color: var(--muted); }
+.exports-page fieldset { border: 1px solid var(--border); border-radius: 6px; margin: 8px 0; }
+.board-bar .synced a { color: inherit; }
+.sources-page h3 { margin: 16px 0 6px; }

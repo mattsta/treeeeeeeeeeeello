@@ -18,6 +18,7 @@ from . import (
     cards,
     evaluation,
     explore,
+    exports,
     jobs,
     live,
     models,
@@ -51,4 +52,5 @@ AREAS = (
     sync,
     search,
     explore,
+    exports,
 )
