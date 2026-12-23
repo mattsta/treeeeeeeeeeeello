@@ -32,10 +32,17 @@ never writes to Trello. The local store is designed to be:
         └─────────────────┬─────────────────┘
                           │ read-only connection
         ┌─────────────────┴─────────────────┐
-        │ query.py    read API (dicts)      │  used by cli.py, notebooks,
+        │ query.py    read API (dicts)      │  used by commands/, notebooks,
         │ cli.py      `treeeeeeeeeeeello …` │  and a future local UI
         └───────────────────────────────────┘
 ```
+
+CLI code lives in `commands/`, one module per group of commands. Each module
+has a `register(app)` that attaches its commands or sub-app; `cli.py` only
+calls them, in `--help` order. What commands share (`state`, `emit`, `fail`,
+store access, option types) is in `commands/common.py`. To add a group, write
+`commands/<group>.py` and list it in `cli.py`; to add a command to a group,
+only its module changes.
 
 ## Trello's data model (what we absorb)
 
