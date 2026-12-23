@@ -213,6 +213,7 @@ stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   ```
 
 - **Eval:** blind relevance judging of every strategy's results (every model × T0, T2, T3, T5, U-mean, U-head, U-max, plus a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy. Start a run from the page (a background job) or with `treeeeeeeeeeeello eval run`; grades carry over between runs (`eval seed | run | metrics`).
+  In the terminal: `eval add | queries | retire | progress`, `eval grade` (one key per card, blind, saved at once), and `eval candidates` with `eval judge QUERY CARD GRADE` for scripts. Metrics say how many queries and cards they rest on (`--by-query` splits them); retired queries are left out.
 - **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
 - **Search** (top bar, or press `/`): by meaning with every embedding model side by side (similarity and "found by N/3 models" per hit, template selector, links to the recorded query calls), plus keyword search over any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.
 
@@ -312,6 +313,10 @@ uv run treeeeeeeeeeeello plugins run priority.v1 -p 'weights={due=3, activity=1}
 uv run treeeeeeeeeeeello plugins runs                 # provenance of every run
 ```
 
+On the web, **Runs → Plugins** (`/plugins`) lists every plugin with its
+parameters and runs one over the boards you choose, as a background job that
+ends on the page of the recorded run.
+
 A **synthetic workspace** is a board defined by rules, like a live mailbox
 filter:
 
@@ -339,13 +344,39 @@ use pins; you curate their topics directly.
 
 ```sh
 uv run treeeeeeeeeeeello synth pin "Infra triage" aB3dE5gH "Doing"   # leave the column out to unpin
+uv run treeeeeeeeeeeello synth pins "Infra triage"     # every pin: what the rules chose, who, when
+uv run treeeeeeeeeeeello synth unpin "Infra triage" --all
 ```
+
+**All pins** on a board lists them too, including pins the board can't show
+because the rules no longer select the card.
 
 ```sh
 uv run treeeeeeeeeeeello synth example > triage.toml   # annotated template
 uv run treeeeeeeeeeeello synth define "Infra triage" -f triage.toml
 uv run treeeeeeeeeeeello synth build "Infra triage"
 uv run treeeeeeeeeeeello synth show "Infra triage"
+uv run treeeeeeeeeeeello synth edit "Infra triage"     # $EDITOR; checked before it is saved
+uv run treeeeeeeeeeeello synth history "Infra triage"  # every version, in words
+uv run treeeeeeeeeeeello synth diff "Infra triage"     # what the last change did (or: diff NAME OLD NEW)
+uv run treeeeeeeeeeeello synth restore "Infra triage" 12
+uv run treeeeeeeeeeeello synth retire "Infra triage"   # unretire brings it back
+```
+
+Every save is a new version, and none is ever deleted: **Versions** on a board
+shows them with their differences. A **retired** board is hidden from the lists
+and no longer built, with everything kept; `/synthetic` and `synth list
+--retired` still show it. Retiring is itself a version (`retired = true`).
+
+Snapshot boards are curated by dragging on the web, or with:
+
+```sh
+uv run treeeeeeeeeeeello synth topic list "My topics"
+uv run treeeeeeeeeeeello synth topic rename "My topics" "servers" "infrastructure"
+uv run treeeeeeeeeeeello synth topic merge "My topics" "backups" "infrastructure"
+uv run treeeeeeeeeeeello synth topic split "My topics" "monitoring" aB3dE5gH cD4eF6gH
+uv run treeeeeeeeeeeello synth topic move "My topics" aB3dE5gH "infrastructure"
+uv run treeeeeeeeeeeello synth compare "My topics"     # stored vectors only; --embed computes missing ones
 ```
 
 Grouping (`[layout] group_by`) can be `list`, `board`, `label`, `score_band`, or
@@ -381,6 +412,8 @@ made. Board names cannot contain "/".
 ```sh
 uv run treeeeeeeeeeeello cluster sweep                     # every setting × every model (content-only vectors), recorded
 uv run treeeeeeeeeeeello cluster sweeps                    # most stable settings within noise limits
+uv run treeeeeeeeeeeello cluster map --min-cluster-size 10 # what /explore shows, from stored vectors
+uv run treeeeeeeeeeeello cluster map --save "My topics" --as snapshot   # or: --as live
 ```
 
 `/explore` is a working surface for the same clustering:

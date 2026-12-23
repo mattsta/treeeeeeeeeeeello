@@ -549,6 +549,12 @@ value, reason, detail)]`. Plugins never write. `PluginContext` provides
   Plugin runs made during a build carry its `build_id`, so every placement
   can be traced to the runs and inputs behind it.
 
+- **Same powers in the terminal and on the web:** versions, diffs, retiring and
+  pins live in `plugins/synthetic.py`, topics in `plugins/curation.py`, saving
+  an explorer view in `explore.save_board`, and running a plugin by hand in
+  `plugins/scoped.py`; commands and routes only call them. Retiring adds a
+  version with `retired = true`, so it needs no table of its own.
+
 - **Web:** `/s/{name}` renders the latest build as columns of real card
   tiles, each with its reason. Tiles aren't draggable (placements are
   derived); clicking one opens the real card's panel. `POST /s/{name}/build`

@@ -3,7 +3,8 @@
 {% block main %}
 <div class="page">
   <h1>Plugin runs {% if build %}<span class="muted small">for synthetic build #{{ build }}</span>{% endif %}</h1>
-  <p class="muted">Every analysis run with its parameters, the exact data snapshot it saw, and its per-card results.</p>
+  <p class="muted">Every analysis run with its parameters, the exact data snapshot it saw, and its per-card results.
+    <a href="/plugins">Plugins, and running one →</a></p>
   <div class="table-wrap">
     <table class="grid small">
       <tr><th>#</th><th>plugin</th><th>kind</th><th>status</th><th>cards in</th><th>results</th><th>model calls</th><th>synthetic</th><th>started</th></tr>

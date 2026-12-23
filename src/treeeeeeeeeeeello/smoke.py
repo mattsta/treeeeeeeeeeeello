@@ -30,6 +30,8 @@ START = [
     "/audit",
     "/models",
     "/runs",
+    "/plugins",
+    "/synthetic",
     "/search?q=a",
     "/synthetic/new",
     "/ops",

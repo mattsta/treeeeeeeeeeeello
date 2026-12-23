@@ -5,12 +5,13 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from .. import chat
 from ..embedding.profiles import default_profile
 from ..models import ModelError
-from ..plugins import cards as plugin_cards
 from ..plugins import runner as plugin_runner
+from ..plugins import scoped
 from ..plugins.base import PluginError
 from ..store import Store
 from .common import (
@@ -33,19 +34,19 @@ plugins_app = typer.Typer(
 @plugins_app.command("list")
 def plugins_list(as_json: JsonOpt = False) -> None:
     """Available plugins (built-in and installed via entry points)."""
+    rows = [
+        {
+            **p,
+            "params": ", ".join(a["name"] for a in p["params"]),
+            "parameters": p["params"],
+        }
+        for p in scoped.described()
+    ]
     emit(
-        [
-            {
-                "name": p.name,
-                "version": p.version,
-                "kind": p.kind,
-                "description": p.description,
-                "params": ", ".join(p.params_schema().get("properties", {})),
-            }
-            for p in plugin_runner.registry().values()
-        ],
+        rows,
         as_json,
         title="Plugins",
+        columns=("name", "version", "kind", "description", "params"),
     )
 
 
@@ -68,27 +69,24 @@ def plugins_run(
     """Run one plugin over cards in scope; the run and its results are recorded."""
     with Store(state.config().db_path) as store:
         try:
-            plugin = plugin_runner.get(name)
-            params = dict(parse_param(p) for p in param or [])
-            cards = plugin_cards.load(store.conn, boards=board, status=status_)
-            run_id, _ = plugin_runner.run(
+            run_id, in_scope = scoped.run(
                 store.conn,
-                plugin,
-                params,
-                cards,
-                {"boards": board, "status": status_},
-                embedding=default_profile(state.config()),
-                chat=chat.from_config(state.config(), state.env_file),
-                progress=lambda m, *_: err.print(f"  {m}"),
+                name,
+                dict(parse_param(p) for p in param or []),
+                board,
+                status_,
+                default_profile(state.config()),
+                chat.from_config(state.config(), state.env_file),
+                progress=lambda m, *_: err.print(f"  {m}", markup=False),
             )
         except (PluginError, ModelError, LookupError, ValueError) as exc:
-            fail(str(exc))
+            fail(escape(str(exc)))
             return
         rows = plugin_runner.results(store.conn, run_id, limit)
     emit(
         rows,
         as_json,
-        title=f"{name} · run {run_id} · {len(cards)} cards in scope",
+        title=f"{name} · run {run_id} · {in_scope} cards in scope",
         columns=("value", "ref", "board", "name", "reason"),
     )
 

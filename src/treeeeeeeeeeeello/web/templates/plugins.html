@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Plugins · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/runs">Recorded plugin runs →</a></p>
+  <h1>Plugins</h1>
+  <p class="muted">A plugin selects, scores or sorts cards into categories. It never changes a card: a run records its
+    parameters, the data it saw and one result per card. Synthetic boards combine these same plugins.</p>
+  {% for p in plugins %}
+  <section class="section plugin" id="plugin-{{ p.name }}">
+    <h2><code>{{ p.name }}</code> <span class="muted small">{{ p.kind }} · v{{ p.version }}</span>
+      {% if p.needs %}<span class="badge" title="Running it may start a local model server or call the configured one">needs {{ "a chat model" if p.needs == "chat model" else "an embedding model" }}</span>{% endif %}</h2>
+    <p>{{ p.description }}</p>
+    {% if read_only %}
+    {% if p.params %}
+    <table class="grid small">
+      <tr><th>parameter</th><th>type</th><th>default</th><th>what it does</th></tr>
+      {% for a in p.params %}
+      <tr><td><code>{{ a.name }}</code>{{ " (required)" if a.required }}</td><td>{{ a.type }}</td><td><code>{{ a.example }}</code></td><td>{{ a.description }}</td></tr>
+      {% endfor %}
+    </table>
+    {% endif %}
+    {% else %}
+    <details>
+      <summary>Run it</summary>
+      <form class="plugin-form" hx-post="/plugins/{{ p.name | urlencode }}/run" hx-target="#plugin-job-{{ loop.index }}" hx-swap="innerHTML">
+        {% for a in p.params %}
+        <label><span class="field-label">{{ a.name }}{{ " (required)" if a.required }} · {{ "list, separated by commas" if a.type == "array" else a.type }}</span>
+          <input name="param:{{ a.name }}" placeholder="{{ a.example }}" {{ "required" if a.required }}>
+          {% if a.description %}<span class="muted small">{{ a.description }}</span>{% endif %}</label>
+        {% endfor %}
+        <label><span class="field-label">boards (none chosen: every board)</span>
+          <select name="board" multiple size="{{ [boards | length, 5] | min or 1 }}">
+            {% for b in boards %}<option value="{{ b.id }}">{{ b.name }}</option>{% endfor %}
+          </select></label>
+        <label><span class="field-label">cards</span>
+          <select name="status">{% for s in statuses %}<option>{{ s }}</option>{% endfor %}</select></label>
+        <button type="submit" class="primary">Run {{ p.name }}</button>
+      </form>
+      {#- Outside the form: the progress fragment must not inherit its hx-target. #}
+      <div id="plugin-job-{{ loop.index }}"></div>
+    </details>
+    {% endif %}
+  </section>
+  {% endfor %}
+</div>
+{% endblock %}
