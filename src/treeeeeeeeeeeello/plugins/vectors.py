@@ -26,7 +26,7 @@ from .. import markdown
 from ..embedding import server
 from ..embedding.profiles import EmbeddingProfile
 from ..models import InvalidVectors, ModelClient, ModelError
-from ..store import utcnow
+from ..store import body_text, utcnow
 from . import subdocs
 
 BATCH = 16
@@ -412,10 +412,10 @@ def verify(conn: sqlite3.Connection, tolerance: float = 1e-5) -> dict[str, Any]:
             if call is None:
                 unverifiable += 1
                 continue
-            inputs = json.loads(call["request_body"])["input"]
+            inputs = json.loads(body_text(call["request_body"]))["input"]
             data = {
                 d["index"]: d["embedding"]
-                for d in json.loads(call["response_body"])["data"]
+                for d in json.loads(body_text(call["response_body"]))["data"]
             }
             calls[row["call_id"]] = (inputs, data)
         inputs, data = calls[row["call_id"]]

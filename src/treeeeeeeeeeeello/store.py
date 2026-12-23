@@ -6,7 +6,8 @@ import fcntl
 import hashlib
 import json
 import sqlite3
-from collections.abc import Iterable, Iterator
+import zlib
+from collections.abc import Callable, Iterable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,14 +25,30 @@ from .client import CallRecord
 #   5–6: embeddings cache reshaped (profile, template, purpose, prefix, vector): see MIGRATIONS
 #   7: retrieval eval tables (eval_queries, eval_judgments, eval_runs, eval_results)
 #   10: synthetic_pins
-SCHEMA_VERSION = "10"
+#   11: model_calls bodies may be compressed: request_bytes, response_bytes, and an
+#       update trigger that allows nothing but a change of encoding
+SCHEMA_VERSION = "11"
 
-# Reshaping steps keyed by the version that introduces them. Only caches may be
-# dropped here; ledger and ground-truth tables are never rewritten.
-MIGRATIONS: dict[int, str] = {
+
+def _add_body_sizes(conn: sqlite3.Connection) -> None:
+    """v11: room for the original size of a compressed body. The old update trigger
+    goes; schema.sql, applied right after this, creates its successor."""
+    conn.execute("BEGIN IMMEDIATE")
+    columns = {r[1] for r in conn.execute("PRAGMA table_info(model_calls)")}
+    for column in ("request_bytes", "response_bytes"):
+        if columns and column not in columns:
+            conn.execute(f"ALTER TABLE model_calls ADD COLUMN {column} INTEGER")
+    conn.execute("DROP TRIGGER IF EXISTS model_calls_no_update")
+    conn.commit()
+
+
+# Reshaping steps (SQL, or a function) keyed by the version that introduces them.
+# Only caches may be dropped here; ledger and ground-truth tables are never rewritten.
+MIGRATIONS: dict[int, str | Callable[[sqlite3.Connection], None]] = {
     # embeddings is a cache (every vector is reproducible, and the calls that made
     # them stay in model_calls); its layout changed, so rebuild it empty.
     6: "DROP TABLE IF EXISTS embeddings;",
+    11: _add_body_sizes,
 }
 
 
@@ -84,6 +101,32 @@ def content_hash(raw: dict[str, Any]) -> str:
     return hashlib.sha256(canonical.encode()).hexdigest()
 
 
+# --- recorded model bodies --------------------------------------------------------
+# A model_calls body is TEXT, or a BLOB holding the zlib-compressed UTF-8 text.
+
+MIN_PACK_BYTES = 512  # shorter bodies stay text: compressing them gains nothing
+
+
+def compress_body(raw: bytes) -> bytes:
+    return zlib.compress(raw, 6)
+
+
+def pack_body(text: str | None) -> str | bytes | None:
+    """How a body is stored: compressed, unless it is short."""
+    raw = (text or "").encode()
+    return text if len(raw) < MIN_PACK_BYTES else compress_body(raw)
+
+
+def body_text(value: str | bytes | None) -> str | None:
+    """A recorded request or response body as text, whichever way it is stored. Also
+    an SQL function on every connection the app opens: `body_text(response_body)`."""
+    return zlib.decompress(value).decode() if isinstance(value, bytes) else value
+
+
+def register_functions(conn: sqlite3.Connection) -> None:
+    conn.create_function("body_text", 1, body_text, deterministic=True)
+
+
 class SyncBusy(RuntimeError):
     pass
 
@@ -105,6 +148,7 @@ def connect(
     )
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA busy_timeout = 30000")
+    register_functions(conn)
     return conn
 
 
@@ -141,7 +185,11 @@ class Store:
         current = int(row[0]) if row else 0
         for version in sorted(MIGRATIONS):
             if current < version:
-                self.conn.executescript(MIGRATIONS[version])
+                step = MIGRATIONS[version]
+                if isinstance(step, str):
+                    self.conn.executescript(step)
+                else:
+                    step(self.conn)
 
     def close(self) -> None:
         self.conn.close()

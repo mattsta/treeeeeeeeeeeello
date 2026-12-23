@@ -16,7 +16,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from . import chat, doctor
+from . import chat, doctor, storage
 from .config import AppConfig
 from .embedding import server as embed_server
 from .embedding.profiles import EmbeddingProfile, default_profile
@@ -172,7 +172,10 @@ def _core(ctx: OperationContext) -> list[Operation]:
     return found
 
 
-PROVIDERS: list[Callable[[OperationContext], list[Operation]]] = [_core]
+PROVIDERS: list[Callable[[OperationContext], list[Operation]]] = [
+    _core,
+    storage.operations,
+]
 
 
 def operations(ctx: OperationContext) -> dict[str, Operation]:

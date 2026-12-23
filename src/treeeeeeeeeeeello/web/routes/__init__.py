@@ -25,6 +25,7 @@ from . import (
     search,
     similar,
     sources,
+    storage,
     sync,
     synthetic,
 )
@@ -33,6 +34,7 @@ AREAS = (
     jobs,
     live,
     ops,
+    storage,
     sources,
     boards,
     synthetic,

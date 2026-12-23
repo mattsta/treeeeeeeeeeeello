@@ -101,6 +101,11 @@ BEGIN SELECT RAISE(ABORT, 'synthetic_definitions is append-only'); END;
 -- Every request to a model endpoint, verbatim: the full JSON body sent and the
 -- full JSON body received. Only the Authorization header is redacted. Nothing
 -- a plugin sends to a model is ever hidden.
+--
+-- A body is stored as text, or as a BLOB holding that text zlib-compressed; read it
+-- with body_text(), a function on every connection the app opens (store.py).
+-- request_bytes and response_bytes are the size of the text itself, NULL on old rows
+-- still stored as text (use octet_length then).
 CREATE TABLE IF NOT EXISTS model_calls (
     id                 INTEGER PRIMARY KEY,
     run_id             INTEGER REFERENCES plugin_runs(id),
@@ -116,7 +121,9 @@ CREATE TABLE IF NOT EXISTS model_calls (
     error              TEXT,
     duration_ms        REAL,
     prompt_tokens      INTEGER,
-    completion_tokens  INTEGER
+    completion_tokens  INTEGER,
+    request_bytes      INTEGER,
+    response_bytes     INTEGER
 );
 CREATE INDEX IF NOT EXISTS model_calls_run ON model_calls(run_id);
 
@@ -128,7 +135,29 @@ CREATE TABLE IF NOT EXISTS model_call_cards (
 );
 CREATE INDEX IF NOT EXISTS model_call_cards_card ON model_call_cards(card_id);
 
+-- Append-only, with one exception: a body may change how it is stored, never what it
+-- says. The trigger itself decodes both sides and compares every other column, so the
+-- rule holds for any code. A connection without body_text() can update nothing at all.
 CREATE TRIGGER IF NOT EXISTS model_calls_no_update BEFORE UPDATE ON model_calls
+WHEN NEW.id IS NOT OLD.id
+  OR NEW.run_id IS NOT OLD.run_id
+  OR NEW.at IS NOT OLD.at
+  OR NEW.purpose IS NOT OLD.purpose
+  OR NEW.method IS NOT OLD.method
+  OR NEW.url IS NOT OLD.url
+  OR NEW.model IS NOT OLD.model
+  OR NEW.request_headers IS NOT OLD.request_headers
+  OR NEW.status IS NOT OLD.status
+  OR NEW.error IS NOT OLD.error
+  OR NEW.duration_ms IS NOT OLD.duration_ms
+  OR NEW.prompt_tokens IS NOT OLD.prompt_tokens
+  OR NEW.completion_tokens IS NOT OLD.completion_tokens
+  OR body_text(NEW.request_body) IS NOT body_text(OLD.request_body)
+  OR body_text(NEW.response_body) IS NOT body_text(OLD.response_body)
+  OR (NEW.request_bytes IS NOT OLD.request_bytes
+      AND NEW.request_bytes IS NOT octet_length(body_text(NEW.request_body)))
+  OR (NEW.response_bytes IS NOT OLD.response_bytes
+      AND NEW.response_bytes IS NOT octet_length(body_text(NEW.response_body)))
 BEGIN SELECT RAISE(ABORT, 'model_calls is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS model_calls_no_delete BEFORE DELETE ON model_calls
 BEGIN SELECT RAISE(ABORT, 'model_calls is append-only'); END;

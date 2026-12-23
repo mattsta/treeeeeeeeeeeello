@@ -14,7 +14,6 @@ import math
 import re
 import sqlite3
 import time
-import zlib
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -23,7 +22,7 @@ from typing import Any
 import httpx
 
 from .config import ModelConfig, load_env
-from .store import utcnow
+from .store import body_text, pack_body, utcnow
 
 REDACTED = "[redacted]"
 THINK_RE = re.compile(r"<think>.*?</think>", re.DOTALL)
@@ -49,12 +48,6 @@ def cosine(a: list[float], b: list[float]) -> float:
     dot = sum(x * y for x, y in zip(a, b))
     norm = math.sqrt(sum(x * x for x in a)) * math.sqrt(sum(y * y for y in b))
     return dot / norm if norm else 0.0
-
-
-def body_text(value: str | bytes | None) -> str | None:
-    """A recorded request or response body as text. Read model_calls bodies through
-    this: a compacted store holds them zlib-compressed (as BLOBs)."""
-    return zlib.decompress(value).decode() if isinstance(value, bytes) else value
 
 
 class ModelError(RuntimeError):
@@ -134,7 +127,7 @@ class ModelClient:
         """Send one request and record it verbatim. Returns (call_id, parsed JSON)."""
         url = self._url(path)
         headers, recorded_headers = auth_headers(self.config, self.env_file)
-        body_text = json.dumps(body, ensure_ascii=False) if body is not None else ""
+        sent = json.dumps(body, ensure_ascii=False) if body is not None else ""
         started = time.perf_counter()
         status, response_text, error = None, None, None
         try:
@@ -142,7 +135,7 @@ class ModelClient:
                 timeout=self.config.timeout_s, transport=self.transport
             ) as http:
                 response = http.request(
-                    method, url, headers=headers, content=body_text.encode() or None
+                    method, url, headers=headers, content=sent.encode() or None
                 )
             status, response_text = response.status_code, response.text
             if response.status_code >= 400:
@@ -160,8 +153,9 @@ class ModelClient:
         usage = (parsed or {}).get("usage", {}) if isinstance(parsed, dict) else {}
         cur = self.conn.execute(
             "INSERT INTO model_calls (run_id, at, purpose, method, url, model, request_headers, request_body,"
-            " status, response_body, error, duration_ms, prompt_tokens, completion_tokens)"
-            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            " status, response_body, error, duration_ms, prompt_tokens, completion_tokens,"
+            " request_bytes, response_bytes)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 self.run_id,
                 utcnow(),
@@ -170,13 +164,15 @@ class ModelClient:
                 url,
                 (body or {}).get("model"),
                 json.dumps(recorded_headers),
-                body_text,
+                pack_body(sent),
                 status,
-                response_text,
+                pack_body(response_text),
                 error,
                 round(duration, 1),
                 usage.get("prompt_tokens"),
                 usage.get("completion_tokens"),
+                len(sent.encode()),
+                None if response_text is None else len(response_text.encode()),
             ),
         )
         call_id = int(cur.lastrowid or 0)
@@ -273,8 +269,9 @@ def calls(
         params.append(card_id)
     sql = (
         "SELECT m.id, m.at, m.run_id, m.purpose, m.model, m.method, m.url, m.status, m.error, m.duration_ms,"
-        " m.prompt_tokens, m.completion_tokens, length(m.request_body) AS request_bytes,"
-        " length(m.response_body) AS response_bytes,"
+        " m.prompt_tokens, m.completion_tokens,"
+        " coalesce(m.request_bytes, octet_length(m.request_body)) AS request_bytes,"
+        " coalesce(m.response_bytes, octet_length(m.response_body)) AS response_bytes,"
         " (SELECT count(*) FROM model_call_cards c WHERE c.call_id = m.id) AS cards"
         " FROM model_calls m"
         + (f" WHERE {' AND '.join(where)}" if where else "")
@@ -288,6 +285,9 @@ def call_detail(conn: sqlite3.Connection, call_id: int) -> dict[str, Any]:
     if row is None:
         raise LookupError(f"no model call {call_id}")
     detail = dict(row)
+    for body in ("request", "response"):
+        text = detail[f"{body}_body"] = body_text(detail[f"{body}_body"])
+        detail[f"{body}_bytes"] = None if text is None else len(text.encode())
     detail["cards"] = [
         dict(r)
         for r in conn.execute(

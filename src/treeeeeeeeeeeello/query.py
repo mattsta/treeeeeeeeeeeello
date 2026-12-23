@@ -27,6 +27,7 @@ def connect_readonly(db_path: Path, allow_upgrade: bool = True) -> sqlite3.Conne
         )
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     conn.row_factory = sqlite3.Row
+    store.register_functions(conn)
     return conn
 
 

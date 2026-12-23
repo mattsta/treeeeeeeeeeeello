@@ -15,6 +15,7 @@ import pytest
 from treeeeeeeeeeeello.chat import ChatError, ChatSettings
 from treeeeeeeeeeeello.config import ConfigError, ModelConfig, load_config
 from treeeeeeeeeeeello.local import LocalLayer
+from treeeeeeeeeeeello.models import call_detail
 from treeeeeeeeeeeello.plugins import cards, runner, synthetic
 from treeeeeeeeeeeello.plugins.base import PluginError
 from treeeeeeeeeeeello.plugins.categorize import FAILED
@@ -124,7 +125,8 @@ def test_labels_every_card_and_redacts_the_key(store, settings, fake) -> None:
     assert set(labels.values()) == {"infra"} and len(labels) == 7
     assert len(fake.asked) == 1
     call = store.conn.execute("SELECT * FROM model_calls").fetchone()
-    assert KEY not in "".join(str(v) for v in dict(call).values())
+    recorded = "".join(str(v) for v in call_detail(store.conn, call["id"]).values())
+    assert "fake-model" in recorded and KEY not in recorded
     assert (
         store.conn.execute("SELECT count(*) FROM model_call_cards").fetchone()[0] == 7
     )

@@ -1,0 +1,56 @@
+{% set s = size.store %}{% set b = size.bodies %}
+<div id="storage-size">
+  <section class="stats report-stats">
+    <div class="stat"><b>{{ size.total_bytes | filesizeformat }}</b><span>everything</span></div>
+    <div class="stat"><b>{{ s.file_bytes | filesizeformat }}</b><span>store file</span></div>
+    <div class="stat"><b>{{ s.wal_bytes | filesizeformat }}</b><span>write-ahead log</span></div>
+    <div class="stat"><b>{{ s.free_bytes | filesizeformat }}</b><span>free inside the store</span></div>
+  </section>
+
+  <section class="section">
+    <h2>Recorded model calls</h2>
+    <p>{{ b.calls }} calls. {{ b.uncompressed }} bodies stored as plain text ({{ b.uncompressed_bytes | filesizeformat }}),
+      {{ b.compressed }} compressed ({{ b.compressed_bytes | filesizeformat }}).</p>
+    {% if b.uncompressed %}
+    {% if read_only %}<p class="muted">Read-only mode: <code>treeeeeeeeeeeello storage compact</code> compresses them.</p>{% else %}
+    <div class="row">
+      <button class="small" hx-post="/ops/storage-compact" hx-target="#storage-action"
+              hx-confirm="Compress every recorded model request and response? Each is checked to decompress to the exact original before it is replaced.">Compress model calls</button>
+      <span class="muted small">Loses nothing; pages keep working meanwhile. Reload this page afterwards.</span>
+    </div>
+    <div id="storage-action"></div>{% endif %}
+    {% endif %}
+    {% if s.free_bytes > s.file_bytes / 10 %}
+    <p class="muted small">The store reuses its free space. To give it back to the disk, stop this server and run <code>treeeeeeeeeeeello storage vacuum</code>.</p>
+    {% endif %}
+  </section>
+
+  <div class="report-grid">
+    <section class="section">
+      <h2>Tables and indexes <span class="muted small">{{ size.method }}</span></h2>
+      <div class="table-wrap"><table class="grid small">
+        <tr><th>name</th><th>type</th><th class="num">rows</th><th class="num">size</th><th class="num">of store</th></tr>
+        {% for o in size.tables %}
+        <tr><td><code>{{ o.name }}</code></td><td>{{ o.type }}</td><td class="num">{{ o.rows }}</td><td class="num nowrap">{{ o.bytes | filesizeformat }}</td>
+          <td class="num">{{ "%.1f" | format(100 * o.bytes / (s.file_bytes or 1)) }}%</td></tr>
+        {% endfor %}
+      </table></div>
+    </section>
+    <section class="section">
+      <h2>Beside the store</h2>
+      <table class="grid small">
+        <tr><th>in the data folder</th><th class="num">files</th><th class="num">size</th></tr>
+        {% for f in size.files %}<tr><td><code>{{ f.name }}</code></td><td class="num">{{ f.files }}</td><td class="num nowrap">{{ f.bytes | filesizeformat }}</td></tr>
+        {% else %}<tr><td colspan="3" class="muted">nothing</td></tr>{% endfor %}
+      </table>
+      {% if size.models %}
+      <h2>Model files</h2>
+      <table class="grid small">
+        <tr><th>model</th><th class="num">files</th><th class="num">size</th></tr>
+        {% for m in size.models %}<tr><td>{{ m.name }} <code>{{ m.file }}</code>{% if m.missing %} <span class="badge warn">missing: {{ m.missing | join(", ") }}</span>{% endif %}</td>
+          <td class="num">{{ m.files }}</td><td class="num nowrap">{{ m.bytes | filesizeformat }}</td></tr>{% endfor %}
+      </table>
+      {% endif %}
+    </section>
+  </div>
+</div>

@@ -331,6 +331,29 @@ schema v8):
 writes every request and response verbatim to `model_calls` (Authorization
 redacted), linked to the plugin run and the cards included.
 
+**How bodies are stored** (schema v11, `storage.py`). A request or response body is
+TEXT, or a BLOB holding the same text zlib-compressed. Read one in Python with
+`models.body_text(value)` and in SQL with `body_text(column)`, a function
+registered on every connection the app opens. `request_bytes` and
+`response_bytes` hold the size of the text, so listings need not decompress
+anything.
+
+- **New calls** are compressed when recorded (bodies under 512 bytes stay text):
+  about 7 ms for a 250 kB embedding response, which shrinks to 42%.
+- **Older calls** are compressed by `storage compact`: batches of about 4 MB,
+  compressed and checked outside the write lock, each stored in its own short
+  transaction. The rows themselves say what is left to do, so an interrupted run
+  simply continues.
+- **The table stays append-only.** Its update trigger is never dropped for this.
+  It compares every other column and the decoded text of both bodies, and lets
+  an update through only if all are equal, whoever sends it. A connection
+  without `body_text` cannot update the table at all. A new column of
+  `model_calls` must be added to that trigger; a test checks each one.
+- **Measured** on 4,900 synthetic calls (1.25 GB; `STORAGE_BENCH_CALLS=4900
+  pytest -s -k large_store`): compacted to 0.53 GB in 40 s while another
+  connection wrote continuously and never waited more than 20 ms; vacuumed in
+  2 s; the size breakdown takes 0.2 s.
+
 **Topic clustering** (`plugins/topics.py`) follows BERTopic's documented
 pipeline (https://maartengr.github.io/BERTopic/algorithm/algorithm.html):
 

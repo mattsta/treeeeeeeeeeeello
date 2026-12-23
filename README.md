@@ -442,6 +442,32 @@ uv run treeeeeeeeeeeello history card <id>       # every version of an object an
 uv run treeeeeeeeeeeello rebuild                 # regenerate derived tables from the ledger
 ```
 
+## Disk space
+
+```sh
+uv run treeeeeeeeeeeello storage size            # every table, index and folder (--json, --all)
+uv run treeeeeeeeeeeello storage compact --dry-run   # what compressing recorded model calls would save
+uv run treeeeeeeeeeeello storage compact         # do it, beside a running server if you like
+uv run treeeeeeeeeeeello storage vacuum          # give the freed space back to the disk
+```
+
+Most of a large store is recorded model calls: responses full of vectors, written
+out as text. New ones are recorded compressed. `storage compact` compresses older
+ones in place, which more than halves them. Nothing is lost: each body is
+decompressed and compared with the original before it is replaced, and the
+database refuses any update that changes more than how a body is stored. You can
+interrupt it; the next run does the rest.
+
+Compacting frees space _inside_ the store file, where new data reuses it.
+`storage vacuum` rewrites the file without it. It needs free disk for two
+temporary copies, and refuses while a web server or a sync uses the store.
+
+In your own SQL, read these columns through `body_text()`, e.g.
+`sql "SELECT id FROM model_calls WHERE body_text(request_body) LIKE '%travel%'"`.
+
+The same breakdown is on **`/storage`** (linked from `/ops`), with a button to
+compact.
+
 ## Trello API introspection
 
 The Trello API reference is at https://developer.atlassian.com/cloud/trello/rest/,

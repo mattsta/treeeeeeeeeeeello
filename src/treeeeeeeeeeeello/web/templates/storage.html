@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}Storage · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <p><a href="/ops">← ops</a></p>
+  <h1>Storage <span class="muted small">what takes up disk space</span></h1>
+  <p class="muted small">CLI: <code>treeeeeeeeeeeello storage size</code>, <code>compact</code>, <code>vacuum</code>.</p>
+  <div hx-get="/storage/size?at={{ at }}" hx-trigger="load" hx-swap="outerHTML"><p class="muted">measuring…</p></div>
+</div>
+{% endblock %}
