@@ -8,7 +8,8 @@ from typing import Annotated
 import typer
 
 from .. import query
-from ..config import ConfigError
+from ..config import ConfigError, load_config
+from ..local import ensure_layer
 from ..store import SchemaOutdated
 from .common import (
     BoardOpt,
@@ -246,35 +247,25 @@ def loadtest(
     """Simulate many people on one board (live socket + HTTP) and report latency, message rates and server load."""
     from .. import loadtest as lt
 
-    if write_every and state.data_dir is None and url is None:
+    config = state.config()
+    if write_every and lt.writes_live_store(
+        config, load_config(state.config_path), url
+    ):
         fail(
-            "writes change the store: point --data-dir at a copy (e.g. data/repro), or pass --url"
+            "--write-every moves cards, and this is the store your config names: "
+            "point --data-dir at a copy (e.g. data/repro)"
         )
         return
     conn = open_readonly()
-    board_ids = (
-        query.board_scope(conn, board)
-        if board
-        else [
-            conn.execute(
-                "SELECT board_id FROM cards WHERE closed = 0 AND deleted = 0 GROUP BY board_id"
-                " ORDER BY count(*) DESC LIMIT 1"
-            ).fetchone()[0]
-        ]
-    )
-    board_id = board_ids[0]
-    cards = [
-        r[0]
-        for r in conn.execute(
-            "SELECT id FROM eff_cards WHERE board_id = ? AND is_open = 1", (board_id,)
-        )
-    ]
-    lists = [
-        r[0]
-        for r in conn.execute(
-            "SELECT id FROM lists WHERE board_id = ? AND closed = 0", (board_id,)
-        )
-    ]
+    ensure_layer(config.db_path)
+    try:
+        board_id, cards, lists = lt.target(conn, query.board_scope(conn, board))
+    except LookupError as exc:
+        fail(str(exc))
+        return
+    if write_every and not cards:
+        fail(f"board {board_id} has no open cards to move: leave out --write-every")
+        return
     with managed_server(url, owner="loadtest") as (url, pid):
         err.print(
             f"load test: {users} people on board {board_id} ({len(cards)} cards) at {url} for {seconds:.0f}s"

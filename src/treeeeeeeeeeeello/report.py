@@ -327,7 +327,8 @@ def _empty(period: str) -> Record:
 
 
 def boards(conn: sqlite3.Connection, ids: list[str]) -> list[Record]:
-    """One row per board: size, staleness, recent life."""
+    """One row per board: size, staleness, recent life. (FILTER, not sum(): cards
+    without a date count as 0, where a sum over only such cards would be NULL.)"""
     base = CARDS_SQL.format(ids=_in(ids))
     age = _age_days("e.date_last_activity")
     return query.rows(
@@ -335,9 +336,9 @@ def boards(conn: sqlite3.Connection, ids: list[str]) -> list[Record]:
         f"""
         SELECT e.board_id AS id, e.board AS name, b.short_link AS ref,
                sum(e.closed = 0) AS open, sum(e.closed = 1) AS archived,
-               sum(e.closed = 0 AND {age} >= {STALE_DAYS}) AS stale,
-               sum(e.closed = 0 AND {age} < 30) AS active_30d,
-               sum(julianday('now') - julianday(e.created_at) < 30) AS created_30d,
+               count(*) FILTER (WHERE e.closed = 0 AND {age} >= {STALE_DAYS}) AS stale,
+               count(*) FILTER (WHERE e.closed = 0 AND {age} < 30) AS active_30d,
+               count(*) FILTER (WHERE {_age_days("e.created_at")} < 30) AS created_30d,
                max(e.date_last_activity) AS last_activity
         FROM ({base}) e JOIN boards b ON b.id = e.board_id
         GROUP BY e.board_id ORDER BY open DESC""",

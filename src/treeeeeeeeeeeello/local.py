@@ -14,10 +14,11 @@ import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
 from importlib import resources
+from pathlib import Path
 from typing import Any
 
 from .refs import HEX_SUFFIX_RE
-from .store import utcnow
+from .store import connect, utcnow
 
 POS_STEP = 65536.0
 
@@ -43,6 +44,19 @@ class LocalError(ValueError):
 
 class LocalNotFound(LocalError, LookupError):
     pass
+
+
+def ensure_layer(db_path: Path) -> None:
+    """Give a store that was synced or imported but never opened for editing its
+    edit layer: readers of the effective state (the eff_* views) need it."""
+    conn = connect(db_path)
+    try:
+        if not conn.execute(
+            "SELECT 1 FROM sqlite_master WHERE name = 'local_changes'"
+        ).fetchone():
+            LocalLayer(conn)
+    finally:
+        conn.close()
 
 
 class LocalLayer:

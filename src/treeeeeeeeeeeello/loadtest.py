@@ -21,15 +21,20 @@ import asyncio
 import json
 import random
 import resource
+import sqlite3
 import statistics
 import subprocess
 import time
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 
 import httpx
 from websockets.asyncio.client import connect as ws_connect
+
+from . import procs
+from .config import AppConfig
 
 
 @dataclass
@@ -63,6 +68,49 @@ class Stats:
     pending_ops: dict[str, float] = field(
         default_factory=dict
     )  # card → POST start (monotonic)
+
+
+def writes_live_store(config: AppConfig, live: AppConfig, url: str | None) -> bool:
+    """Would the run write to the store the config names (`live`)? `config` is the
+    store chosen for this run; with a `url`, the store of the server there counts,
+    when the process registry knows that server."""
+    data_dir = config.data_dir
+    if url is not None:
+        port = httpx.URL(url).port
+        served = [p for p in procs.all_procs(kind="web") if p.port == port]
+        if not served or not served[0].data_dir:
+            return False
+        data_dir = Path(served[0].data_dir)
+    try:
+        return data_dir.samefile(live.data_dir)
+    except FileNotFoundError:
+        return data_dir.resolve() == live.data_dir.resolve()
+
+
+def target(
+    conn: sqlite3.Connection, board_ids: list[str] | None = None
+) -> tuple[str, list[str], list[str]]:
+    """(board, its open cards, its open lists): the given board, or the one with
+    the most open cards. A board without cards is still a page to load."""
+    if board_ids is None:
+        board_ids = [
+            r[0]
+            for r in conn.execute(
+                "SELECT b.id FROM boards b LEFT JOIN cards c"
+                " ON c.board_id = b.id AND c.closed = 0 AND c.deleted = 0"
+                " WHERE b.deleted = 0 GROUP BY b.id ORDER BY count(c.id) DESC LIMIT 1"
+            )
+        ]
+    if not board_ids:
+        raise LookupError("no boards in this store: sync or import some first")
+    board = board_ids[0]
+    cards = conn.execute(
+        "SELECT id FROM eff_cards WHERE board_id = ? AND is_open = 1", (board,)
+    )
+    lists = conn.execute(
+        "SELECT id FROM lists WHERE board_id = ? AND closed = 0", (board,)
+    )
+    return board, [r[0] for r in cards], [r[0] for r in lists]
 
 
 def raise_file_limit(want: int = 16384) -> None:

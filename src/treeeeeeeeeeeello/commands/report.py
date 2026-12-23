@@ -7,6 +7,7 @@ from typing import Annotated
 import typer
 
 from .. import refs
+from ..local import ensure_layer
 from .common import (
     BoardOpt,
     JsonOpt,
@@ -14,6 +15,7 @@ from .common import (
     emit,
     fail,
     open_readonly,
+    state,
 )
 
 
@@ -39,6 +41,7 @@ def report_cmd(
     from .. import report as reports
 
     conn = open_readonly()
+    ensure_layer(state.config().db_path)
     try:
         sc = reports.scope(conn, workspace, board)
         if cards:
