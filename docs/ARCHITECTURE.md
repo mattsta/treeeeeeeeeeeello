@@ -531,13 +531,31 @@ CLI: `local pending|ops|edit|add|note|revert|reset`. The web UI uses the same
 ## Web UI
 
 ```
-browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/app.py)
+browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/app.py, web/routes/)
    │  SortableJS drop → POST /c/{id}/move                    │
    │                                                          ├─ web/views.py  read models over eff_* views
    ◀── server-rendered Jinja2 partials (web/templates) ───────┤─ LocalLayer    every write → local_ops
                                                               ├─ SyncRunner    background read-only sync
                                                               └─ JobQueue      background jobs (jobs.py)
 ```
+
+**Where the code lives.**
+
+- `web/app.py` only assembles the app: startup checks, middleware, template
+  filters, the error handler, and the route areas.
+- `web/routes/<area>.py` holds one area's routes and the helpers only it uses.
+  Each module has `register(app, web)`. To add an area, write the module and
+  list it in `AREAS` in `web/routes/__init__.py`. Starlette takes the first
+  route that matches, so two routes that can match the same request belong in
+  one module, the more specific one first.
+- `web/deps.py` is what areas share: the `Web` context (config, live hub, job
+  queue, sync runner, metrics, templates, and helpers such as `render`,
+  `job_json` and `submit_build`), and `DB`, the per-request connection plus
+  `LocalLayer`.
+- `operations.py` (outside `web/`) is the registry of operator actions: health
+  checks, checkpoint, backup, rebuild, and starting or stopping embedding
+  servers. It knows nothing about FastAPI or jobs; `web/routes/ops.py` runs an
+  `Operation` as a job.
 
 **Jobs** (`jobs.py`). Heavy work never runs inside a request. Two failures
 forced this, both reproduced on a copy of a live store:
