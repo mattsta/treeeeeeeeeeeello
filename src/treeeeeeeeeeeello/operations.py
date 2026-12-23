@@ -16,13 +16,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Protocol
 
-from . import chat, doctor, storage
+from . import backups, chat, doctor, storage
 from .config import AppConfig
 from .embedding import server as embed_server
 from .embedding.profiles import EmbeddingProfile, default_profile
 from .embedding.profiles import from_config as embedding_profiles_from
 from .plugins import synthetic as plugin_synthetic
-from .store import backup_to, connect, utcnow
+from .store import connect
 
 
 class Progress(Protocol):
@@ -79,17 +79,17 @@ def _checkpoint(ctx: OperationContext, _progress: Progress) -> dict[str, Any]:
 
 
 def _backup(ctx: OperationContext) -> Operation:
-    dest = ctx.config.data_dir / "backups" / utcnow().replace(":", "")
+    name = backups.new_name()
+    dest = backups.folder(ctx.config) / name
 
     def run(ctx: OperationContext, progress: Progress) -> dict[str, Any]:
-        progress(f"copying the store and attachments to {dest}")
-        target, files = backup_to(ctx.config.db_path, ctx.config.attachments_dir, dest)
-        return {"store": str(target), "attachment_files": files}
+        made = backups.create(ctx.config, name=name, progress=progress)
+        return {"store": str(made.store), "attachment_files": made.attachments}
 
     return Operation(
         "backup",
         f"backup to {dest}",
-        "Consistent online copy of the store and attachments into data/backups/<time>",
+        "Consistent, checked online copy of the store and attachments into data/backups/<time>",
         run,
         params={"dest": str(dest)},
         label="Back up now",

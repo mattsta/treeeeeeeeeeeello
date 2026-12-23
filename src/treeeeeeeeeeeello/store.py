@@ -5,6 +5,7 @@ from __future__ import annotations
 import fcntl
 import hashlib
 import json
+import shutil
 import sqlite3
 import zlib
 from collections.abc import Callable, Iterable, Iterator
@@ -418,25 +419,52 @@ class Store:
 
 
 def backup_to(
-    db_path: Path, attachments_dir: Path | None, dest: Path
+    db_path: Path,
+    attachments_dir: Path | None,
+    dest: Path,
+    progress: Callable[..., None] = lambda *_: None,
+    source: sqlite3.Connection | None = None,
 ) -> tuple[Path, int]:
     """Consistent online copy of the store (committed WAL content included) and,
-    if given, the attachment files into `dest`. Returns (store copy, files copied)."""
-    import shutil
-
+    if given, the attachment files into `dest`. Returns (store copy, files copied).
+    `source` is a connection to copy from when the caller already has one open."""
     dest.mkdir(parents=True, exist_ok=True)
     target = dest / db_path.name
     for suffix in ("", "-wal", "-shm"):
         Path(f"{target}{suffix}").unlink(missing_ok=True)
-    src = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    progress("copying the store")
+    src = source or sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     out = sqlite3.connect(target)
     try:
         src.backup(out)
     finally:
-        src.close()
+        if source is None:
+            src.close()
         out.close()
     copied = 0
     if attachments_dir is not None and attachments_dir.exists():
-        shutil.copytree(attachments_dir, dest / "attachments", dirs_exist_ok=True)
+        total = sum(1 for p in attachments_dir.rglob("*") if p.is_file())
+        done = 0
+
+        def copy(src_file: str, dst_file: str) -> str:
+            nonlocal done
+            if done % 50 == 0:
+                progress("copying attachment files", done, total)
+            done += 1
+            try:
+                shutil.copy2(src_file, dst_file)
+            except FileNotFoundError:
+                # A sync renamed its unfinished download. Files the copied store knows
+                # about were complete before it was copied, so none of those is lost.
+                if Path(src_file).exists():
+                    raise
+            return dst_file
+
+        shutil.copytree(
+            attachments_dir,
+            dest / "attachments",
+            dirs_exist_ok=True,
+            copy_function=copy,
+        )
         copied = sum(1 for p in (dest / "attachments").rglob("*") if p.is_file())
     return target, copied
