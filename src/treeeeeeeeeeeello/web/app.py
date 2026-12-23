@@ -957,7 +957,8 @@ def create_app(
             "SELECT id, board_id, list_id, closed, pos FROM eff_cards WHERE id = ?",
             (card_id,),
         ).fetchone()
-        session = row.get("session", None)
+        # sqlite3.Row has no .get, and stores from before live boards lack the column
+        session = dict(row).get("session")
         actor = row["actor"]
         name = (
             actor.split(":", 1)[1]
