@@ -641,7 +641,8 @@ How the queue works:
   kept.
 - **Web side:**
   - JSON endpoints answer 202 `{job}` until the job is done, and the page polls
-    `/jobs/{id}.json` (`jobFetch` in app.js).
+    `/jobs/{id}.json` (`jobFetch` in app.js). `/jobs/list.json` lists them all, for
+    the `jobs` commands.
   - htmx fragments render `_job_wait.html`, which re-requests itself every
     second.
   - The top-bar badge polls `/jobs/badge`, and `/jobs` and `/jobs/{id}` show

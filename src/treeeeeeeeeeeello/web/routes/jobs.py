@@ -39,6 +39,11 @@ def register(app: FastAPI, web: Web) -> None:
             sync_running=web.syncer.status.running,
         )
 
+    @app.get("/jobs/list.json")
+    def jobs_list():
+        """Every remembered job, newest first (`jobs list` and `jobs watch` read this)."""
+        return JSONResponse([j.view() for j in web.jobs.recent()])
+
     @app.get("/jobs/{job_id}.json")
     def job_status(job_id: int):
         job = web.jobs.get(job_id)

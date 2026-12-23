@@ -195,7 +195,16 @@ stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
   cancels the job it no longer needs. Errors always appear where you are (in
   place and as a toast that stays until dismissed) with an id to find the
   traceback in the server log: the terminal running `serve`, and
-  `data/logs/server.log`.
+  `data/logs/server.log`. The same jobs from the terminal, while the server runs
+  (`--url` picks a server other than the one on this data dir):
+
+  ```sh
+  uv run treeeeeeeeeeeello jobs list
+  uv run treeeeeeeeeeeello jobs watch         # follow until done; exits 1 if a job fails
+  uv run treeeeeeeeeeeello jobs show 12       # steps, error and traceback
+  uv run treeeeeeeeeeeello jobs cancel 12
+  ```
+
 - **Eval:** blind relevance judging of every strategy's results (every model × T0, T2, T3, T5, U-mean, U-head, U-max, plus a BM25 baseline); your grades produce recall@10 / MRR / nDCG@10 per strategy. Start a run from the page (a background job) or with `treeeeeeeeeeeello eval run`; grades carry over between runs (`eval seed | run | metrics`).
 - **Models / Runs:** every model call with its inputs exactly as sent and the raw response; every plugin run with its parameters, data snapshot and per-card results. A synthetic board links to the runs behind its build, and each card panel has a "Models & embeddings" section showing what models saw of that card.
 - **Search** (top bar, or press `/`): by meaning with every embedding model side by side (similarity and "found by N/3 models" per hit, template selector, links to the recorded query calls), plus keyword search over any text, card or board ref (shortLink, id, id suffix, Trello URL), attachment file name, or comment text. An exact ref opens the card in its board; anything else lists matches. The board filter box accepts the same refs and file names.

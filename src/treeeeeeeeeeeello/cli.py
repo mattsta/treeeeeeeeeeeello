@@ -13,6 +13,7 @@ from .commands import (
     embed,
     eval,
     interchange,
+    jobs,
     local,
     models,
     ops,
@@ -74,6 +75,7 @@ for group in (
     cluster,
     interchange,
     ops,
+    jobs,
     procs,
 ):
     group.register(app)
