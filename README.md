@@ -533,13 +533,21 @@ they can be previewed and imported again.
 
 - **`treeeeeeeeeeeello doctor`** checks, and says how to fix anything off:
 
-  - config, schema, store integrity (`--deep` for a full `integrity_check`);
-  - WAL size, and the op log's append-only triggers;
-  - local patches against the op log (`local repair` rewrites them);
-  - last sync, missing attachment files, free disk;
-  - processes (unhealthy, owner gone, orphans), available memory, the chat
-    model, and embedding model files
-    and servers.
+  - setup: config, whether Trello credentials are set (never what they are), and
+    the Python and SQLite versions;
+  - store: schema, integrity, references and orphaned rows, the triggers that
+    keep history and the op log append-only, local patches against the op log
+    (`local repair` rewrites them), size, space to reclaim, WAL, and the age of
+    the newest backup;
+  - sync and files: last sync, each workspace whose last sync failed, and
+    attachment files that are missing, changed or unknown;
+  - machine: free disk, log files, processes (unhealthy, owner gone, orphans)
+    and available memory;
+  - models: the chat model, embedding model files (every part of a split one)
+    and servers, and interrupted runs.
+
+  `--deep` also reads every byte: a full `integrity_check`, attachment
+  checksums, and every recorded model call.
 
   It exits 1 if anything fails. The same checks run from `/ops`, which also
   has buttons to checkpoint the WAL, take a backup (`data/backups/<time>`),

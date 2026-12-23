@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
 from .. import attachments, query, refs
 from ..store import Store
@@ -53,12 +54,14 @@ def doctor(
     deep: Annotated[
         bool,
         typer.Option(
-            "--deep", help="Full integrity_check instead of quick_check (slower)."
+            "--deep",
+            help="Also read every byte: full integrity_check, attachment checksums, "
+            "every recorded model call (slower).",
         ),
     ] = False,
     as_json: JsonOpt = False,
 ) -> None:
-    """Check the installation: store, local edits, sync, disk, processes, models (exit 1 if anything fails)."""
+    """Check the installation: setup, store, sync, files, machine, models (exit 1 if anything fails)."""
     from .. import doctor as doc
 
     checks = doc.run(
@@ -74,10 +77,14 @@ def doctor(
             "warn": "[yellow]warn[/yellow]",
             "fail": "[red]FAIL[/red]",
         }
+        group = None
         for c in checks:
+            if c.group != group:
+                group = c.group
+                console.print(f"\n[bold]{group}[/bold]")
             console.print(
-                f"{marks[c.status]}  {c.name}: {c.detail}"
-                + (f"\n      → {c.fix}" if c.fix else "")
+                f"{marks[c.status]}  {escape(f'{c.name}: {c.detail}')}"
+                + (f"\n      → {escape(c.fix)}" if c.fix else "")
             )
         console.print(f"\noverall: {marks[worst]}")
     if worst == "fail":

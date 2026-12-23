@@ -3,6 +3,7 @@
   <p class="small">Last run {{ doctor.at | ts }}: <b class="doctor-{{ doctor.status }}">{{ doctor.status }}</b></p>
   <table class="grid small">
     {% for c in doctor.checks %}
+    {% if loop.changed(c.group) %}<tr><th colspan="3">{{ c.group }}</th></tr>{% endif %}
     <tr class="doctor-{{ c.status }}"><td><span class="badge">{{ c.status }}</span></td><td>{{ c.name }}</td>
       <td>{{ c.detail }}{% if c.fix %}<div class="muted">→ {{ c.fix }}</div>{% endif %}</td></tr>
     {% endfor %}
