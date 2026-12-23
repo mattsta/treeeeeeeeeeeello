@@ -196,4 +196,3 @@ running. The API key is never shown, only where it is read from.
 
 A `base_url` on another machine is refused unless you set
 `allow_remote = true`, because card text would leave this one.
-

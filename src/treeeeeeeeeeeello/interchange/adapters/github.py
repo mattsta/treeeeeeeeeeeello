@@ -17,7 +17,7 @@ from __future__ import annotations
 import json
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from . import Adapter, AdapterError, palette_color, slugify
 
@@ -27,7 +27,7 @@ class GitHubIssues(Adapter):
     system = "github"
     description = "GitHub issues JSON (gh issue list --json … or the REST API), one repository per file"
     input_help = "a .json file of issues"
-    options = {
+    options: ClassVar[dict[str, str]] = {
         "key": "source key (default: gh)",
         "repo": "owner/name (default: read from the issue URLs)",
         "lists": "state (default) or label:<prefix>, e.g. label:status:",

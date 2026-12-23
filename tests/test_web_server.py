@@ -187,7 +187,7 @@ def test_import_from_the_sources_page(web_server: WebServer, tmp_path: Path) -> 
     assert "Login fails on Safari" in page
     # Deep links (#list= / #card=) can name any list, archived ones included.
     lists = json.loads(
-        re.search(r'id="board-lists">(.*?)</script>', page, re.S).group(1)
+        re.search(r'id="board-lists">(.*?)</script>', page, re.DOTALL).group(1)
     )
     assert lists and all({"name", "closed"} <= set(v) for v in lists.values())
     assert 'id="focus-note"' in page

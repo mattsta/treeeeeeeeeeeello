@@ -338,9 +338,14 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
-from treeeeeeeeeeeello.interchange.adapters import Adapter, AdapterError, iso_time, palette_color, slugify
+from treeeeeeeeeeeello.interchange.adapters import (
+    Adapter,
+    AdapterError,
+    iso_time,
+    slugify,
+)
 
 
 class {cls}(Adapter):
@@ -348,7 +353,7 @@ class {cls}(Adapter):
     system = "{name}"
     description = "{title} (edit me)"
     input_help = "{input_help}"
-    options = {{"key": "source key (default: {name})"}}
+    options: ClassVar[dict[str, str]] = {{"key": "source key (default: {name})"}}
 
     def convert(self, path: Path, options: dict[str, str]) -> dict[str, Any]:
         self.check_options(options, self.options)

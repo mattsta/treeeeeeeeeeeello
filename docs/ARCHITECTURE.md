@@ -383,7 +383,7 @@ anything.
   without `body_text` cannot update the table at all. A new column of
   `model_calls` must be added to that trigger; a test checks each one.
 - **Measured** on 4,900 synthetic calls (1.25 GB; `STORAGE_BENCH_CALLS=4900
-  pytest -s -k large_store`): compacted to 0.53 GB in 40 s while another
+pytest -s -k large_store`): compacted to 0.53 GB in 40 s while another
   connection wrote continuously and never waited more than 20 ms; vacuumed in
   2 s; the size breakdown takes 0.2 s.
 

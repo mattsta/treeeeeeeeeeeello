@@ -18,7 +18,7 @@ Never develop against your real store. `backup data/sandbox` makes a realistic c
 ```sh
 uv run pytest                                # everything
 uv run pytest tests/test_live.py             # one area
-ruff check src tests && ruff format src tests
+uv run ruff check --fix && uv run ruff format
 uv run treeeeeeeeeeeello reference --write   # after changing a command or a route
 uv run treeeeeeeeeeeello smoke               # open every kind of page of a real store
 ```
@@ -35,14 +35,14 @@ in `tests/test_closed_boards.py`, `tests/test_categorize.py` and
 
 ## Layout
 
-| Where                | What                                                                       |
-| -------------------- | -------------------------------------------------------------------------- |
-| `commands/`          | the command line, one module per group; no logic of its own                |
-| `web/routes/`        | the web UI, one module per area; no logic of its own                       |
-| `web/templates/`, `web/static/` | pages, and the little JavaScript they need                      |
-| `operations.py`      | operator actions, shared by `/ops` and `ops run`                           |
-| the other modules    | what both sides call                                                       |
-| `plugins/`, `embedding/`, `interchange/` | analysis, local models, other systems                  |
+| Where                                    | What                                                        |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| `commands/`                              | the command line, one module per group; no logic of its own |
+| `web/routes/`                            | the web UI, one module per area; no logic of its own        |
+| `web/templates/`, `web/static/`          | pages, and the little JavaScript they need                  |
+| `operations.py`                          | operator actions, shared by `/ops` and `ops run`            |
+| the other modules                        | what both sides call                                        |
+| `plugins/`, `embedding/`, `interchange/` | analysis, local models, other systems                       |
 
 ## Adding things
 
@@ -58,7 +58,9 @@ from `commands/common.py`.
 becomes its description in the reference. Anything slower than a moment runs as a job:
 
 ```python
-job = web.jobs.submit("compute", f"tidy|{web.snapshot(ctx.conn)}", "tidy the cards", work)
+job = web.jobs.submit(
+    "compute", f"tidy|{web.snapshot(ctx.conn)}", "tidy the cards", work
+)
 return web.job_partial(request, job, "_tidy.html")
 ```
 

@@ -289,7 +289,7 @@ class Scheduler:
             try:
                 self.tick()
                 self._complaint = None
-            except Exception as exc:  # noqa: BLE001 — a bad moment must not end the schedule
+            except Exception as exc:
                 if str(exc) != self._complaint:
                     log.exception("the schedule could not be checked; trying again")
                 self._complaint = str(exc)

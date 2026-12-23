@@ -80,8 +80,21 @@ def routes() -> Iterator[tuple[str, str, str, str]]:
                     yield file.stem, method, d.args[0].value, " ".join(text.split())
 
 
-def _cell(text: str) -> str:
-    return re.sub(r"(?<!\\)\|", r"\\|", text)
+def _escape(text: str) -> str:
+    """Text as a Markdown formatter leaves it, so formatting the file changes nothing."""
+    return re.sub(r"(?<!\\)(\*)(?![^`]*`(?:[^`]*`[^`]*`)*[^`]*$)", r"\\\1", text)
+
+
+def _table(rows: list[tuple[str, ...]]) -> str:
+    """An aligned Markdown table; the first row is the heading."""
+    rows = [tuple(re.sub(r"(?<!\\)\|", r"\\|", c) for c in row) for row in rows]
+    widths = [max(3, *(len(r[i]) for r in rows)) for i in range(len(rows[0]))]
+    lines = [
+        "| " + " | ".join(c.ljust(w) for c, w in zip(row, widths)) + " |"
+        for row in rows
+    ]
+    lines.insert(1, "| " + " | ".join("-" * w for w in widths) + " |")
+    return "\n".join(lines)
 
 
 def build() -> str:
@@ -104,13 +117,17 @@ def build() -> str:
         out.append(f"{level} `{' '.join(path)}`\n\n{text}\n\n`{usage}`\n")
         rows = [(a, b) for a, b in rows if b or a.startswith("-")]
         if rows:
-            out.append("\n".join(f"- `{a}`" + (f": {b}" if b else "") for a, b in rows))
+            out.append(
+                "\n".join(
+                    f"- `{a}`" + (f": {_escape(b)}" if b else "") for a, b in rows
+                )
+            )
             out.append("")
     out.append("## Web addresses\n")
-    area = None
+    areas: dict[str, list[tuple[str, ...]]] = {}
     for name, method, path, text in routes():
-        if name != area:
-            area = name
-            out.append(f"\n### {name}\n\n| | Address | What it does |\n|---|---|---|")
-        out.append(f"| {method} | `{_cell(path)}` | {_cell(text)} |")
+        table = areas.setdefault(name, [("", "Address", "What it does")])
+        table.append((method, f"`{path}`", _escape(text)))
+    for name, table in areas.items():
+        out.append(f"### {name}\n\n{_table(table)}\n")
     return "\n".join(out).rstrip() + "\n"

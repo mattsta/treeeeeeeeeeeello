@@ -1037,7 +1037,7 @@ Check a document against the schema and its references (exit 1 on errors).
 
 `treeeeeeeeeeeello interchange validate PATH`
 
-- `PATH`: A TIX document (*.tix.json).
+- `PATH`: A TIX document (\*.tix.json).
 - `--json`: Emit JSON instead of a table.
 
 #### `interchange import`
@@ -1205,246 +1205,245 @@ Available memory and every model server on this machine, as the memory guard see
 
 ## Web addresses
 
-
 ### attachments
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/attachments` | Every uploaded attachment and whether its file is stored here. |
-| GET | `/a/{attachment_id}` | The attachment viewer: a dialog over the board, or a full page. |
+|     | Address                  | What it does                                                                  |
+| --- | ------------------------ | ----------------------------------------------------------------------------- |
+| GET | `/attachments`           | Every uploaded attachment and whether its file is stored here.                |
+| GET | `/a/{attachment_id}`     | The attachment viewer: a dialog over the board, or a full page.               |
 | GET | `/a/{attachment_id}/raw` | The stored file itself; types that could run script are served as plain text. |
-| GET | `/a/{attachment_id}/run` | Sandboxed live preview of a .tsx/.jsx attachment (see web/runner.py). |
-| GET | `/assets/highlight.css` | Colours for highlighted code, light and dark. |
+| GET | `/a/{attachment_id}/run` | Sandboxed live preview of a .tsx/.jsx attachment (see web/runner.py).         |
+| GET | `/assets/highlight.css`  | Colours for highlighted code, light and dark.                                 |
 
 ### audit
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/audit` | `run` chooses whose API calls to list (default: the latest run's). |
-| POST | `/ops/{op_id}/revert` | Undo one local edit, by adding a revert to the op log. |
-| GET | `/audit/patches` | Whether the local patches agree with the op log. |
-| POST | `/audit/repair` | What `local repair` does. |
-| GET | `/local/badge` | The number of pending local changes, for the top bar. |
+|      | Address               | What it does                                                       |
+| ---- | --------------------- | ------------------------------------------------------------------ |
+| GET  | `/audit`              | `run` chooses whose API calls to list (default: the latest run's). |
+| POST | `/ops/{op_id}/revert` | Undo one local edit, by adding a revert to the op log.             |
+| GET  | `/audit/patches`      | Whether the local patches agree with the op log.                   |
+| POST | `/audit/repair`       | What `local repair` does.                                          |
+| GET  | `/local/badge`        | The number of pending local changes, for the top bar.              |
 
 ### backups
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/backups` | Every backup, and what the schedule ran last and runs next. |
-| POST | `/backups` | Make a backup now, as a job. |
-| POST | `/backups/prune` | Delete old scheduled backups: only those the user was shown. |
-| POST | `/backups/{name}/verify` | Check one backup against its manifest, as a job. |
-| GET | `/backups/{name}/restore` | Only the commands: a server cannot replace the store it holds open. |
+|      | Address                   | What it does                                                        |
+| ---- | ------------------------- | ------------------------------------------------------------------- |
+| GET  | `/backups`                | Every backup, and what the schedule ran last and runs next.         |
+| POST | `/backups`                | Make a backup now, as a job.                                        |
+| POST | `/backups/prune`          | Delete old scheduled backups: only those the user was shown.        |
+| POST | `/backups/{name}/verify`  | Check one backup against its manifest, as a job.                    |
+| GET  | `/backups/{name}/restore` | Only the commands: a server cannot replace the store it holds open. |
 
 ### boards
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/` | The home page: synthetic boards, then every open board by workspace. |
-| GET | `/b/{board_id}` | One board as columns of cards. |
-| GET | `/b/{board_id}/columns` | The columns alone, filtered by text, label, member and status. |
+|     | Address                 | What it does                                                         |
+| --- | ----------------------- | -------------------------------------------------------------------- |
+| GET | `/`                     | The home page: synthetic boards, then every open board by workspace. |
+| GET | `/b/{board_id}`         | One board as columns of cards.                                       |
+| GET | `/b/{board_id}/columns` | The columns alone, filtered by text, label, member and status.       |
 
 ### bulk
 
-| | Address | What it does |
-|---|---|---|
-| POST | `/cards/bulk` | One step applied to many cards: one op per card (each broadcast live, each revertible), lease-checked per card. Cards that can't take the step are skipped with the reason; the op ids come back for Undo. |
-| POST | `/cards/bulk/undo` | Revert the ops of one bulk step (newest first); already-reverted ones are skipped. |
-| GET | `/cards/lists.json` | Where selected cards can be moved: the lists of their board, if they share one. |
+|      | Address             | What it does                                                                                                                                                                                               |
+| ---- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST | `/cards/bulk`       | One step applied to many cards: one op per card (each broadcast live, each revertible), lease-checked per card. Cards that can't take the step are skipped with the reason; the op ids come back for Undo. |
+| POST | `/cards/bulk/undo`  | Revert the ops of one bulk step (newest first); already-reverted ones are skipped.                                                                                                                         |
+| GET  | `/cards/lists.json` | Where selected cards can be moved: the lists of their board, if they share one.                                                                                                                            |
 
 ### cards
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/c/{card_id}` | The card panel: everything known about one card. |
-| POST | `/c/{card_id}/edit` | Change a card's name or description locally. |
-| POST | `/c/{card_id}/archive` | Archive or unarchive a card locally. |
-| POST | `/c/{card_id}/move-to` | Panel move: to the bottom of another list. |
-| POST | `/c/{card_id}/move` | Place a card between two others, as a drag does. |
-| POST | `/c/{card_id}/note` | Add a local note to a card. |
-| POST | `/c/{card_id}/reset` | Undo every local edit on a card. |
-| POST | `/check/{item_id}/toggle` | Tick or untick a checklist item locally. |
-| POST | `/l/{list_id}/cards` | Create a card that exists only here. |
+|      | Address                   | What it does                                     |
+| ---- | ------------------------- | ------------------------------------------------ |
+| GET  | `/c/{card_id}`            | The card panel: everything known about one card. |
+| POST | `/c/{card_id}/edit`       | Change a card's name or description locally.     |
+| POST | `/c/{card_id}/archive`    | Archive or unarchive a card locally.             |
+| POST | `/c/{card_id}/move-to`    | Panel move: to the bottom of another list.       |
+| POST | `/c/{card_id}/move`       | Place a card between two others, as a drag does. |
+| POST | `/c/{card_id}/note`       | Add a local note to a card.                      |
+| POST | `/c/{card_id}/reset`      | Undo every local edit on a card.                 |
+| POST | `/check/{item_id}/toggle` | Tick or untick a checklist item locally.         |
+| POST | `/l/{list_id}/cards`      | Create a card that exists only here.             |
 
 ### evaluation
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/eval` | Retrieval evaluation: queries, grading progress, and metrics per strategy. |
-| POST | `/eval/run` | A new eval run as a background job; the page reloads when it finishes. |
-| GET | `/eval/{query_id}` | Grade one query's pooled results, blind. |
-| GET | `/eval/{query_id}/metrics` | How every strategy did on one query. Names strategies, so it is a page of its own and never part of grading. |
-| POST | `/eval/{query_id}/judge` | Record a grade (0, 1 or 2) for one card. |
-| POST | `/eval/seed` | Add the starter queries to a store that has none. |
-| POST | `/eval/queries` | Add a query. |
-| POST | `/eval/{query_id}/retire` | Leave a query out of new runs, grading and metrics, or use it again. |
+|      | Address                    | What it does                                                                                                 |
+| ---- | -------------------------- | ------------------------------------------------------------------------------------------------------------ |
+| GET  | `/eval`                    | Retrieval evaluation: queries, grading progress, and metrics per strategy.                                   |
+| POST | `/eval/run`                | A new eval run as a background job; the page reloads when it finishes.                                       |
+| GET  | `/eval/{query_id}`         | Grade one query's pooled results, blind.                                                                     |
+| GET  | `/eval/{query_id}/metrics` | How every strategy did on one query. Names strategies, so it is a page of its own and never part of grading. |
+| POST | `/eval/{query_id}/judge`   | Record a grade (0, 1 or 2) for one card.                                                                     |
+| POST | `/eval/seed`               | Add the starter queries to a store that has none.                                                            |
+| POST | `/eval/queries`            | Add a query.                                                                                                 |
+| POST | `/eval/{query_id}/retire`  | Leave a query out of new runs, grading and metrics, or use it again.                                         |
 
 ### explore
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/explore` | The cluster explorer: a map of cards by meaning, and each cluster's members. |
-| POST | `/explore/board` | Turn the explorer's current view into a synthetic board and open it. live: a board defined by these parameters (re-clusters as cards change); snapshot: the current readout frozen (each card pinned to its cluster). |
-| GET | `/explore/data.json` | Map points and clusters for one set of settings (202 while the job runs). |
-| GET | `/explore/compare.json` | The same cards clustered by every model, and how far the models agree. |
-| POST | `/explore/sweep` | Run `cluster sweep` for one profile as a job (recorded in cluster_sweeps). |
-| GET | `/explore/sweeps.json` | Recorded parameter sweeps (`cluster sweep`), newest per profile × template × scope. |
+|      | Address                 | What it does                                                                                                                                                                                                          |
+| ---- | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/explore`              | The cluster explorer: a map of cards by meaning, and each cluster's members.                                                                                                                                          |
+| POST | `/explore/board`        | Turn the explorer's current view into a synthetic board and open it. live: a board defined by these parameters (re-clusters as cards change); snapshot: the current readout frozen (each card pinned to its cluster). |
+| GET  | `/explore/data.json`    | Map points and clusters for one set of settings (202 while the job runs).                                                                                                                                             |
+| GET  | `/explore/compare.json` | The same cards clustered by every model, and how far the models agree.                                                                                                                                                |
+| POST | `/explore/sweep`        | Run `cluster sweep` for one profile as a job (recorded in cluster_sweeps).                                                                                                                                            |
+| GET  | `/explore/sweeps.json`  | Recorded parameter sweeps (`cluster sweep`), newest per profile × template × scope.                                                                                                                                   |
 
 ### exports
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/exports` | Kept exports, and what can be exported. |
-| POST | `/exports` | `what` is "store", "board:<id>" or "workspace:<id>". |
-| GET | `/exports/jobs/{job_id}` | Progress of an export being built. |
-| GET | `/exports/{export_id}/file` | Download a finished export. |
-| POST | `/exports/{export_id}/delete` | Delete a kept export. |
+|      | Address                       | What it does                                         |
+| ---- | ----------------------------- | ---------------------------------------------------- |
+| GET  | `/exports`                    | Kept exports, and what can be exported.              |
+| POST | `/exports`                    | `what` is "store", "board:<id>" or "workspace:<id>". |
+| GET  | `/exports/jobs/{job_id}`      | Progress of an export being built.                   |
+| GET  | `/exports/{export_id}/file`   | Download a finished export.                          |
+| POST | `/exports/{export_id}/delete` | Delete a kept export.                                |
 
 ### history
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/changes` | What syncs and imports recorded lately, by kind, board or run. |
-| GET | `/history/version/{seq}/raw` | The JSON of one version, loaded when it is asked for. |
+|     | Address                            | What it does                                                     |
+| --- | ---------------------------------- | ---------------------------------------------------------------- |
+| GET | `/changes`                         | What syncs and imports recorded lately, by kind, board or run.   |
+| GET | `/history/version/{seq}/raw`       | The JSON of one version, loaded when it is asked for.            |
 | GET | `/history/{kind}/{object_id:path}` | Every version of one object, with what changed; compare any two. |
 
 ### jobs
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/jobs` | Every recent job, and the processes this project started. |
-| GET | `/jobs/badge` | Running and failed jobs, for the top bar. |
-| GET | `/jobs/list.json` | Every remembered job, newest first (`jobs list` and `jobs watch` read this). |
-| GET | `/jobs/{job_id}.json` | One job's state, and its result once done. |
-| POST | `/jobs/{job_id}/cancel` | Cancel a job: at once if queued, at its next step if running. |
-| GET | `/jobs/{job_id}/progress` | Self-refreshing progress fragment; with ?reload=1 the page reloads when the job is done. |
-| GET | `/jobs/{job_id}` | One job with every step, its timing, and the traceback if it failed. |
+|      | Address                   | What it does                                                                             |
+| ---- | ------------------------- | ---------------------------------------------------------------------------------------- |
+| GET  | `/jobs`                   | Every recent job, and the processes this project started.                                |
+| GET  | `/jobs/badge`             | Running and failed jobs, for the top bar.                                                |
+| GET  | `/jobs/list.json`         | Every remembered job, newest first (`jobs list` and `jobs watch` read this).             |
+| GET  | `/jobs/{job_id}.json`     | One job's state, and its result once done.                                               |
+| POST | `/jobs/{job_id}/cancel`   | Cancel a job: at once if queued, at its next step if running.                            |
+| GET  | `/jobs/{job_id}/progress` | Self-refreshing progress fragment; with ?reload=1 the page reloads when the job is done. |
+| GET  | `/jobs/{job_id}`          | One job with every step, its timing, and the traceback if it failed.                     |
 
 ### live
 
-| | Address | What it does |
-|---|---|---|
-| WEBSOCKET | `/live` | Presence, field leases, drags, cursors and committed changes (LIVE.md). |
-| GET | `/live/status.json` | Who is connected, to which rooms, holding which leases. |
+|           | Address             | What it does                                                            |
+| --------- | ------------------- | ----------------------------------------------------------------------- |
+| WEBSOCKET | `/live`             | Presence, field leases, drags, cursors and committed changes (LIVE.md). |
+| GET       | `/live/status.json` | Who is connected, to which rooms, holding which leases.                 |
 
 ### models
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/models` | Every recorded model call. |
-| POST | `/models/verify` | Check every stored vector against the recorded responses, as a job. |
-| GET | `/models/embeddings` | Embedding models, their coverage and audits, the chat model, and memory. |
-| GET | `/models/embeddings/coverage` | How many cards have current vectors (a job: it reads every card's text). |
-| GET | `/models/chat` | The chat model and the memory guard. Its own fragment, because it asks the configured server for its model names (at most chat.STATUS_TIMEOUT_S). |
-| POST | `/models/actions/{name}` | Start or stop an embedding server, or test the chat model: an operator action, run from here so that this page shows its result. |
-| POST | `/models/embeddings/embed` | Embed the open cards whose current text has no vector yet. |
-| POST | `/models/embeddings/audit` | Check a model's prompts and vectors against its reference, as a job. |
-| POST | `/models/embeddings/lengths` | How many real texts exceed each model's context, as a job. |
-| POST | `/models/embeddings/reference` | The published config of a configured profile's reference model. |
-| GET | `/models/{call_id}` | One model call exactly as sent and received. |
-| POST | `/models/{call_id}/replay` | Send the call again (its server is started if needed, after the memory guard). |
-| GET | `/c/{card_id}/models` | What models saw of one card, for the card panel. |
-| GET | `/c/{card_id}/embedding-text` | Exactly what one model is sent for a card: each template and each sub-document, with the model's own prompt in front. |
-| GET | `/runs` | Every plugin run. |
-| GET | `/runs/{run_id}` | One plugin run: parameters, the data it saw, results per card, its model calls. |
+|      | Address                        | What it does                                                                                                                                      |
+| ---- | ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/models`                      | Every recorded model call.                                                                                                                        |
+| POST | `/models/verify`               | Check every stored vector against the recorded responses, as a job.                                                                               |
+| GET  | `/models/embeddings`           | Embedding models, their coverage and audits, the chat model, and memory.                                                                          |
+| GET  | `/models/embeddings/coverage`  | How many cards have current vectors (a job: it reads every card's text).                                                                          |
+| GET  | `/models/chat`                 | The chat model and the memory guard. Its own fragment, because it asks the configured server for its model names (at most chat.STATUS_TIMEOUT_S). |
+| POST | `/models/actions/{name}`       | Start or stop an embedding server, or test the chat model: an operator action, run from here so that this page shows its result.                  |
+| POST | `/models/embeddings/embed`     | Embed the open cards whose current text has no vector yet.                                                                                        |
+| POST | `/models/embeddings/audit`     | Check a model's prompts and vectors against its reference, as a job.                                                                              |
+| POST | `/models/embeddings/lengths`   | How many real texts exceed each model's context, as a job.                                                                                        |
+| POST | `/models/embeddings/reference` | The published config of a configured profile's reference model.                                                                                   |
+| GET  | `/models/{call_id}`            | One model call exactly as sent and received.                                                                                                      |
+| POST | `/models/{call_id}/replay`     | Send the call again (its server is started if needed, after the memory guard).                                                                    |
+| GET  | `/c/{card_id}/models`          | What models saw of one card, for the card panel.                                                                                                  |
+| GET  | `/c/{card_id}/embedding-text`  | Exactly what one model is sent for a card: each template and each sub-document, with the model's own prompt in front.                             |
+| GET  | `/runs`                        | Every plugin run.                                                                                                                                 |
+| GET  | `/runs/{run_id}`               | One plugin run: parameters, the data it saw, results per card, its model calls.                                                                   |
 
 ### ops
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/debug/threads` | Every thread's current stack, grouped by identical stacks (most common first): what the server is busy with right now. |
-| GET | `/ops` | What the server is doing now, and the operator actions. |
-| POST | `/ops/{action}` | Run one operator action as a job (the same ones as `ops run`). |
-| GET | `/ops/doctor` | The last health checks run from the web. |
-| GET | `/ops.json` | The figures of /ops as JSON. |
-| GET | `/metrics` | The figures of /ops for Prometheus. |
-| GET | `/procs` | The table; with ?job= also the progress or error of that stop request. |
-| POST | `/procs/{name}/stop` | Stop one process this project started. |
-| POST | `/procs/stop` | Stop everything one owner started, everything whose owner is gone, or the orphans. Never this server itself. |
-| GET | `/procs/{name}/logs` | The end of a registered process's log. The file is the one its registry record names; nothing in the request can point elsewhere. |
-| GET | `/healthz` | Answers 200 while the server is up. |
+|      | Address              | What it does                                                                                                                      |
+| ---- | -------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/debug/threads`     | Every thread's current stack, grouped by identical stacks (most common first): what the server is busy with right now.            |
+| GET  | `/ops`               | What the server is doing now, and the operator actions.                                                                           |
+| POST | `/ops/{action}`      | Run one operator action as a job (the same ones as `ops run`).                                                                    |
+| GET  | `/ops/doctor`        | The last health checks run from the web.                                                                                          |
+| GET  | `/ops.json`          | The figures of /ops as JSON.                                                                                                      |
+| GET  | `/metrics`           | The figures of /ops for Prometheus.                                                                                               |
+| GET  | `/procs`             | The table; with ?job= also the progress or error of that stop request.                                                            |
+| POST | `/procs/{name}/stop` | Stop one process this project started.                                                                                            |
+| POST | `/procs/stop`        | Stop everything one owner started, everything whose owner is gone, or the orphans. Never this server itself.                      |
+| GET  | `/procs/{name}/logs` | The end of a registered process's log. The file is the one its registry record names; nothing in the request can point elsewhere. |
+| GET  | `/healthz`           | Answers 200 while the server is up.                                                                                               |
 
 ### plugins
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/plugins` | Every plugin with its parameters, and a form to run it. |
-| POST | `/plugins/{name}/run` | Run a plugin as a job, then open the recorded run. Mistakes in the parameters are answered here, before anything is queued. |
-| GET | `/plugins/jobs/{job_id}` | Progress of a run started here; opens the run's page when it is done. |
+|      | Address                  | What it does                                                                                                                |
+| ---- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/plugins`               | Every plugin with its parameters, and a form to run it.                                                                     |
+| POST | `/plugins/{name}/run`    | Run a plugin as a job, then open the recorded run. Mistakes in the parameters are answered here, before anything is queued. |
+| GET  | `/plugins/jobs/{job_id}` | Progress of a run started here; opens the run's page when it is done.                                                       |
 
 ### reports
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/report` | The report for everything, one workspace, one board, or closed boards. |
-| GET | `/report/cards` | The cards behind one number of the report. |
-| GET | `/report/cards.csv` | The same cards as CSV. |
+|     | Address             | What it does                                                           |
+| --- | ------------------- | ---------------------------------------------------------------------- |
+| GET | `/report`           | The report for everything, one workspace, one board, or closed boards. |
+| GET | `/report/cards`     | The cards behind one number of the report.                             |
+| GET | `/report/cards.csv` | The same cards as CSV.                                                 |
 
 ### search
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/r/{ref}` | Jump to a board or card by any ref form (shortLink, URL, name, id suffix). |
-| GET | `/search` | Global search: an exact ref jumps straight there; anything else lists matches. |
-| GET | `/search/semantic` | Semantic results from every embedding profile, side by side (lazy-loaded). |
+|     | Address            | What it does                                                                   |
+| --- | ------------------ | ------------------------------------------------------------------------------ |
+| GET | `/r/{ref}`         | Jump to a board or card by any ref form (shortLink, URL, name, id suffix).     |
+| GET | `/search`          | Global search: an exact ref jumps straight there; anything else lists matches. |
+| GET | `/search/semantic` | Semantic results from every embedding profile, side by side (lazy-loaded).     |
 
 ### similar
 
-| | Address | What it does |
-|---|---|---|
+|     | Address                | What it does                                                                                                                                                                                                                                                                |
+| --- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | GET | `/c/{card_id}/similar` | Similar cards, remembered per card: opening a panel shows the last result at once (with its age) unless the card's own text changed or it is older than SIMILAR_TTL_S. Only then (or on Refresh) are the models asked again, so opening panels never floods the model lane. |
 
 ### sources
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/sources` | Where boards come from, importing a file, and the adapters. |
-| POST | `/sources/upload` | Keep the file, then preview what importing it would do (a job). |
-| GET | `/sources/preview/{upload_id}` | A dry run of importing an upload: what would be added, changed, removed. |
-| POST | `/sources/import/{upload_id}` | Import an upload (again): one audited run, under the sync lock. |
-| GET | `/sources/imported/{job_id}` | The result of an import. |
-| POST | `/sources/check` | Run the conformance check on a sample, as a job. The sample is only read: it is converted and imported in a throwaway folder, never into the store. |
-| GET | `/sources/checked/{job_id}` | The result of an adapter check. |
+|      | Address                        | What it does                                                                                                                                        |
+| ---- | ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/sources`                     | Where boards come from, importing a file, and the adapters.                                                                                         |
+| POST | `/sources/upload`              | Keep the file, then preview what importing it would do (a job).                                                                                     |
+| GET  | `/sources/preview/{upload_id}` | A dry run of importing an upload: what would be added, changed, removed.                                                                            |
+| POST | `/sources/import/{upload_id}`  | Import an upload (again): one audited run, under the sync lock.                                                                                     |
+| GET  | `/sources/imported/{job_id}`   | The result of an import.                                                                                                                            |
+| POST | `/sources/check`               | Run the conformance check on a sample, as a job. The sample is only read: it is converted and imported in a throwaway folder, never into the store. |
+| GET  | `/sources/checked/{job_id}`    | The result of an adapter check.                                                                                                                     |
 
 ### spec
 
-| | Address | What it does |
-|---|---|---|
+|     | Address | What it does                      |
+| --- | ------- | --------------------------------- |
 | GET | `/spec` | The saved Trello API description. |
 
 ### storage
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/storage` | Each visit measures anew: `at` tells its polls from another visit's. |
-| GET | `/storage/size` | The size of every table, index and folder, measured as a job. |
+|     | Address         | What it does                                                         |
+| --- | --------------- | -------------------------------------------------------------------- |
+| GET | `/storage`      | Each visit measures anew: `at` tells its polls from another visit's. |
+| GET | `/storage/size` | The size of every table, index and folder, measured as a job.        |
 
 ### sync
 
-| | Address | What it does |
-|---|---|---|
-| POST | `/sync` | Start a sync of every configured workspace. |
-| GET | `/sync/status` | How the current or last sync is doing. |
-| GET | `/schedule.json` | Last and next automatic sync and backup, and the last failure of each. |
-| GET | `/schedule/badge` | A warning in the top bar while an automatic sync or backup keeps failing. |
+|      | Address           | What it does                                                              |
+| ---- | ----------------- | ------------------------------------------------------------------------- |
+| POST | `/sync`           | Start a sync of every configured workspace.                               |
+| GET  | `/sync/status`    | How the current or last sync is doing.                                    |
+| GET  | `/schedule.json`  | Last and next automatic sync and backup, and the last failure of each.    |
+| GET  | `/schedule/badge` | A warning in the top bar while an automatic sync or backup keeps failing. |
 
 ### synthetic
 
-| | Address | What it does |
-|---|---|---|
-| GET | `/synthetic` | Every synthetic board, the retired ones apart. |
-| GET | `/synthetic/new` | Write a new synthetic board. |
-| GET | `/s/{name}/edit` | Edit a synthetic board's definition. |
-| POST | `/synthetic` | Validate and store a definition; errors re-render the editor inline. |
-| GET | `/s/{name}` | Opening a synthetic board rebuilds it first if its definition or the boards changed since the last build (lazy; read-only mode never writes). |
-| POST | `/s/{name}/build` | Rebuild a synthetic board now, as a job. |
-| POST | `/s/{name}/pin` | Pin a card to a column of a rule-defined board; without `to`, unpin it. |
-| POST | `/s/{name}/curate` | One curation step (rename, merge, split, move) = a new definition version. Moves keep the page as it is (the tile already moved); the others reload it. |
-| POST | `/s/{name}/restore/{definition_id}` | Make an earlier version of a board current again. |
-| GET | `/s/{name}/history` | A snapshot board's curation steps, in words. |
-| GET | `/s/{name}/compare` | A snapshot against the cards as they are now. |
-| POST | `/s/{name}/compare/embed` | Compute the missing vectors of cards new since the snapshot (a visible job). |
-| GET | `/s/{name}/versions` | Every version in words, and the difference between two of them. |
-| POST | `/s/{name}/retire` | Hide a board from every list, or bring it back; nothing is deleted. |
-| GET | `/s/{name}/pins` | Every pin of a board, including those the board itself can't show. |
-| POST | `/s/{name}/unpin` | Take the pins of `card`s off, or with `every` all of them. |
+|      | Address                             | What it does                                                                                                                                            |
+| ---- | ----------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| GET  | `/synthetic`                        | Every synthetic board, the retired ones apart.                                                                                                          |
+| GET  | `/synthetic/new`                    | Write a new synthetic board.                                                                                                                            |
+| GET  | `/s/{name}/edit`                    | Edit a synthetic board's definition.                                                                                                                    |
+| POST | `/synthetic`                        | Validate and store a definition; errors re-render the editor inline.                                                                                    |
+| GET  | `/s/{name}`                         | Opening a synthetic board rebuilds it first if its definition or the boards changed since the last build (lazy; read-only mode never writes).           |
+| POST | `/s/{name}/build`                   | Rebuild a synthetic board now, as a job.                                                                                                                |
+| POST | `/s/{name}/pin`                     | Pin a card to a column of a rule-defined board; without `to`, unpin it.                                                                                 |
+| POST | `/s/{name}/curate`                  | One curation step (rename, merge, split, move) = a new definition version. Moves keep the page as it is (the tile already moved); the others reload it. |
+| POST | `/s/{name}/restore/{definition_id}` | Make an earlier version of a board current again.                                                                                                       |
+| GET  | `/s/{name}/history`                 | A snapshot board's curation steps, in words.                                                                                                            |
+| GET  | `/s/{name}/compare`                 | A snapshot against the cards as they are now.                                                                                                           |
+| POST | `/s/{name}/compare/embed`           | Compute the missing vectors of cards new since the snapshot (a visible job).                                                                            |
+| GET  | `/s/{name}/versions`                | Every version in words, and the difference between two of them.                                                                                         |
+| POST | `/s/{name}/retire`                  | Hide a board from every list, or bring it back; nothing is deleted.                                                                                     |
+| GET  | `/s/{name}/pins`                    | Every pin of a board, including those the board itself can't show.                                                                                      |
+| POST | `/s/{name}/unpin`                   | Take the pins of `card`s off, or with `every` all of them.                                                                                              |

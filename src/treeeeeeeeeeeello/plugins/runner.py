@@ -15,8 +15,8 @@ from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from .base import Plugin, PluginContext, PluginError, Result, check_params
 from .builtin import BUILTINS
-from .categorize import LlmCategorizer
 from .cards import input_snapshot
+from .categorize import LlmCategorizer
 from .model_plugins import MODEL_PLUGINS
 from .vectors import Embedder
 

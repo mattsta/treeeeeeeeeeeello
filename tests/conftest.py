@@ -83,6 +83,7 @@ def cli(*args: str, config: Path, data_dir: Path) -> subprocess.CompletedProcess
             *args,
         ],
         capture_output=True,
+        check=False,
         text=True,
         timeout=120,
     )

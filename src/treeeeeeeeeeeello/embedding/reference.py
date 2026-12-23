@@ -65,6 +65,7 @@ def encode(
         command,
         input=json.dumps(request),
         capture_output=True,
+        check=False,
         text=True,
         timeout=timeout_s,
     )

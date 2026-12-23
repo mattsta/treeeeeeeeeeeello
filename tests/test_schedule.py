@@ -9,6 +9,7 @@ import time
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
+from typing import ClassVar
 
 import httpx
 import pytest
@@ -159,9 +160,9 @@ def test_a_broken_state_file_is_ignored(config) -> None:
 class FakeSync:
     """Stands in for WorkspaceSync: records a run, like the real one, without Trello."""
 
-    fail: set[str] = set()
+    fail: ClassVar[set[str]] = set()
     hold: threading.Event | None = None
-    runs: list[str] = []
+    runs: ClassVar[list[str]] = []
 
     def __init__(self, _client, store, _config, workspace, progress):
         self.store, self.name, self.progress = store, workspace.name, progress

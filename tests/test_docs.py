@@ -51,9 +51,9 @@ def name(path: Path) -> str:
 
 def anchors(path: Path) -> set[str]:
     """The anchors GitHub gives a document's headings."""
-    text = re.sub(r"^```.*?^```", "", path.read_text(), flags=re.M | re.S)
+    text = re.sub(r"^```.*?^```", "", path.read_text(), flags=re.MULTILINE | re.DOTALL)
     found = set()
-    for heading in re.findall(r"^#+ (.+)$", text, flags=re.M):
+    for heading in re.findall(r"^#+ (.+)$", text, flags=re.MULTILINE):
         slug = re.sub(r"[^\w\- ]", "", heading.lower()).replace(" ", "-")
         found.add(slug)
     return found
@@ -61,7 +61,7 @@ def anchors(path: Path) -> set[str]:
 
 @pytest.mark.parametrize("doc", DOCS, ids=name)
 def test_links_lead_somewhere(doc: Path) -> None:
-    text = re.sub(r"^```.*?^```", "", doc.read_text(), flags=re.M | re.S)
+    text = re.sub(r"^```.*?^```", "", doc.read_text(), flags=re.MULTILINE | re.DOTALL)
     broken = []
     for target in re.findall(r"\]\(([^)\s]+)\)", text):
         if target.startswith(("http://", "https://")):
@@ -76,7 +76,9 @@ def test_links_lead_somewhere(doc: Path) -> None:
 def examples(doc: Path) -> list[str]:
     """Every shell line that runs the program, continuation lines joined."""
     found = []
-    for block in re.findall(r"^ *```sh\n(.*?)^ *```", doc.read_text(), re.M | re.S):
+    for block in re.findall(
+        r"^ *```sh\n(.*?)^ *```", doc.read_text(), re.MULTILINE | re.DOTALL
+    ):
         for line in block.replace("\\\n", " ").splitlines():
             for part in re.split(r"\s\|\s|&&", line):
                 if "treeeeeeeeeeeello " in part and "uv run" in part:
@@ -135,7 +137,7 @@ def test_every_setting_is_documented() -> None:
 def test_toml_and_python_examples_parse() -> None:
     for doc in GUIDES:
         for kind, block in re.findall(
-            r"^```(toml|python)\n(.*?)^```", doc.read_text(), re.M | re.S
+            r"^```(toml|python)\n(.*?)^```", doc.read_text(), re.MULTILINE | re.DOTALL
         ):
             if kind == "toml":
                 tomllib.loads(block)
@@ -162,7 +164,9 @@ def test_the_documented_plugin_works(tmp_path: Path, monkeypatch) -> None:
     text = (ROOT / "docs" / "BOARDS.md").read_text()
     module = ModuleType("my_package")
     monkeypatch.setitem(sys.modules, "my_package", module)
-    exec(re.search(r"```python\n(.*?)```", text, re.S).group(1), module.__dict__)  # type: ignore[union-attr]
+    example = re.search(r"```python\n(.*?)```", text, re.DOTALL)
+    assert example
+    exec(example.group(1), module.__dict__)  # noqa: S102 - our own documentation
     entry = EntryPoint("questions", "my_package:Questions", runner.ENTRY_POINT_GROUP)
     monkeypatch.setattr(runner, "entry_points", lambda group: [entry])
     conn = Store(tmp_path / "store.sqlite3").conn

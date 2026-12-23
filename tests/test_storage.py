@@ -154,7 +154,9 @@ def test_an_interrupted_compaction_is_resumed(
     monkeypatch.setattr(storage, "BATCH_BYTES", 1)  # one call per transaction
     before = raw_bodies(filled)
 
-    def stop_after_four(message: str, done: int, total: int, seen=[]) -> None:
+    seen: list[int] = []
+
+    def stop_after_four(message: str, done: int, total: int) -> None:
         seen.append(done)
         if len(seen) == 5:
             raise KeyboardInterrupt
@@ -304,9 +306,12 @@ def test_vacuum_gives_space_back_and_keeps_every_body(filled: AppConfig) -> None
 def test_vacuum_is_refused_while_a_sync_runs_or_the_disk_is_full(
     filled: AppConfig, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    with Store(filled.db_path) as store, store.sync_lock():
-        with pytest.raises(storage.StorageError, match="another sync"):
-            storage.vacuum(filled)
+    with (
+        Store(filled.db_path) as store,
+        store.sync_lock(),
+        pytest.raises(storage.StorageError, match="another sync"),
+    ):
+        storage.vacuum(filled)
     usage = namedtuple("usage", "total used free")
     monkeypatch.setattr(storage.shutil, "disk_usage", lambda _: usage(9, 9, 0))
     with pytest.raises(storage.StorageError, match="free under"):
@@ -383,7 +388,7 @@ def test_cli_and_operations(filled: AppConfig, tmp_path: Path) -> None:
     assert not procs.all_procs(kind="web")
 
 
-BENCH = int(os.environ.get("STORAGE_BENCH_CALLS", 0))
+BENCH = int(os.environ.get("STORAGE_BENCH_CALLS", "0"))
 
 
 @pytest.mark.skipif(not BENCH, reason="set STORAGE_BENCH_CALLS=4900 to measure")
@@ -392,7 +397,17 @@ def test_large_store_timings(config: AppConfig) -> None:
     from treeeeeeeeeeeello import doctor
 
     rng = random.Random(4)
-    words = "server backup recipe travel invoice garden release notes café".split()
+    words = [
+        "server",
+        "backup",
+        "recipe",
+        "travel",
+        "invoice",
+        "garden",
+        "release",
+        "notes",
+        "café",
+    ]
 
     def timed(label: str, fn):
         started = time.perf_counter()

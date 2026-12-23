@@ -267,9 +267,9 @@ def loadtest(
     if write_every and not cards:
         fail(f"board {board_id} has no open cards to move: leave out --write-every")
         return
-    with managed_server(url, owner="loadtest") as (url, pid):
+    with managed_server(url, owner="loadtest") as (target, pid):
         err.print(
-            f"load test: {users} people on board {board_id} ({len(cards)} cards) at {url} for {seconds:.0f}s"
+            f"load test: {users} people on board {board_id} ({len(cards)} cards) at {target} for {seconds:.0f}s"
             + (
                 f", a move every ~{write_every:.0f}s each"
                 if write_every
@@ -278,7 +278,7 @@ def loadtest(
         )
         result = lt.run(
             lt.Plan(
-                url=url,
+                url=target,
                 board=board_id,
                 cards=cards,
                 lists=lists,

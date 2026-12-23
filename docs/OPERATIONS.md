@@ -220,15 +220,15 @@ others within 27 ms (details and limits in [docs/LIVE.md](LIVE.md)).
 
 ## When something is wrong
 
-| You see                                          | Do                                                                                     |
-| ------------------------------------------------ | -------------------------------------------------------------------------------------- |
-| `API_KEY is not set`                             | follow Setup in the [README](../README.md#setup)                                       |
-| `another sync is running`                        | wait, or see it with `status`; the lock goes away with its process                     |
-| `port … is already in use`                       | `procs list`; the message names the process. Pick another with `--port`                |
-| `store schema is v…, this version needs v…`      | run `status` once, then start `--read-only` again                                      |
-| a model `not started, it needs about … GB`       | close something big, or lower `memory_reserve_gb`; `procs memory` shows who holds what |
-| a job failed                                     | `/jobs` or `jobs show ID` has every step and the traceback                              |
-| `error 1a2b3c4d` in the browser                  | look for that id in `data/logs/server.log`                                             |
-| local edits disagree with the op log             | `local repair`                                                                         |
-| the store itself is damaged                      | stop the server, `backups list`, `backups restore NAME`                                |
-| a synthetic board looks out of date              | open it, or `synth build NAME`; `/runs` shows what each rule did                       |
+| You see                                     | Do                                                                                     |
+| ------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `API_KEY is not set`                        | follow Setup in the [README](../README.md#setup)                                       |
+| `another sync is running`                   | wait, or see it with `status`; the lock goes away with its process                     |
+| `port … is already in use`                  | `procs list`; the message names the process. Pick another with `--port`                |
+| `store schema is v…, this version needs v…` | run `status` once, then start `--read-only` again                                      |
+| a model `not started, it needs about … GB`  | close something big, or lower `memory_reserve_gb`; `procs memory` shows who holds what |
+| a job failed                                | `/jobs` or `jobs show ID` has every step and the traceback                             |
+| `error 1a2b3c4d` in the browser             | look for that id in `data/logs/server.log`                                             |
+| local edits disagree with the op log        | `local repair`                                                                         |
+| the store itself is damaged                 | stop the server, `backups list`, `backups restore NAME`                                |
+| a synthetic board looks out of date         | open it, or `synth build NAME`; `/runs` shows what each rule did                       |

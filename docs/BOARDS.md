@@ -92,16 +92,16 @@ uv run treeeeeeeeeeeello synth compare "My topics"     # stored vectors only; --
 
 `[layout] group_by` decides the columns:
 
-| `group_by`   | Columns                                                              |
-| ------------ | -------------------------------------------------------------------- |
-| `list`       | the cards' real lists                                                |
-| `board`      | the cards' real boards                                               |
-| `label`      | their first label                                                    |
-| `score_band` | high, medium and low thirds of a `[score]`                           |
+| `group_by`   | Columns                                                                                          |
+| ------------ | ------------------------------------------------------------------------------------------------ |
+| `list`       | the cards' real lists                                                                            |
+| `board`      | the cards' real boards                                                                           |
+| `label`      | their first label                                                                                |
+| `score_band` | high, medium and low thirds of a `[score]`                                                       |
 | `category`   | your own categories, chosen by a chat model ([MODELS](MODELS.md#categorizing-with-a-chat-model)) |
-| `cluster`    | topics found in the cards' text (below)                              |
-| `fixed`      | recorded groups, as in explorer snapshots                            |
-| `none`       | a single column                                                      |
+| `cluster`    | topics found in the cards' text (below)                                                          |
+| `fixed`      | recorded groups, as in explorer snapshots                                                        |
+| `none`       | a single column                                                                                  |
 
 `cluster` groups cards by topic from their embeddings (by default
 `U-mean/md512c`: sub-document vectors that carry the card's own title but not

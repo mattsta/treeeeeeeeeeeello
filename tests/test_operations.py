@@ -109,6 +109,7 @@ def test_missing_credentials_are_explained(tmp_path: Path) -> None:
         result = subprocess.run(
             [sys.executable, "-m", "treeeeeeeeeeeello", "--env-file", "none", command],
             capture_output=True,
+            check=False,
             text=True,
             cwd=tmp_path,
             env=env,

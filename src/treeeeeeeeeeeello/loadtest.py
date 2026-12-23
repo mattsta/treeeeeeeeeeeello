@@ -265,9 +265,12 @@ async def sample_server(plan: Plan, stats: Stats, stop: float) -> None:
     if not plan.server_pid:
         return
     while time.monotonic() < stop:
-        out = subprocess.run(
+        # In a thread: blocking here would stall every simulated person and be measured.
+        out = await asyncio.to_thread(
+            subprocess.run,
             ["ps", "-o", "%cpu=,rss=", "-p", str(plan.server_pid)],
             capture_output=True,
+            check=False,
             text=True,
         )
         parts = out.stdout.split()

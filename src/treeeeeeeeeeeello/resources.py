@@ -53,7 +53,7 @@ def redact(command: str) -> str:
 
 
 def _run(*command: str) -> str:
-    return subprocess.run(command, capture_output=True, text=True).stdout
+    return subprocess.run(command, capture_output=True, check=False, text=True).stdout
 
 
 def model_servers() -> list[ModelServer]:
@@ -124,7 +124,9 @@ def memory() -> Memory | None:
         text = Path("/proc/meminfo").read_text()
     except OSError:
         return None
-    kb = {m[1]: int(m[2]) for m in re.finditer(r"^(\w+):\s+(\d+) kB", text, re.M)}
+    kb = {
+        m[1]: int(m[2]) for m in re.finditer(r"^(\w+):\s+(\d+) kB", text, re.MULTILINE)
+    }
     return Memory(kb["MemTotal"] * 1024, kb["MemAvailable"] * 1024, "unknown")
 
 

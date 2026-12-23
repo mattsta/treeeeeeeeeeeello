@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from ...normalize import created_at_from_id
 from . import Adapter, AdapterError
@@ -22,7 +22,7 @@ class TrelloExport(Adapter):
         "Trello board export JSON (board menu → Print, export and share → JSON)"
     )
     input_help = "a board .json export"
-    options = {"key": "source key (default: trello-export)"}
+    options: ClassVar[dict[str, str]] = {"key": "source key (default: trello-export)"}
 
     def convert(self, path: Path, options: dict[str, str]) -> dict[str, Any]:
         self.check_options(options, self.options)

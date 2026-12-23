@@ -58,10 +58,15 @@ def test_plugins_and_cli_leave_them_out_of_open(store) -> None:
 
 def test_board_page_shows_the_archived_list_only_when_asked(store) -> None:
     conn, _ = store
-    shown = lambda status: {  # noqa: E731
-        lst["id"]: (lst["closed"], {c["id"] for c in lst["cards"]})
-        for lst in views.board_columns(conn, "b1", views.BoardFilters(status=status))
-    }
+
+    def shown(status: str) -> dict:
+        return {
+            lst["id"]: (lst["closed"], {c["id"] for c in lst["cards"]})
+            for lst in views.board_columns(
+                conn, "b1", views.BoardFilters(status=status)
+            )
+        }
+
     assert "l2" not in shown("open")
     assert shown("archived") == {"l2": (1, SOMEDAY)}
     assert shown("all")["l2"] == (1, SOMEDAY)

@@ -19,8 +19,8 @@ from ...embedding import tools
 from ...jobs import JobContext
 from ...models import calls as model_calls
 from ...plugins import vectors
-from ..deps import DB, Ctx, Web, guard, utcnow_minus
 from .. import views
+from ..deps import DB, Ctx, Web, guard, utcnow_minus
 
 RESULTS_KEPT = 100  # latest results remembered (one per kind of check, one per replay)
 # The operator actions this page offers; all of them are on /ops as well.

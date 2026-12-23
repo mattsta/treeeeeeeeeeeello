@@ -109,6 +109,7 @@ def test_scaffolded_adapter_conforms_through_the_cli(tmp_path: Path) -> None:
             ],
             cwd=tmp_path,
             capture_output=True,
+            check=False,
             text=True,
             timeout=120,
         )

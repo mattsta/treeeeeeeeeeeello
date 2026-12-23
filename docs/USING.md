@@ -260,4 +260,3 @@ from treeeeeeeeeeeello import query
 conn = query.connect_readonly(Path("data/treeeeeeeeeeeello.sqlite3"))
 overdue = query.cards(conn, status="overdue")
 ```
-

@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import re
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from . import Adapter, AdapterError, slugify
 
@@ -35,7 +35,9 @@ class MarkdownTasks(Adapter):
     system = "markdown"
     description = "Markdown task lists: # board, ## list, - [ ] card (a file or a folder of .md files)"
     input_help = "a .md file or a folder"
-    options = {"key": "source key (default: md-<file or folder name>)"}
+    options: ClassVar[dict[str, str]] = {
+        "key": "source key (default: md-<file or folder name>)"
+    }
 
     def convert(self, path: Path, options: dict[str, str]) -> dict[str, Any]:
         self.check_options(options, self.options)

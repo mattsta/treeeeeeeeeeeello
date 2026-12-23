@@ -104,7 +104,10 @@ class Proc:
 def command_line(pid: int) -> str | None:
     """The live command line of `pid`, or None if there is no such process."""
     out = subprocess.run(
-        ["ps", "-o", "command=", "-p", str(pid)], capture_output=True, text=True
+        ["ps", "-o", "command=", "-p", str(pid)],
+        capture_output=True,
+        check=False,
+        text=True,
     )
     if out.returncode != 0:
         return None
@@ -126,7 +129,10 @@ def alive(pid: int) -> bool:
     except PermissionError:
         return True
     out = subprocess.run(
-        ["ps", "-o", "stat=", "-p", str(pid)], capture_output=True, text=True
+        ["ps", "-o", "stat=", "-p", str(pid)],
+        capture_output=True,
+        check=False,
+        text=True,
     )
     return out.returncode == 0 and not out.stdout.strip().startswith("Z")
 
@@ -136,6 +142,7 @@ def listeners(port: int) -> list[int]:
     out = subprocess.run(
         ["lsof", "-nP", "-ti", f"tcp:{port}", "-sTCP:LISTEN"],
         capture_output=True,
+        check=False,
         text=True,
     )
     return sorted({int(p) for p in out.stdout.split()})
@@ -459,7 +466,10 @@ def orphans(ports: Iterable[int]) -> list[tuple[int, int, str]]:
 def all_listeners() -> dict[int, set[int]]:
     """{port: pids} for every local TCP listener, from one lsof call."""
     out = subprocess.run(
-        ["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"], capture_output=True, text=True
+        ["lsof", "-nP", "-iTCP", "-sTCP:LISTEN", "-Fpn"],
+        capture_output=True,
+        check=False,
+        text=True,
     ).stdout
     found: dict[int, set[int]] = {}
     pid = None
@@ -479,6 +489,7 @@ def writes_our_log(pid: int) -> bool:
     out = subprocess.run(
         ["lsof", "-nP", "-a", "-p", str(pid), "-d", "1,2", "-Fn"],
         capture_output=True,
+        check=False,
         text=True,
     ).stdout
     files = (Path(line[1:]) for line in out.splitlines() if line.startswith("n/"))

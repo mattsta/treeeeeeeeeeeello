@@ -13,7 +13,7 @@ from __future__ import annotations
 import csv
 import io
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 from . import Adapter, AdapterError, iso_time, slugify
 
@@ -38,7 +38,7 @@ class CsvTasks(Adapter):
     system = "csv"
     description = "CSV, one card per row (columns found by header; -o map.list=Status to override)"
     input_help = "a .csv file"
-    options = {
+    options: ClassVar[dict[str, str]] = {
         "key": "source key (default: csv-<file name>)",
         "board": "board name when there is no board column",
         "map.<field>": "header of a column (fields: " + ", ".join(HEADERS) + ")",

@@ -29,8 +29,8 @@ from . import (
     search,
     similar,
     sources,
-    storage,
     spec,
+    storage,
     sync,
     synthetic,
 )

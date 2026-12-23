@@ -9,9 +9,9 @@ import httpx
 import typer
 
 from .. import model_tools, refs
+from ..models import ModelError, body_text
 from ..models import call_detail as model_call_detail
 from ..models import calls as model_calls
-from ..models import ModelError, body_text
 from ..store import Store
 from .common import (
     REF_HELP,

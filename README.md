@@ -19,18 +19,18 @@ tools Trello doesn't have.
 
 ## What you can do with it
 
-| | In the browser | In the terminal | Guide |
-| --- | --- | --- | --- |
-| Browse and edit boards, live with others | `/` | `cards`, `local …` | [USING](docs/USING.md) |
-| Search by text, reference or meaning | `/search` | `search`, `search --semantic` | [USING](docs/USING.md) |
-| See what is active, stuck or overdue | `/report` | `report` | [USING](docs/USING.md) |
-| Change many cards at once, with undo | any card list | `local bulk`, `local undo` | [USING](docs/USING.md#changing-cards) |
-| See every version of anything | `/changes`, `/history` | `changes`, `history --diff` | [USING](docs/USING.md#history-what-changed-and-when) |
-| Bring in CSV, Markdown, GitHub issues | `/sources` | `interchange import` | [USING](docs/USING.md#boards-from-other-systems) |
-| Build boards from rules, and pin exceptions | `/synthetic` | `synth …` | [BOARDS](docs/BOARDS.md) |
-| Find topics across all your cards | `/explore` | `cluster map` | [MODELS](docs/MODELS.md#the-cluster-explorer) |
-| Sort cards into your own categories | a synthetic board | `synth build` | [MODELS](docs/MODELS.md#categorizing-with-a-chat-model) |
-| Keep it synced, backed up and healthy | `/ops`, `/backups` | `ops`, `backups`, `doctor` | [OPERATIONS](docs/OPERATIONS.md) |
+|                                             | In the browser         | In the terminal               | Guide                                                   |
+| ------------------------------------------- | ---------------------- | ----------------------------- | ------------------------------------------------------- |
+| Browse and edit boards, live with others    | `/`                    | `cards`, `local …`            | [USING](docs/USING.md)                                  |
+| Search by text, reference or meaning        | `/search`              | `search`, `search --semantic` | [USING](docs/USING.md)                                  |
+| See what is active, stuck or overdue        | `/report`              | `report`                      | [USING](docs/USING.md)                                  |
+| Change many cards at once, with undo        | any card list          | `local bulk`, `local undo`    | [USING](docs/USING.md#changing-cards)                   |
+| See every version of anything               | `/changes`, `/history` | `changes`, `history --diff`   | [USING](docs/USING.md#history-what-changed-and-when)    |
+| Bring in CSV, Markdown, GitHub issues       | `/sources`             | `interchange import`          | [USING](docs/USING.md#boards-from-other-systems)        |
+| Build boards from rules, and pin exceptions | `/synthetic`           | `synth …`                     | [BOARDS](docs/BOARDS.md)                                |
+| Find topics across all your cards           | `/explore`             | `cluster map`                 | [MODELS](docs/MODELS.md#the-cluster-explorer)           |
+| Sort cards into your own categories         | a synthetic board      | `synth build`                 | [MODELS](docs/MODELS.md#categorizing-with-a-chat-model) |
+| Keep it synced, backed up and healthy       | `/ops`, `/backups`     | `ops`, `backups`, `doctor`    | [OPERATIONS](docs/OPERATIONS.md)                        |
 
 ## Try it without a Trello account
 
@@ -108,15 +108,15 @@ anything for its options. In the browser, `?` lists the keyboard shortcuts of a 
 
 ## Documentation
 
-| | |
-| --- | --- |
-| [USING](docs/USING.md) | finding, reading and changing cards; history; other sources |
-| [BOARDS](docs/BOARDS.md) | synthetic boards, pins, snapshots, plugins |
-| [MODELS](docs/MODELS.md) | search by meaning, topics, evaluation, categories |
-| [OPERATIONS](docs/OPERATIONS.md) | syncing, health, backups, disk space, troubleshooting |
-| [CONFIGURATION](docs/CONFIGURATION.md) | every setting and environment variable |
-| [REFERENCE](docs/REFERENCE.md) | every command and web address (generated) |
-| [ARCHITECTURE](docs/ARCHITECTURE.md) | how it works inside, and why |
-| [LIVE](docs/LIVE.md) | the live-board protocol |
-| [INTERCHANGE](docs/INTERCHANGE.md) | the TIX format, and writing an adapter |
-| [DEVELOPMENT](docs/DEVELOPMENT.md) | working on the code: layout, tests, adding things |
+|                                        |                                                             |
+| -------------------------------------- | ----------------------------------------------------------- |
+| [USING](docs/USING.md)                 | finding, reading and changing cards; history; other sources |
+| [BOARDS](docs/BOARDS.md)               | synthetic boards, pins, snapshots, plugins                  |
+| [MODELS](docs/MODELS.md)               | search by meaning, topics, evaluation, categories           |
+| [OPERATIONS](docs/OPERATIONS.md)       | syncing, health, backups, disk space, troubleshooting       |
+| [CONFIGURATION](docs/CONFIGURATION.md) | every setting and environment variable                      |
+| [REFERENCE](docs/REFERENCE.md)         | every command and web address (generated)                   |
+| [ARCHITECTURE](docs/ARCHITECTURE.md)   | how it works inside, and why                                |
+| [LIVE](docs/LIVE.md)                   | the live-board protocol                                     |
+| [INTERCHANGE](docs/INTERCHANGE.md)     | the TIX format, and writing an adapter                      |
+| [DEVELOPMENT](docs/DEVELOPMENT.md)     | working on the code: layout, tests, adding things           |

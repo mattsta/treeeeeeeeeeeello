@@ -4,11 +4,12 @@ from __future__ import annotations
 
 import math
 import re
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, ClassVar
 
 from ..timespan import days as span_days
-from .base import PluginContext, Result
+from .base import Card, PluginContext, Result
 from .cards import parse_ts
 
 
@@ -130,7 +131,7 @@ class HasSelector:
     kind: str = "selector"
     description: str = "Cards that have any of: attachments, comments, checklist, open_checklist, due, description."
 
-    FEATURES = {
+    FEATURES: ClassVar[dict[str, Callable[[Card], bool]]] = {
         "attachments": lambda c: (c["attachments"] or 0) > 0,
         "comments": lambda c: (c["comments"] or 0) > 0,
         "checklist": lambda c: (c["check_total"] or 0) > 0,
