@@ -55,10 +55,17 @@ def load_env(env_file: Path = Path(".env")) -> dict[str, str]:
     return merged
 
 
+NO_KEY = (
+    f"{KEY_VAR} is not set. Get a key from your Power-Up admin page "
+    "(https://trello.com/power-ups/admin) and add it to {} as "
+    f"{KEY_VAR}=... (see README, Setup)"
+)
+
+
 def load_api_key(env_file: Path = Path(".env")) -> str:
     key = load_env(env_file).get(KEY_VAR)
     if not key:
-        raise ConfigError(f"{KEY_VAR} is not set (environment or {env_file})")
+        raise ConfigError(NO_KEY.format(env_file))
     return key
 
 
@@ -66,7 +73,7 @@ def load_credentials(env_file: Path = Path(".env")) -> Credentials:
     env = load_env(env_file)
     key = env.get(KEY_VAR)
     if not key:
-        raise ConfigError(f"{KEY_VAR} is not set (environment or {env_file})")
+        raise ConfigError(NO_KEY.format(env_file))
     for var in TOKEN_VARS:
         if env.get(var):
             return Credentials(key=key, token=env[var], token_source=var)

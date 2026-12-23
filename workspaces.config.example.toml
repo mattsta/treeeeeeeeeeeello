@@ -1,0 +1,51 @@
+# treeeeeeeeeeeello configuration. Copy this file to workspaces.config.toml (which is
+# gitignored) and list your own workspaces. Credentials live in .env, never here.
+
+[settings]
+data_dir = "data"          # SQLite store + downloaded attachments (gitignored)
+
+# One section per workspace; the section name is what you call it here.
+# `uv run treeeeeeeeeeeello workspaces` lists what your token can read.
+#
+# organization          = Trello workspace short name or id (required)
+# include_closed_boards = also mirror closed boards (default false)
+# boards                = only these board ids / shortLinks / names (default: all)
+# download_attachments  = also store uploaded attachment files (default true)
+[workspaces.personal]
+organization = "your-workspace-short-name"
+
+# A chat model for llm.categorize, optional (README, Categorizing with a chat model).
+# [models]
+# base_url = "http://127.0.0.1:8080/v1"
+# chat_model = "the-name-it-serves"
+
+# Local embedding models, served by llama.cpp (`treeeeeeeeeeeello embed serve`).
+# Each profile runs its official GGUF; prompts are copied verbatim from the
+# model's own published config (`treeeeeeeeeeeello models reference <repo>`), and
+# `treeeeeeeeeeeello embed audit <profile>` checks both the prompts and that the
+# llama.cpp vectors match the reference implementation. Every request is
+# recorded in model_calls.
+[embedding]
+default = "qwen3-embedding-0.6b"
+
+[embedding.profiles."qwen3-embedding-0.6b"]
+gguf = "data/models/qwen3-embedding-0.6b/Qwen3-Embedding-0.6B-Q8_0.gguf"
+reference = "Qwen/Qwen3-Embedding-0.6B"
+port = 8091
+context = 16384          # model max 32768; our longest unit fits well within 16k
+pooling = "last"         # required by the GGUF card
+prompts = { query = "Instruct: Given a web search query, retrieve relevant passages that answer the query\nQuery:", document = "" }
+
+[embedding.profiles.embeddinggemma-300m]
+gguf = "data/models/embeddinggemma-300m/embeddinggemma-300M-Q8_0.gguf"
+reference = "google/embeddinggemma-300m"
+port = 8092
+context = 2048           # model max
+prompts = { query = "task: search result | query: ", document = "title: none | text: ", clustering = "task: clustering | query: " }
+
+[embedding.profiles.bge-m3]
+gguf = "data/models/bge-m3/bge-m3-q8_0.gguf"
+reference = "BAAI/bge-m3"
+port = 8093
+context = 8192           # model max
+prompts = { query = "", document = "" }

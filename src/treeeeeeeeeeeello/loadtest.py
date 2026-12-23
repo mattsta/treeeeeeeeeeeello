@@ -139,7 +139,7 @@ async def person(
                 stats.received[kind] += 1
                 if kind == "welcome":
                     stats.ws_connect.append(now - start)
-                elif kind == "op" and (by := m.get("by") or {}).get("client") != client:
+                elif kind == "op" and (m.get("by") or {}).get("client") != client:
                     sent = stats.pending_ops.get(m.get("card"))
                     if sent is not None:
                         stats.op_latency.append(now - sent)

@@ -2,12 +2,16 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from treeeeeeeeeeeello import doctor
 from treeeeeeeeeeeello.config import ConfigError, load_config
+from treeeeeeeeeeeello.embedding.profiles import from_config as profiles_from
 from treeeeeeeeeeeello.local import LocalLayer
 from treeeeeeeeeeeello.store import Store
 
@@ -97,3 +101,25 @@ def test_ops_actions_run_as_jobs(web_server: WebServer) -> None:
     backups = list((web_server.data_dir / "backups").glob("*/*.sqlite3"))
     assert len(backups) == 1
     assert web_server.post("/ops/nope").status_code == 404
+
+
+def test_missing_credentials_are_explained(tmp_path: Path) -> None:
+    env = {k: v for k, v in os.environ.items() if k not in ("API_KEY", "TRELLO_TOKEN")}
+    for command in ("whoami", "workspaces"):
+        result = subprocess.run(
+            [sys.executable, "-m", "treeeeeeeeeeeello", "--env-file", "none", command],
+            capture_output=True,
+            text=True,
+            cwd=tmp_path,
+            env=env,
+        )
+        output = result.stdout + result.stderr
+        assert result.returncode == 1 and "API_KEY is not set" in output
+        assert "Traceback" not in output
+
+
+def test_example_config_loads() -> None:
+    example = Path(__file__).parent.parent / "workspaces.config.example.toml"
+    config = load_config(example)
+    assert list(config.workspaces) == ["personal"]
+    assert len(profiles_from(config)[1]) == 3

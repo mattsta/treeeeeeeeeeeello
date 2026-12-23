@@ -37,7 +37,11 @@ uv run treeeeeeeeeeeello whoami        # verify credentials
 uv run treeeeeeeeeeeello workspaces    # what the token can read
 ```
 
-Configure workspaces in `workspaces.config.toml` (see the comments in that file).
+Then list the workspaces to mirror. The config file is yours and gitignored:
+
+```sh
+cp workspaces.config.example.toml workspaces.config.toml
+```
 
 ## Sync
 
@@ -402,9 +406,9 @@ about again. Cards that fit nowhere land in _(none of these)_; cards the model
 gave no valid answer for land in _(not categorized)_ and are retried on the
 next build. Every request is in `models calls`.
 
-The model is any OpenAI-compatible server on this machine. Put
-machine-specific settings in `workspaces.config.local.toml` (gitignored),
-which is layered over `workspaces.config.toml`:
+The model is any OpenAI-compatible server on this machine, set in
+`workspaces.config.toml` (or in `workspaces.config.local.toml`, which is layered
+over it; both are gitignored):
 
 ```toml
 [models]

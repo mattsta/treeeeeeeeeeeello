@@ -55,6 +55,9 @@ TOKEN_RE = re.compile(r"[a-z0-9]+")
 
 
 def seed_queries(conn: sqlite3.Connection) -> int:
+    """Add the starter queries to a store that has none; returns how many."""
+    if conn.execute("SELECT 1 FROM eval_queries LIMIT 1").fetchone():
+        return 0
     added = 0
     for text in STARTER_QUERIES:
         cur = conn.execute(

@@ -115,7 +115,7 @@ def run(
             f"profile(s); data dir {config.data_dir}",
             ""
             if config.workspaces
-            else "add [workspaces.<name>] to workspaces.config.toml",
+            else "copy workspaces.config.example.toml to workspaces.config.toml and list yours",
         )
     )
     db = config.db_path

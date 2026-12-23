@@ -326,7 +326,7 @@ def test_bulk_steps_skip_what_they_cannot_touch_and_undo(
     } == {"archived"}
 
     lists = board.get("/cards/lists.json", params={"cards": ["c1", "c3"]}).json()
-    assert lists["board"] == "b1" and [l["id"] for l in lists["lists"]] == ["l1", "l2"]
+    assert lists["board"] == "b1" and [x["id"] for x in lists["lists"]] == ["l1", "l2"]
     assert (
         board.get("/cards/lists.json", params={"cards": ["c1", "c6"]}).json()["board"]
         is None

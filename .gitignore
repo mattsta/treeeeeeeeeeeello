@@ -14,5 +14,6 @@ wheels/
 data/
 .DS_Store
 
-# Machine-specific settings layered over workspaces.config.toml
+# Your own configuration (start from workspaces.config.example.toml)
+workspaces.config.toml
 *.local.toml

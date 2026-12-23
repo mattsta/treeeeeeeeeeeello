@@ -175,7 +175,11 @@ def auth_url_cmd(
 @app.command()
 def whoami(as_json: JsonOpt = False) -> None:
     """Verify credentials and show the member they belong to."""
-    creds = load_credentials(state.env_file)
+    try:
+        creds = load_credentials(state.env_file)
+    except ConfigError as exc:
+        fail(str(exc))
+        return
     with TrelloClient(creds) as trello:
         try:
             me = trello.me()
@@ -252,7 +256,9 @@ def fetch_all(
         fail(str(exc))
         return
     if not selected:
-        fail("no workspaces configured; see workspaces.config.toml")
+        fail(
+            "no workspaces configured; copy workspaces.config.example.toml to workspaces.config.toml and list yours"
+        )
     summaries = []
     with client() as trello, Store(config.db_path) as store:
         for ws in selected:
@@ -2272,8 +2278,8 @@ def models_replay(
         if not server.healthy(profile):
             server.start(profile.data_dir, profile)
         client = ModelClient(profile.model_config(), store.conn)
-        count = lambda text: server.tokenize_count(profile, text)
-        tokens = [count(t) for t in inputs]
+
+        tokens = [server.tokenize_count(profile, t) for t in inputs]
         rows = [
             {
                 "input": order[i],
