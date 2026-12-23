@@ -52,3 +52,16 @@ def test_incremental_fold_equals_full_rebuild(tmp_path: Path) -> None:
     layer._refold()
     assert incremental == patches(layer)
     assert len(incremental) > 5
+
+
+def test_an_edit_undone_by_hand_is_not_pending(tmp_path: Path) -> None:
+    store = Store(tmp_path / "store.sqlite3")
+    layer = LocalLayer(store.conn, actor="test")
+    seed(store.conn)
+    layer.toggle_check_item("i2")
+    layer.update("card", "c1", name="other", description="new")
+    assert {p["field"] for p in layer.pending()} == {"state", "name", "description"}
+    layer.toggle_check_item("i2")
+    layer.update("card", "c1", name="card c1")
+    assert [p["field"] for p in layer.pending()] == ["description"]
+    assert not layer.verify()

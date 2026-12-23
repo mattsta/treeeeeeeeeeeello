@@ -125,8 +125,9 @@ class LocalLayer:
         return out
 
     def pending(self, board_id: str | None = None) -> list[Record]:
-        """Every locally overridden field, with Trello's current value and whether
-        Trello changed it after the local edit was made."""
+        """Every field whose local value differs from Trello's, with Trello's current
+        value and whether Trello changed it after the local edit was made. An edit
+        undone by hand, or since made in Trello too, has nothing pending."""
         where, params = ("WHERE p.board_id = ?", [board_id]) if board_id else ("", [])
         out = []
         for p in self.conn.execute(
@@ -161,6 +162,8 @@ class LocalLayer:
                 continue
             for field, local_value in patch.items():
                 trello, base_value = mirror.get(field), base.get(field)
+                if field in mirror and local_value == trello:
+                    continue
                 if field == "list_id":
                     local_value, trello, base_value = (
                         self._list_name(local_value),
