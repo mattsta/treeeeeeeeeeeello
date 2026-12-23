@@ -49,10 +49,12 @@ class Credentials:
         return f"key=…{self.key[-4:]} token=…{self.token[-4:]} (token from {self.token_source})"
 
 
-def load_env(env_file: Path = Path(".env")) -> dict[str, str]:
-    """Real environment variables win over values in the `.env` file."""
+def load_env(env_file: Path = Path(".env"), *names: str) -> dict[str, str]:
+    """The `.env` file, with real environment variables winning for the Trello
+    credentials and any further `names`."""
+    names = (KEY_VAR, *TOKEN_VARS, *names)
     merged = read_env_file(env_file)
-    merged.update({k: v for k, v in os.environ.items() if k in (KEY_VAR, *TOKEN_VARS)})
+    merged.update({k: v for k, v in os.environ.items() if k in names})
     return merged
 
 

@@ -65,6 +65,7 @@ def serve(
         args = [sys.executable, "-m", "treeeeeeeeeeeello"]
         if state.config_path:
             args += ["--config", str(state.config_path)]
+        args += ["--env-file", str(state.env_file.resolve())]
         args += [
             "--data-dir",
             str(config.data_dir.resolve()),

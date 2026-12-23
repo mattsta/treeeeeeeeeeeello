@@ -28,6 +28,7 @@
       <a href="/sources" title="Where boards come from: Trello and imported sources; import a file">Sources</a>
       <a href="/ops" title="What the server is doing: requests, live pages, jobs, store, processes, errors">Ops</a>
       {% include "_jobs_badge_slot.html" %}
+      <a href="/changes" title="What each sync and import changed, with the history of every object">Changes</a>
       <a href="/audit">Audit
         <span hx-get="/local/badge" hx-trigger="load, localChanged from:body" hx-swap="innerHTML"></span>
       </a>

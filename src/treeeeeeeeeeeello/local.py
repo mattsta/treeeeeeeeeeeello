@@ -558,7 +558,11 @@ class LocalLayer:
 
     def repair(self) -> int:
         """Rewrite local_patches from the op log; returns how many rows differed."""
-        differences = len(self.verify())
         with self._tx():
+            if (
+                not self.conn.in_transaction
+            ):  # an edit made meanwhile must wait, not be lost
+                self.conn.execute("BEGIN IMMEDIATE")
+            differences = len(self.verify())
             self._refold()
         return differences

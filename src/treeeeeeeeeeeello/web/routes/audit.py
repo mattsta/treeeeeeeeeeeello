@@ -64,9 +64,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/audit/repair", response_class=HTMLResponse)
     def repair(request: Request, ctx: DB):
-        """What `local repair` does. The write lock is taken first, so an edit made
-        meanwhile waits for the rewrite instead of being dropped from it."""
-        ctx.conn.execute("BEGIN IMMEDIATE")
+        """What `local repair` does."""
         repaired = ctx.layer.repair()
         web.hub.notify_all({"type": "resync", "why": "local edits were repaired"})
         return web.render(

@@ -15,7 +15,6 @@ from pathlib import Path
 from typing import Annotated, Any
 
 import typer
-from rich.markup import escape
 
 from .. import chat, refs
 from ..embedding.profiles import default_profile
@@ -57,7 +56,7 @@ def reporting() -> Iterator[None]:
     try:
         yield
     except (LookupError, ValueError, ModelError, OSError) as exc:
-        fail(escape(str(exc)))
+        fail(str(exc))
 
 
 @contextmanager
@@ -303,7 +302,7 @@ def synth_edit(name: str) -> None:
                 err.print(f"not saved: {exc}", markup=False)
                 kept = f"your text is kept in {draft}"
                 if not sys.stdin.isatty():
-                    fail(escape(kept))
+                    fail(kept)
                 if isinstance(exc, plugin_synthetic.Conflict):
                     base = plugin_synthetic.latest(conn, name)["id"]
                     question = (
@@ -313,7 +312,7 @@ def synth_edit(name: str) -> None:
                 else:
                     question = "Edit it again?"
                 if not typer.confirm(question, default=True):
-                    fail(escape(kept))
+                    fail(kept)
         shutil.rmtree(draft.parent)
     console.print(
         f"saved {name!r} (version {version}); build it with `synth build {name!r}`",
@@ -326,7 +325,7 @@ def open_editor(file: Path) -> None:
     try:
         subprocess.run([*shlex.split(editor), str(file)], check=True)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        fail(escape(f"the editor {editor!r} failed: {exc}; your text is in {file}"))
+        fail(f"the editor {editor!r} failed: {exc}; your text is in {file}")
 
 
 @synth_app.command("history")

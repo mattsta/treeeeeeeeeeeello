@@ -131,7 +131,7 @@ def _integrity_check(conn: sqlite3.Connection, deep: bool) -> Check:
         "; ".join(result[:5]),
         ""
         if result == ["ok"]
-        else "restore from a backup (`treeeeeeeeeeeello backup` makes one)",
+        else "`treeeeeeeeeeeello backups list`, then `backups restore NAME`",
     )
 
 
@@ -144,7 +144,9 @@ def _foreign_key_check(conn: sqlite3.Connection) -> Check:
         "fail" if broken else "ok",
         "; ".join(f"{n} row(s) in {t} name a missing row in {p}" for t, p, n in broken)
         or "every reference between recorded runs, calls and results resolves",
-        "rows were removed from outside: restore from a backup" if broken else "",
+        "rows were removed from outside: `treeeeeeeeeeeello backups restore NAME`"
+        if broken
+        else "",
     )
 
 
@@ -325,7 +327,7 @@ def _bodies_check(conn: sqlite3.Connection) -> Check:
         f"{len(broken)} unreadable: {_some(broken)}"
         if broken
         else "every body decodes",
-        "restore from a backup" if broken else "",
+        "`treeeeeeeeeeeello backups restore NAME`" if broken else "",
     )
 
 

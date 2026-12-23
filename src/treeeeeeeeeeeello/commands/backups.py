@@ -8,7 +8,6 @@ from contextlib import contextmanager
 from typing import Annotated
 
 import typer
-from rich.markup import escape
 
 from .. import backups, schedule
 from ..config import ConfigError
@@ -40,7 +39,7 @@ def _explained() -> Iterator[None]:
         OSError,
         sqlite3.Error,
     ) as exc:
-        fail(escape(str(exc)))  # else rich swallows [schedule], [Errno 28], …
+        fail(str(exc))
 
 
 def _progress(message: str, done: int | None = None, total: int | None = None) -> None:
@@ -210,7 +209,7 @@ def backups_schedule(as_json: JsonOpt = False) -> None:
                 "next": plan["note"]
                 or ("due now" if plan["due"] else plan["next"] or "never"),
                 "failed in a row": plan["failures"],
-                "last failure": escape(f"{failure['at']} {failure['error']}")
+                "last failure": f"{failure['at']} {failure['error']}"
                 if failure
                 else "",
             }

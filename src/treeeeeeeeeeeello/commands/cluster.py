@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated, Any
 
 import typer
-from rich.markup import escape
 
 from .. import refs
 from ..models import ModelError
@@ -275,7 +274,7 @@ def cluster_map(
             if mode == "snapshot":  # no model needed: ready to look at right away
                 synthetic.build(conn, save, profiles={chosen.name: chosen})
     except (ModelError, ValueError, LookupError) as exc:
-        fail(escape(str(exc)))
+        fail(str(exc))
     finally:
         conn.close()
     if save is not None:

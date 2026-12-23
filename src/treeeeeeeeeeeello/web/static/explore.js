@@ -41,7 +41,8 @@
 
   function params() {
     var fd = new FormData(form), p = new URLSearchParams();
-    fd.forEach(function (v, k) { if (v !== "") p.append(k, v); });
+    // An empty "min samples" is a choice (= min size), not a missing value.
+    fd.forEach(function (v, k) { if (v !== "" || k === "min_samples") p.append(k, v); });
     return p;
   }
 

@@ -9,7 +9,6 @@ from contextlib import contextmanager
 from typing import Annotated, Any
 
 import typer
-from rich.markup import escape
 
 from .. import refs
 from ..embedding.profiles import from_config as profiles_from
@@ -74,7 +73,7 @@ def eval_run(
                 progress=lambda m, *_: err.print(f"  {m}", markup=False),
             )
         except (ModelError, ValueError) as exc:
-            fail(escape(str(exc)))
+            fail(str(exc))
             return
     console.print(
         f"eval run {run_id} stored; grade results with `eval grade` or at /eval in the web UI, then `eval metrics`"
@@ -90,7 +89,7 @@ def reporting() -> Iterator[None]:
     try:
         yield
     except (LookupError, ValueError) as exc:
-        fail(escape(str(exc)))
+        fail(str(exc))
 
 
 def chosen_run(conn: sqlite3.Connection, run: int | None) -> int:

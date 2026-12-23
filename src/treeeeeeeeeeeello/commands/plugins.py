@@ -5,7 +5,6 @@ from __future__ import annotations
 from typing import Annotated
 
 import typer
-from rich.markup import escape
 
 from .. import chat
 from ..embedding.profiles import default_profile
@@ -80,7 +79,7 @@ def plugins_run(
                 progress=lambda m, *_: err.print(f"  {m}", markup=False),
             )
         except (PluginError, ModelError, LookupError, ValueError) as exc:
-            fail(escape(str(exc)))
+            fail(str(exc))
             return
         rows = plugin_runner.results(store.conn, run_id, limit)
     emit(

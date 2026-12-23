@@ -11,11 +11,14 @@ from typing import Annotated, Any
 
 import typer
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
+from rich.text import Text
 
 from .. import query
 from ..client import TrelloClient
 from ..config import AppConfig, ConfigError, load_config, load_credentials
+from ..local import ensure_layer
 
 console = Console()
 err = Console(stderr=True)
@@ -59,22 +62,25 @@ def emit(
     if not records:
         console.print("[dim](no rows)[/dim]")
         return
-    table = Table(title=title, show_lines=False)
+    table = Table(title=escape(title) if title else None, show_lines=False)
     for column in records[0]:
         table.add_column(str(column), overflow="fold")
-    for record in records:
-        table.add_row(*("" if v is None else str(v) for v in record.values()))
+    for record in records:  # plain text: rich would swallow "[models]" as markup
+        table.add_row(*(Text("" if v is None else str(v)) for v in record.values()))
     console.print(table)
 
 
 def fail(message: str) -> None:
-    err.print(f"[red]error:[/red] {message}")
+    err.print(f"[red]error:[/red] {escape(message)}")
     raise typer.Exit(1)
 
 
 def open_readonly() -> sqlite3.Connection:
     try:
-        return query.connect_readonly(state.config().db_path)
+        db_path = state.config().db_path
+        if db_path.exists():
+            ensure_layer(db_path)
+        return query.connect_readonly(db_path)
     except (FileNotFoundError, ConfigError) as exc:
         fail(str(exc))
         raise
@@ -92,14 +98,11 @@ DEFAULT_WEB_PORT = 8421
 
 
 def known_ports() -> list[int]:
-    """Ports this project's servers use by default: the web UI and every embedding profile."""
-    from ..embedding.profiles import from_config
+    """Ports this project's servers use by default: the web UI, every embedding profile
+    and our own chat server."""
+    from ..model_tools import known_ports as ports
 
-    try:
-        _, profiles = from_config(state.config())
-    except ConfigError:
-        profiles = {}
-    return [DEFAULT_WEB_PORT, *(p.port for p in profiles.values())]
+    return ports(state.config(), DEFAULT_WEB_PORT)
 
 
 def embedding_profiles(names: list[str] | None) -> list:

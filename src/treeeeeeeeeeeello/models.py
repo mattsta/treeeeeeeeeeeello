@@ -92,7 +92,7 @@ def auth_headers(
         if not key:
             raise ModelError(f"{config.api_key_file} holds no API key")
     elif config.api_key_env:
-        key = load_env(env_file).get(config.api_key_env)
+        key = load_env(env_file, config.api_key_env).get(config.api_key_env)
         if not key:
             raise ModelError(
                 f"{config.api_key_env} is not set (environment or {env_file})"

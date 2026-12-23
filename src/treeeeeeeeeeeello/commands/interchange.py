@@ -435,7 +435,7 @@ def tix_new_adapter(
     console.print(f"wrote {module} and {sample}")
     if not registered:
         console.print(
-            f'next: add it to your config so --from {name} finds it:\n\n  [interchange]\n  adapters = ["{directory}"]\n'
+            f'next: add it to your config so --from {name} finds it:\n\n  \\[interchange]\n  adapters = \\["{directory}"]\n'
         )
     console.print(f"then: treeeeeeeeeeeello interchange check {name} {sample}")
 

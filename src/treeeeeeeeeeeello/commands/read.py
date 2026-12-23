@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import Annotated
 
 import typer
-from rich.markup import escape
 
 from .. import history, query, refs
 from ..store import Store
@@ -246,13 +245,11 @@ def changes(
                 "run": v["run_id"],
                 "kind": v["kind"],
                 "id": v["id"],
-                "name": escape(v["title"]),
-                "board": escape(v["board"] or ""),
+                "name": v["title"],
+                "board": v["board"] or "",
                 "change": v["event"]
                 if v["event"] == "created" or not v["changes"]
-                else v["event"]
-                + ": "
-                + escape(", ".join(c["label"] for c in v["changes"])),
+                else v["event"] + ": " + ", ".join(c["label"] for c in v["changes"]),
             }
             for v in page["versions"]
         ],

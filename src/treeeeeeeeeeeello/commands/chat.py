@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import typer
-from rich.markup import escape
 
 from ..models import ModelError
 from ..store import Store
@@ -48,10 +47,7 @@ def chat_status(as_json: JsonOpt = False) -> None:
             f"{memory['available_gb']} of {memory['total_gb']} GB available, "
             f"pressure {memory['pressure']}"
         )
-    shown = {
-        k: escape(v) if v else v for k, v in rows.items()
-    }  # "[models]" is not markup
-    emit(shown, False, title="Chat model")
+    emit(rows, False, title="Chat model")
 
 
 @chat_app.command("test")

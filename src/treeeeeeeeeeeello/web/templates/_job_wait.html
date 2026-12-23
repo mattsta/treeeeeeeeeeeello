@@ -1,9 +1,9 @@
 {# A job-backed fragment that is not ready: shows the job's progress and
    re-requests itself every second; a failed job shows its error instead. #}
-{% if job.status == "failed" %}
+{% if job.status in ("failed", "cancelled") %}
 <div class="error-box" role="alert">
-  <b>Job <a href="/jobs/{{ job.id }}">#{{ job.id }}</a> failed:</b> {{ job.title }}
-  <div data-error-detail>{{ job.error }}</div>
+  <b>Job <a href="/jobs/{{ job.id }}">#{{ job.id }}</a> {{ "failed" if job.status == "failed" else "was cancelled" }}:</b> {{ job.title }}
+  {% if job.error %}<div data-error-detail>{{ job.error }}</div>{% endif %}
   <div class="muted small">The job page has the full traceback and every step. Reload to try again.</div>
 </div>
 {% else %}

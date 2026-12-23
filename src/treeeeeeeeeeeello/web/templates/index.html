@@ -9,7 +9,7 @@
 {%- endmacro %}
 <div class="page">
   <section class="workspace">
-    <h2>Synthetic workspaces <span class="muted small">boards built by rules over your real boards; built when you open them</span></h2>
+    <h2>Synthetic workspaces <span class="muted small">boards built by rules over your real boards; built when you open them · <a href="/synthetic">all, including retired</a></span></h2>
     <div class="board-grid">
       {% for s in synthetic %}
       <a class="board-tile synthetic" href="/s/{{ s.name | urlencode }}" style="--bg: #4b3b8f; --bg2: #2a6f8f">
