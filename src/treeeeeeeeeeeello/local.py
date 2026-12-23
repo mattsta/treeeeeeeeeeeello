@@ -16,6 +16,7 @@ from contextlib import contextmanager
 from importlib import resources
 from typing import Any
 
+from .refs import HEX_SUFFIX_RE
 from .store import utcnow
 
 POS_STEP = 65536.0
@@ -332,6 +333,59 @@ class LocalLayer:
         else:
             pos = POS_STEP
         return self.update("card", card_id, list_id=list_id, pos=pos)
+
+    def place_card(
+        self, card_id: str, list_id: str, position: int | None = None
+    ) -> int:
+        """Move a card to the bottom of a list, or to a 1-based place in it
+        (counted without the card itself; past the end means the bottom)."""
+        if position is not None and position < 1:
+            raise LocalError("positions in a list start at 1")
+        others = [
+            r[0]
+            for r in self.conn.execute(
+                "SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0 AND id != ?"
+                " ORDER BY pos",
+                (list_id, card_id),
+            )
+        ]
+        at = len(others) if position is None else min(position - 1, len(others))
+        return self.move_card(
+            card_id,
+            list_id,
+            others[at - 1] if at else None,
+            others[at] if at < len(others) else None,
+        )
+
+    def find_check_item(self, ref: str, card_id: str | None = None) -> Record:
+        """A checklist item by id or unique id suffix, or by name on one card."""
+        where, params = "i.id = ?", [ref]
+        if HEX_SUFFIX_RE.match(ref.lower()):
+            where, params = f"({where} OR i.id LIKE ?)", [ref, f"%{ref.lower()}"]
+        if card_id is not None:
+            where = f"i.card_id = ? AND ({where} OR i.name = ? COLLATE NOCASE)"
+            params = [card_id, *params, ref]
+        found = [
+            dict(r)
+            for r in self.conn.execute(
+                "SELECT i.id, i.name, i.state, i.card_id, k.name AS checklist"
+                " FROM eff_check_items i JOIN checklists k ON k.id = i.checklist_id"
+                f" WHERE k.deleted = 0 AND {where} ORDER BY k.pos, i.pos",
+                params,
+            )
+        ]
+        exact = [r for r in found if r["id"] == ref]
+        if len(exact or found) == 1:
+            return (exact or found)[0]
+        if not found:
+            where_ = (
+                " on that card" if card_id else " (to use its name, say which card)"
+            )
+            raise LocalNotFound(f"no checklist item {ref!r}{where_}")
+        raise LocalError(
+            f"{ref!r} matches {len(found)} checklist items; use one of these ids: "
+            + ", ".join(f"{r['id']} ({r['name']}, in {r['checklist']})" for r in found)
+        )
 
     def toggle_check_item(self, item_id: str) -> int:
         row = self.conn.execute(

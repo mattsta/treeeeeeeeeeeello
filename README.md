@@ -202,7 +202,22 @@ stale:years`, `due:overdue`, `activity:2026-09:moved`, …). You read that
 
 All edits go to the append-only local op log. **Nothing is ever written to
 Trello.** You can inspect and undo the same edits from the CLI with
-`treeeeeeeeeeeello local pending|ops|edit|add|note|revert|reset`.
+`treeeeeeeeeeeello local pending|ops|edit|tick|untick|add|note|bulk|undo|revert|reset`.
+
+```sh
+uv run treeeeeeeeeeeello local edit aB3dE5gH --list Doing --position 1   # move; without --position: to the bottom
+uv run treeeeeeeeeeeello local edit aB3dE5gH --archive                   # or --unarchive
+uv run treeeeeeeeeeeello local tick "Buy paint" --card aB3dE5gH          # or an item id; untick takes it back
+uv run treeeeeeeeeeeello local bulk archive --board "Kitchen Redo" --list Done --dry-run
+uv run treeeeeeeeeeeello local bulk move aB3dE5gH fG7hJ9kL --to Doing
+uv run treeeeeeeeeeeello cards --label docs --json | uv run treeeeeeeeeeeello local bulk note - --text "review" --yes
+uv run treeeeeeeeeeeello local undo 120-134                              # `local bulk` prints this for you
+```
+
+`local bulk` (archive, unarchive, move, note) takes cards by ref, from a pipe,
+or by the filters of `cards`, which match cards as Trello has them. It says how
+many cards it would change and asks first (`--yes` skips the question), and
+lists the cards it skipped with the reason.
 
 ## Local embeddings
 

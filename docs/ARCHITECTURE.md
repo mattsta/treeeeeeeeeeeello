@@ -579,8 +579,9 @@ Card moves use Trello's float `pos`: a dropped card gets the midpoint of its
 new neighbours, half the first card's pos at the top, or last + 65536 at the
 bottom.
 
-CLI: `local pending|ops|edit|add|note|revert|reset`. The web UI uses the same
-`LocalLayer` API.
+CLI: `local pending|ops|edit|tick|untick|add|note|bulk|undo|revert|reset`. The web
+UI uses the same `LocalLayer` API, and both apply one step to many cards through
+`bulk.py`.
 
 ## Web UI
 

@@ -72,15 +72,7 @@ def register(app: FastAPI, web: Web) -> None:
         current = guard(lambda: ctx.layer.card(card_id))
         if list_id != current["list_id"]:
             web.leased(request, card_id, "position")
-            last = ctx.conn.execute(
-                "SELECT id FROM eff_cards WHERE list_id = ? AND closed = 0 ORDER BY pos DESC LIMIT 1",
-                (list_id,),
-            ).fetchone()
-            guard(
-                lambda: ctx.layer.move_card(
-                    card_id, list_id, last[0] if last else None, None
-                )
-            )
+            guard(lambda: ctx.layer.place_card(card_id, list_id))
         return card_update(request, ctx, card_id, relayout=True)
 
     @app.post("/c/{card_id}/move")
