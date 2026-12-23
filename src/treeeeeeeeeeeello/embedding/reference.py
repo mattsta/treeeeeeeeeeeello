@@ -18,9 +18,9 @@ from typing import Any
 
 REFERENCE_PYTHON = "3.13"
 REFERENCE_PACKAGES = (
-    "sentence-transformers==6.1.0",
-    "transformers==5.17.0",
-    "torch==2.14.0",
+    "sentence-transformers==6.3.0",
+    "transformers==5.27.1",
+    "torch==2.16.0",
     "einops==0.8.2",  # nomic-embed-text's remote code imports it
 )
 

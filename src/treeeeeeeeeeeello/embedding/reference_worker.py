@@ -29,7 +29,13 @@ def main() -> None:
         trust_remote_code=request.get("trust_remote_code", False),
         device="cpu",
     )
-    kwargs = {"normalize_embeddings": True, "convert_to_numpy": True}
+    # One text at a time: a batch pads every text to the longest, so a single long card
+    # made 24 texts take over 30 minutes on the CPU.
+    kwargs = {
+        "normalize_embeddings": True,
+        "convert_to_numpy": True,
+        "batch_size": 1,
+    }
     if request.get("prompt_name"):
         kwargs["prompt_name"] = request["prompt_name"]
     elif request.get("prompt") is not None:
