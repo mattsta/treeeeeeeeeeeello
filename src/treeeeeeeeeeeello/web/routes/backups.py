@@ -31,6 +31,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/backups", response_class=HTMLResponse)
     def backups_page(request: Request):
+        """Every backup, and what the schedule ran last and runs next."""
         found = backups.list_backups(web.config)
         keep = web.config.schedule.backup_keep
         return web.render(
@@ -46,6 +47,8 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/backups", response_class=HTMLResponse)
     def backup_create(request: Request):
+        """Make a backup now, as a job."""
+
         def work(jc):
             return backups.create(web.config, progress=jc.progress).view()
 
@@ -66,6 +69,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/backups/{name}/verify", response_class=HTMLResponse)
     def backup_verify(request: Request, name: str):
+        """Check one backup against its manifest, as a job."""
         backup = guard(lambda: backups.find(web.config, name))
 
         def work(jc):

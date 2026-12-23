@@ -30,6 +30,7 @@ def register(app: FastAPI, web: Web) -> None:
         closed: bool = False,
         grain: str = "month",
     ):
+        """The report for everything, one workspace, one board, or closed boards."""
         sc = report_scope(ctx, workspace, board, closed)
         try:
             data = reports.build(ctx.conn, sc, grain)
@@ -61,6 +62,7 @@ def register(app: FastAPI, web: Web) -> None:
         board: str | None = None,
         closed: bool = False,
     ):
+        """The cards behind one number of the report."""
         sc = report_scope(ctx, workspace, board, closed)
         cards = report_cards_for(ctx, sc, metric)
         list_name = None
@@ -88,6 +90,7 @@ def register(app: FastAPI, web: Web) -> None:
         board: str | None = None,
         closed: bool = False,
     ):
+        """The same cards as CSV."""
         import csv
         import io
 

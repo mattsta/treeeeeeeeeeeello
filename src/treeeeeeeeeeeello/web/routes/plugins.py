@@ -26,6 +26,7 @@ async def form_fields(request: Request) -> list[tuple[str, Any]]:
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/plugins", response_class=HTMLResponse)
     def plugins_page(request: Request, ctx: DB):
+        """Every plugin with its parameters, and a form to run it."""
         return web.render(
             request,
             "plugins.html",

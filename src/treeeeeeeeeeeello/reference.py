@@ -1,0 +1,116 @@
+"""docs/REFERENCE.md, generated from the code: every command with its options, and
+every address of the web UI. `treeeeeeeeeeeello reference --write` rewrites it; a test
+fails when it no longer matches."""
+
+from __future__ import annotations
+
+import ast
+import re
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+import typer
+
+HERE = Path(__file__).parent
+HEADER = """\
+# Reference
+
+Every command and every web address. Generated from the code by
+`uv run treeeeeeeeeeeello reference --write`: edit the help texts, not this file.
+The guides explain how to use them together: [USING](USING.md),
+[BOARDS](BOARDS.md), [MODELS](MODELS.md), [OPERATIONS](OPERATIONS.md).
+"""
+
+
+def commands(
+    command: Any = None, path: tuple[str, ...] = ()
+) -> Iterator[tuple[tuple[str, ...], Any]]:
+    """(path, command) for every command that does something, in `--help` order."""
+    if command is None:
+        from .cli import app
+
+        command = typer.main.get_command(app)
+    children = getattr(command, "commands", None)
+    if children is None:
+        yield path, command
+        return
+    for name, child in children.items():
+        yield from commands(child, (*path, name))
+
+
+def options(command: Any) -> list[tuple[str, str]]:
+    """(how to write it, what it does) for each argument and option."""
+    found = []
+    for p in command.params:
+        help_text = " ".join((getattr(p, "help", None) or "").split())
+        if p.param_type_name == "argument":
+            name = (p.metavar or p.name).upper().strip("[]")
+            written = name if p.required else f"[{name}]"
+            written += "…" if p.nargs == -1 else ""
+        elif p.name == "help" or p.hidden:
+            continue
+        else:
+            written = ", ".join([*p.opts, *p.secondary_opts])
+            if not (p.is_flag or p.count):
+                written += f" {(p.metavar or p.type.name).upper().strip('<>')}"
+            default = p.default
+            if not p.is_flag and isinstance(default, (str, int, float, Path)):
+                help_text += f" (default: {default})" if str(default) else ""
+        found.append((written, help_text.strip()))
+    return found
+
+
+def routes() -> Iterator[tuple[str, str, str, str]]:
+    """(area, method, path, description) for every route, read from the source."""
+    for file in sorted((HERE / "web" / "routes").glob("*.py")):
+        for node in ast.walk(ast.parse(file.read_text())):
+            if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                continue
+            for d in node.decorator_list:
+                if (
+                    isinstance(d, ast.Call)
+                    and isinstance(d.func, ast.Attribute)
+                    and isinstance(d.func.value, ast.Name)
+                    and d.func.value.id == "app"
+                    and isinstance(d.args[0], ast.Constant)
+                ):
+                    method = d.func.attr.upper()
+                    text = (ast.get_docstring(node) or "").split("\n\n")[0]
+                    yield file.stem, method, d.args[0].value, " ".join(text.split())
+
+
+def _cell(text: str) -> str:
+    return re.sub(r"(?<!\\)\|", r"\\|", text)
+
+
+def build() -> str:
+    out = [HEADER, "## Commands\n"]
+    out.append(
+        "Before the command: `--config FILE`, `--data-dir DIR`, `--env-file FILE`"
+        " (see [CONFIGURATION](CONFIGURATION.md)).\n"
+    )
+    group = None
+    for path, command in commands():
+        if path[0] != group:
+            group = path[0]
+            if len(path) > 1:
+                out.append(f"### {group}\n")
+        text = " ".join((command.help or "").split())
+        level = "####" if len(path) > 1 else "###"
+        rows = options(command)
+        arguments = [a for a, _ in rows if not a.startswith("-")]
+        usage = " ".join(["treeeeeeeeeeeello", *path, *arguments])
+        out.append(f"{level} `{' '.join(path)}`\n\n{text}\n\n`{usage}`\n")
+        rows = [(a, b) for a, b in rows if b or a.startswith("-")]
+        if rows:
+            out.append("\n".join(f"- `{a}`" + (f": {b}" if b else "") for a, b in rows))
+            out.append("")
+    out.append("## Web addresses\n")
+    area = None
+    for name, method, path, text in routes():
+        if name != area:
+            area = name
+            out.append(f"\n### {name}\n\n| | Address | What it does |\n|---|---|---|")
+        out.append(f"| {method} | `{_cell(path)}` | {_cell(text)} |")
+    return "\n".join(out).rstrip() + "\n"

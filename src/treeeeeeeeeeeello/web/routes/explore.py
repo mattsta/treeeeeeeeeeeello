@@ -22,6 +22,7 @@ from ..deps import DB, Web, log
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/explore", response_class=HTMLResponse)
     def explore_page(request: Request, ctx: DB):
+        """The cluster explorer: a map of cards by meaning, and each cluster's members."""
         boards = query.rows(
             ctx.conn,
             "SELECT id, name FROM boards WHERE deleted = 0 AND closed = 0 ORDER BY name",
@@ -123,6 +124,7 @@ def register(app: FastAPI, web: Web) -> None:
         projection: str = "pca",
         points: str = "cards",
     ):
+        """Map points and clusters for one set of settings (202 while the job runs)."""
         chosen = embedding_profiles_from(web.config)[1].get(profile)
         if chosen is None:
             raise HTTPException(404, f"no embedding profile {profile!r}")
@@ -149,6 +151,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/explore/compare.json")
     def explore_compare(request: Request, ctx: DB):
+        """The same cards clustered by every model, and how far the models agree."""
         params = explore_params(request)
         profiles = web.all_profiles()
         job = web.jobs.submit(

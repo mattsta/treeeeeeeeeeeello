@@ -13,6 +13,7 @@ from ..deps import DB, Web, guard
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/", response_class=HTMLResponse)
     def index(request: Request, ctx: DB):
+        """The home page: synthetic boards, then every open board by workspace."""
         return web.render(
             request,
             "index.html",
@@ -34,6 +35,7 @@ def register(app: FastAPI, web: Web) -> None:
         member: str = "",
         status: str = "open",
     ):
+        """One board as columns of cards."""
         filters = views.BoardFilters(q, label, member, status)
         header = guard(lambda: views.board_header(ctx.conn, board_id))
         return web.render(
@@ -55,6 +57,7 @@ def register(app: FastAPI, web: Web) -> None:
         member: str = "",
         status: str = "open",
     ):
+        """The columns alone, filtered by text, label, member and status."""
         filters = views.BoardFilters(q, label, member, status)
         url = f"/b/{board_id}" + (f"?{filters.as_query()}" if filters.active else "")
         return web.render(

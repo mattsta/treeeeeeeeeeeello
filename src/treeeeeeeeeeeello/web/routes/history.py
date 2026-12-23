@@ -37,6 +37,7 @@ def register(app: FastAPI, web: Web) -> None:
         run: str = "",
         before: str = "",
     ):
+        """What syncs and imports recorded lately, by kind, board or run."""
         if kind and kind not in history.KINDS:
             raise HTTPException(400, f"no such kind: {kind[:40]!r}")
         run_id = _number(run, "a sync run")
@@ -75,6 +76,7 @@ def register(app: FastAPI, web: Web) -> None:
         b: str = "",
         before: Annotated[int | None, Query(ge=0, le=2**62)] = None,
     ):
+        """Every version of one object, with what changed; compare any two."""
         first, second = _number(a, "a version"), _number(b, "a version")
         page = guard(lambda: history.versions(ctx.conn, kind, object_id, before))
         if first is None:

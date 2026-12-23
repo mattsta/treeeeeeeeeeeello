@@ -19,6 +19,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/storage/size", response_class=HTMLResponse)
     def storage_size(request: Request, at: int = 0):
+        """The size of every table, index and folder, measured as a job."""
         job = web.jobs.submit(
             "ops",
             f"storage|{at}",

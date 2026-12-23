@@ -99,6 +99,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/ops", response_class=HTMLResponse)
     def ops_page(request: Request, ctx: DB):
+        """What the server is doing now, and the operator actions."""
         page = "_ops_panel.html" if is_htmx(request) else "ops.html"
         return web.render(
             request,
@@ -142,6 +143,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/ops/{action}", response_class=HTMLResponse)
     def ops_action(request: Request, action: str):
+        """Run one operator action as a job (the same ones as `ops run`)."""
         job = ops_action_job(action)
         log.info("ops action %s started from the web UI (job #%d)", action, job.id)
         return web.render(
@@ -154,16 +156,19 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/ops/doctor", response_class=HTMLResponse)
     def ops_doctor(request: Request):
+        """The last health checks run from the web."""
         return web.render(
             request, "_ops_doctor.html", doctor=getattr(app.state, "last_doctor", None)
         )
 
     @app.get("/ops.json")
     def ops_json(ctx: DB):
+        """The figures of /ops as JSON."""
         return ops_view(ctx.conn)
 
     @app.get("/metrics")
     def prometheus_metrics(ctx: DB):
+        """The figures of /ops for Prometheus."""
         view = ops_view(ctx.conn)
         return Response(
             prometheus(
@@ -217,6 +222,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/procs/{name}/stop", response_class=HTMLResponse)
     def procs_stop(request: Request, name: str):
+        """Stop one process this project started."""
         proc = procs.get(name)
         if proc is not None and proc.pid == os.getpid():
             raise HTTPException(
@@ -272,4 +278,5 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/healthz")
     def healthz():
+        """Answers 200 while the server is up."""
         return {"ok": True}

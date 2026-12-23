@@ -18,6 +18,7 @@ RELOAD = {"HX-Refresh": "true"}
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/eval", response_class=HTMLResponse)
     def eval_home(request: Request, ctx: DB):
+        """Retrieval evaluation: queries, grading progress, and metrics per strategy."""
         run = evaluation.latest_run(ctx.conn)
         return web.render(
             request,
@@ -64,6 +65,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/eval/{query_id}", response_class=HTMLResponse)
     def eval_query(request: Request, ctx: DB, query_id: int):
+        """Grade one query's pooled results, blind."""
         run, q = ranked_query(ctx, query_id)
         return web.render(
             request,
@@ -98,6 +100,7 @@ def register(app: FastAPI, web: Web) -> None:
         card_id: Annotated[str, Form()],
         grade: Annotated[int, Form()],
     ):
+        """Record a grade (0, 1 or 2) for one card."""
         try:
             guard(lambda: evaluation.judge(ctx.conn, query_id, card_id, grade))
         except ValueError as exc:
@@ -108,11 +111,13 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/eval/seed")
     def eval_seed(ctx: DB):
+        """Add the starter queries to a store that has none."""
         evaluation.seed_queries(ctx.conn)
         return Response(status_code=204, headers=RELOAD)
 
     @app.post("/eval/queries")
     def eval_add_query(ctx: DB, text: Annotated[str, Form()]):
+        """Add a query."""
         try:
             evaluation.add_query(ctx.conn, text)
         except ValueError as exc:

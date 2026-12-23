@@ -60,7 +60,7 @@ class PluginContext:
         if self.chat is None:
             raise PluginError(
                 f"{plugin} needs a chat model: set chat_model and base_url under [models] "
-                "(see README, Categorizing with a chat model)"
+                "(see docs/MODELS.md)"
             )
         return self.chat
 

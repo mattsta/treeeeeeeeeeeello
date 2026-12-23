@@ -44,6 +44,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/sources", response_class=HTMLResponse)
     def sources_page(request: Request, ctx: DB):
+        """Where boards come from, importing a file, and the adapters."""
         from ...interchange import adapters as tix_adapters
         from ...interchange import sources as tix_sources
 
@@ -149,6 +150,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/sources/imported/{job_id}", response_class=HTMLResponse)
     def sources_imported(request: Request, job_id: int):
+        """The result of an import."""
         job = web.jobs.get(job_id)
         if job is None:
             raise HTTPException(
@@ -214,6 +216,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/sources/checked/{job_id}", response_class=HTMLResponse)
     def adapter_checked(request: Request, job_id: int):
+        """The result of an adapter check."""
         job = web.jobs.get(job_id)
         if job is None or job.kind != "check":
             raise HTTPException(

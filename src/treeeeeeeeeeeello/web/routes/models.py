@@ -84,6 +84,7 @@ def register(app: FastAPI, web: Web) -> None:
         card: str | None = None,
         limit: int = 200,
     ):
+        """Every recorded model call."""
         card_id = (
             guard(lambda: refs.resolve_one(ctx.conn, "card", card)) if card else None
         )
@@ -99,6 +100,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/models/verify", response_class=HTMLResponse)
     def verify_vectors(request: Request):
+        """Check every stored vector against the recorded responses, as a job."""
         return launch(
             request,
             "verify",
@@ -111,6 +113,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/models/embeddings", response_class=HTMLResponse)
     def embedding_models_page(request: Request):
+        """Embedding models, their coverage and audits, the chat model, and memory."""
         return web.render(
             request,
             "embedding_models.html",
@@ -224,6 +227,7 @@ def register(app: FastAPI, web: Web) -> None:
         sample: Annotated[int, Form(ge=2, le=500)] = 24,
         threshold: Annotated[float, Form(gt=0, le=1)] = 0.99,
     ):
+        """Check a model's prompts and vectors against its reference, as a job."""
         chosen = [one_profile(profile)] if profile else web.all_profiles()
         return launch(
             request,
@@ -244,6 +248,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/models/embeddings/lengths", response_class=HTMLResponse)
     def text_lengths(request: Request):
+        """How many real texts exceed each model's context, as a job."""
         return launch(
             request,
             "lengths",
@@ -274,6 +279,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/models/{call_id}", response_class=HTMLResponse)
     def model_call_page(request: Request, ctx: DB, call_id: int):
+        """One model call exactly as sent and received."""
         call = guard(lambda: views.model_call_view(ctx.conn, call_id))
         return web.render(
             request,
@@ -315,6 +321,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/c/{card_id}/models", response_class=HTMLResponse)
     def card_models(request: Request, ctx: DB, card_id: str):
+        """What models saw of one card, for the card panel."""
         return web.render(
             request,
             "_card_models.html",
@@ -360,6 +367,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/runs", response_class=HTMLResponse)
     def plugin_runs_page(request: Request, ctx: DB, build: int | None = None):
+        """Every plugin run."""
         return web.render(
             request,
             "plugin_runs.html",
@@ -369,6 +377,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/runs/{run_id}", response_class=HTMLResponse)
     def plugin_run_page(request: Request, ctx: DB, run_id: int):
+        """One plugin run: parameters, the data it saw, results per card, its model calls."""
         return web.render(
             request,
             "plugin_run.html",

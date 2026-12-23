@@ -16,6 +16,7 @@ from ..deps import DB, Web, guard
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/exports", response_class=HTMLResponse)
     def exports_page(request: Request, ctx: DB, what: str = "store"):
+        """Kept exports, and what can be exported."""
         return web.render(
             request,
             "exports.html",
@@ -95,6 +96,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/exports/jobs/{job_id}", response_class=HTMLResponse)
     def export_job(request: Request, job_id: int):
+        """Progress of an export being built."""
         job = web.jobs.get(job_id)
         if job is None or job.kind != "export":
             raise HTTPException(404, "that export job is no longer in memory; reload")
@@ -110,6 +112,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/exports/{export_id}/file")
     def export_file(export_id: str):
+        """Download a finished export."""
         meta, path = guard(lambda: exports.get(web.config.data_dir, export_id))
         return FileResponse(
             path,
@@ -122,5 +125,6 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/exports/{export_id}/delete")
     def export_delete(export_id: str):
+        """Delete a kept export."""
         guard(lambda: exports.delete(web.config.data_dir, export_id))
         return Response(status_code=204, headers={"HX-Refresh": "true"})

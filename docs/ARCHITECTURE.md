@@ -32,8 +32,8 @@ never writes to Trello. The local store is designed to be:
         └─────────────────┬─────────────────┘
                           │ read-only connection
         ┌─────────────────┴─────────────────┐
-        │ query.py    read API (dicts)      │  used by commands/, notebooks,
-        │ cli.py      `treeeeeeeeeeeello …` │  and a future local UI
+        │ query.py, report.py, history.py … │  shared by the command line
+        │ what both front ends call         │  (commands/) and the web (web/)
         └───────────────────────────────────┘
 ```
 
@@ -86,8 +86,9 @@ To browse the API itself, use the saved OpenAPI snapshot:
   fetched/skipped, versions added, tombstones, actions, rate-limit wait).
 - **`api_calls`**: every HTTP exchange: path, params (never credentials),
   status, attempt, latency, bytes, and the token/key rate-limit remaining.
-- **`attachment_files`**: downloaded files with sha256. Kept in the ledger so a
-  rebuild never forgets what's on disk.
+- **`attachment_files`** and **`attachment_errors`**: downloaded files with sha256, and
+  why a download failed. Kept in the ledger so a rebuild never forgets what is on disk.
+- **`meta`**: the schema version.
 
 **Change detection.** The hash covers the object's JSON with
 view-dependent fields removed (`dateLastView`) and string-only arrays sorted,
@@ -145,8 +146,16 @@ Measured on live data:
   `--full` refetches all actions, and the new text becomes a new version.
 - Boards that never had activity report `dateLastActivity: null`. They are
   still re-fetched as soon as Trello sets the timestamp.
-- Boards deleted from or moved out of a workspace are not tombstoned yet.
-  Their last state stays in the store.
+
+**The state of a board** is compared on every sync, before anything is skipped, because
+closing or reopening a board need not change its last activity. The listing asks for
+closed boards too, in the same one request. A mirrored board missing from it is looked up
+once: moved to another workspace, or (404) deleted, which records a tombstone and keeps its
+history.
+
+**Boards outside every workspace** (`other-boards`, `WorkspaceConfig.outside`) come from
+`/members/me/boards`, less those in the token's own workspaces. A board there that refuses
+access is reported and skipped, since it belongs to someone else.
 
 ## Attachment files
 
@@ -251,8 +260,8 @@ URLs or logs.
   prompts are copied from the model's `config_sentence_transformers.json`.
 - **Runtime** (`server.py`): one `llama-server --embeddings` per profile. Batch
   and ubatch are set to the context, because llama.cpp embeds each input in a
-  single ubatch and rejects over-length input rather than truncating it. Pid and
-  log files live under `<data_dir>/run` and `/logs`. `/tokenize` gives exact
+  single ubatch and rejects over-length input rather than truncating it. It is started
+  through the process registry, after the memory check. `/tokenize` gives exact
   token counts from the model's own tokenizer.
 - **Reference** (`reference.py`, `reference_worker.py`): sentence-transformers
   in a separate `uv run --isolated` environment, pinned to Python 3.13 and exact
@@ -511,18 +520,18 @@ k-means gives the fairer comparison. On 1,890 open cards with T3 and k-means
 k=8, agreement was 0.43–0.58; with HDBSCAN `eom`, bge-m3 formed 4 clusters
 while the other two models formed 18 and 24.
 
-Schema v6 replaced earlier embeddings-cache layouts through `store.MIGRATIONS`,
+Earlier embeddings-cache layouts were replaced through `store.MIGRATIONS`,
 which may only drop caches, never ledger or ground-truth tables.
 
 ## Plugins and synthetic workspaces
 
 `plugins/` is a third layer on top of ground truth (the mirror plus local
 ops). It reads through the `eff_*` views and writes only to its own
-append-only tables (`plugins/schema.sql`, applied as part of store schema
-v3). Triggers block UPDATE and DELETE on results and placements.
+tables (`plugins/schema.sql`). Triggers block UPDATE and DELETE on results, placements,
+pins and recorded model calls.
 
-- **Plugin** (`plugins/base.py`): `name`, `version`, `kind` (`selector` or
-  `scorer`), `params_schema()`, and `run(ctx, params) → [Result(card_id,
+- **Plugin** (`plugins/base.py`): `name`, `version`, `kind` (`selector`,
+  `scorer` or `classifier`), `params_schema()`, and `run(ctx, params) → [Result(card_id,
 value, reason, detail)]`. Plugins never write. `PluginContext` provides
   the in-scope card rows (`plugins/cards.py`: effective state plus list,
   board, labels, and checklist/comment/attachment counts), a connection, and
@@ -542,13 +551,25 @@ value, reason, detail)]`. Plugins never write. `PluginContext` provides
   1. loads the scope,
   2. applies each `[[select]]` in turn (AND; `negate` excludes),
   3. scores what remains with `[score]`,
-  4. orders, limits, and groups (`list`, `board`, `label`, `score_band`,
-     `none`),
-  5. appends `synthetic_placements` rows carrying the combined reason.
+  4. orders and limits,
+  5. classifies with `[classify]`, after the limit, so a model is asked only about cards
+     that are shown,
+  6. groups by `group_by`,
+  7. records the build in `synthetic_builds` and appends `synthetic_placements` rows carrying the combined reason.
 
   Plugin runs made during a build carry its `build_id`, so every placement
   can be traced to the runs and inputs behind it.
 
+- **Pins** (`plugins/pins.py`, table `synthetic_pins`): an append-only log of "this card
+  goes in that column", newest row wins, an empty column takes the pin off. Builds never
+  see them. `placements()` lays them over the recorded placements when a board is read, so
+  a pin needs no rebuild, survives every rebuild, and taking it off shows the rules' own
+  choice again.
+- **Categories** (`plugins/categorize.py`): `llm.categorize` sends cards in small batches
+  with a JSON schema that admits only the given names. Each answer is still checked, and a
+  card without a valid one is asked about alone. Answers are kept in `classifications` per
+  card, exact text, and model plus instructions, and stored after every batch, so an
+  interrupted run resumes.
 - **Same powers in the terminal and on the web:** versions, diffs, retiring and
   pins live in `plugins/synthetic.py`, topics in `plugins/curation.py`, saving
   an explorer view in `explore.save_board`, and running a plugin by hand in
@@ -556,8 +577,8 @@ value, reason, detail)]`. Plugins never write. `PluginContext` provides
   version with `retired = true`, so it needs no table of its own.
 
 - **Web:** `/s/{name}` renders the latest build as columns of real card
-  tiles, each with its reason. Tiles aren't draggable (placements are
-  derived); clicking one opens the real card's panel. `POST /s/{name}/build`
+  tiles, each with its reason; clicking one opens the real card's panel. Dragging one
+  pins it. `POST /s/{name}/build`
   rebuilds (blocked in read-only mode).
 
 ## Local edit layer
@@ -573,7 +594,14 @@ the two sides never write to each other: sync and `rebuild` don't touch
 - **`local_patches`** is derived. After every write it's refolded from the
   non-reverted ops into one JSON patch per object.
 - **`eff_cards` / `eff_check_items`** are views that put patches on top of the
-  mirror, plus local-only cards (`local-…` ids).
+  mirror, plus local-only cards (`local-…` ids). `eff_cards` is where "open" is decided:
+  `is_open` needs the card, its list and its board to be open; `board_closed` marks cards
+  out of reach, which count as neither open nor archived; `open_on_board` ignores the
+  board's state, for a report or page about that board itself.
+- **`local_changes`** lists patched objects that still differ from Trello; an edit undone
+  by hand does not. Every "changed locally" count reads it.
+- Views carry no version. `ensure_layer()` compares their stored text with this version's
+  and recreates them when they differ.
 - **Pending changes** compare each patched field with the current mirror. When
   the mirror no longer equals `base`, the change is flagged `trello_moved`,
   meaning Trello changed that field after the local edit, which is a
@@ -617,8 +645,9 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   one object's versions, and recent versions by kind, board or run.
 - `operations.py` (outside `web/`) is the registry of operator actions: health
   checks, checkpoint, backup, rebuild, and starting or stopping embedding
-  servers. It knows nothing about FastAPI or jobs; `web/routes/ops.py` runs an
-  `Operation` as a job.
+  servers, measuring and compacting the store, testing the chat model. It knows nothing
+  about FastAPI or jobs: `web/routes/ops.py` runs an `Operation` as a job, and
+  `commands/ops.py` runs it in the terminal.
 - `model_tools.py`, `embedding/tools.py` and `chat.py` hold what the CLI and the
   web both offer about models: verify, replay, coverage, audit, chat status and
   test. The commands and `web/routes/models.py` only call them.
@@ -633,10 +662,10 @@ forced this, both reproduced on a copy of a live store:
 
 How the queue works:
 
-- **One worker.** A single thread runs jobs in submission order, so there is
-  one heavy writer and numba is never re-entered. UMAP also takes a
-  process-wide lock, and chunking writes in one short transaction after all
-  tokenizing is done.
+- **Three lanes.** `model`, `compute` and `ops` each have one worker thread that runs its
+  jobs in submission order, so a search never waits behind a long clustering run. Across
+  lanes, writes are short transactions with a busy timeout, chunking writes once after all
+  tokenizing is done, and UMAP takes a process-wide lock, so numba is never re-entered.
 - **Submitting.** A route submits `(kind, key, title, fn)`. The key holds the
   parameters and the card-input snapshot (max `object_versions.seq`, max
   `local_ops.id`), so identical requests share one job. Stored vectors are
@@ -727,26 +756,12 @@ checkbox toggles, revert, and sync are omitted), and drag-and-drop is off.
 Browsing, filtering, the attachment viewer, audit, and deep links all work
 as usual.
 
-| Route                                                    | Purpose                                                                                                                    |
-| -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
-| `GET /`, `/b/{id}`, `/c/{id}`, `/audit`                  | pages (`/c/{id}` returns the panel partial for htmx)                                                                       |
-| `GET /b/{id}/columns?q&label&member&status`              | filtered columns partial                                                                                                   |
-| `POST /c/{id}/edit\|archive\|move\|move-to\|note\|reset` | card edits                                                                                                                 |
-| `POST /check/{id}/toggle`, `POST /l/{id}/cards`          | checklist toggle, create local card                                                                                        |
-| `POST /ops/{id}/revert`                                  | revert one local op                                                                                                        |
-| `GET /a/{id}`                                            | attachment viewer (modal partial for htmx, full page otherwise)                                                            |
-| `GET /a/{id}/raw`                                        | the stored file, inline; confined to the data dir                                                                          |
-| `GET /a/{id}/run`                                        | sandboxed live runner for a `.tsx`/`.jsx` attachment                                                                       |
-| `GET /models`, `/models/{id}`                            | embedding profiles; every model call; one call's inputs exactly as sent + raw bodies                                       |
-| `GET /runs`, `/runs/{id}`                                | plugin runs (filter `?build=`); one run's params/provenance, snapshot, results                                             |
-| `GET /c/{id}/models`                                     | panel section: a card's stored embeddings, calls that included it, its text per template                                   |
-| `GET /eval`, `/eval/{query}`                             | retrieval eval: queries, per-strategy metrics; blind judging of a query's pooled results (debug toggle shows ranks/scores) |
-| `POST /eval/{query}/judge`, `POST /eval/queries`         | record a grade (append-only); add a query                                                                                  |
-| `GET /explore`                                           | cluster explorer: 2-D map of card embeddings, clusters, members; per-profile comparison                                    |
-| `GET /explore/data.json`, `/explore/compare.json`        | map points + clusters for one profile; every profile clustered on common cards with pairwise ARI                           |
+Every route with its purpose is in [REFERENCE](REFERENCE.md#web-addresses).
 
-**Retrieval evaluation** (`plugins/evaluation.py`, schema v7) uses pooled relevance
-judgments, as in TREC, with a BM25 baseline, as in BEIR:
+## Retrieval evaluation
+
+`plugins/evaluation.py` uses pooled relevance judgments, as in TREC, with a BM25
+baseline, as in BEIR. Queries are in `eval_queries`, runs in `eval_runs`.
 
 1. Every strategy (profile × template, plus BM25) ranks all open cards for each
    query, and its top k is stored per run (`eval_results`).
@@ -757,7 +772,41 @@ judgments, as in TREC, with a BM25 baseline, as in BEIR:
    unjudged results as not relevant. It also reports how much of each strategy's
    top 10 is judged, and coverage (cards skipped because they exceed a model's
    context: never truncated).
-   | `GET /assets/highlight.css` | Pygments token styles (light + dark) |
-   | `POST /sync`, `GET /sync/status` | start / poll a background sync (286 stops polling) |
-   | `GET /r/{ref}` | resolve any ref form and redirect |
-   | `GET /api/docs` | OpenAPI docs for all routes |
+
+## Recorded model calls
+
+Every request to a model goes through `models.ModelClient`, which writes a `model_calls`
+row before the answer is used: address, headers with the key redacted, the exact body
+sent, the exact body received, status, time and tokens. `model_call_cards` links it to
+each card whose text it held. Bodies over 512 bytes are stored compressed; read them with
+`models.body_text()`, or `body_text(column)` in SQL. The update trigger compares every
+column and the decoded text, so compaction can change how a body is stored and nothing
+else.
+
+## Starting models safely
+
+`resources.py` answers one question: may this model start now? It says no when
+
+- the full size of the model's files plus 2 GB would not leave the reserve free (10% of
+  memory, or `memory_reserve_gb`);
+- the system reports memory pressure;
+- the model is a chat model and another model server already holds more than 4 GB,
+  whoever started it.
+
+Available memory is what macOS can hand out without swapping: free pages plus file cache,
+less the model files other servers have mapped. A busy model's pages move from the cache to
+wired memory, so they are not subtracted twice.
+
+`chat.py` attaches to the server at `base_url` when one answers, and never stops it.
+Otherwise it starts `[models.server]`. Two file locks let several processes share that
+server: one is held while deciding to start or stop, the other, shared, while using it.
+The last user stops it. Loading is aborted if memory pressure becomes critical.
+
+## Processes
+
+`procs.py` keeps one registry per machine user, not per data dir, so nothing is started
+and forgotten. A record holds the pid, process group, port, owner, log and start time, and
+counts only while that pid still runs the recorded program. `spawn()` returns once the
+process is healthy, or stops it again and reports the end of its log. A port held by a
+stranger is refused, never cleared. A model server is recognised as ours by where its log
+goes, not by its command line, so another project's server is never claimed.

@@ -41,6 +41,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/a/{attachment_id}", response_class=HTMLResponse)
     def attachment_viewer(request: Request, ctx: DB, attachment_id: str):
+        """The attachment viewer: a dialog over the board, or a full page."""
         view = guard(
             lambda: views.attachment_view(ctx.conn, web.config.data_dir, attachment_id)
         )
@@ -50,6 +51,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/a/{attachment_id}/raw")
     def attachment_raw(ctx: DB, attachment_id: str):
+        """The stored file itself; types that could run script are served as plain text."""
         att = guard(lambda: attachments.get(ctx.conn, attachment_id))
         try:
             path = attachments.local_file(web.config.data_dir, att)
@@ -95,6 +97,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/assets/highlight.css")
     def highlight_css():
+        """Colours for highlighted code, light and dark."""
         return Response(
             highlight.stylesheet(),
             media_type="text/css",

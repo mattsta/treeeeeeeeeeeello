@@ -11,6 +11,7 @@ from ..deps import Web, is_htmx, utcnow_minus
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/jobs", response_class=HTMLResponse)
     def jobs_page(request: Request):
+        """Every recent job, and the processes this project started."""
         page = "_jobs_table.html" if is_htmx(request) else "jobs.html"
         return web.render(
             request,
@@ -21,6 +22,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/jobs/badge", response_class=HTMLResponse)
     def jobs_badge(request: Request):
+        """Running and failed jobs, for the top bar."""
         active = web.jobs.active()
         running = next((j for j in active if j.status == "running"), None)
         failed = [
@@ -46,6 +48,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/jobs/{job_id}.json")
     def job_status(job_id: int):
+        """One job's state, and its result once done."""
         job = web.jobs.get(job_id)
         if job is None:
             raise HTTPException(
@@ -57,6 +60,7 @@ def register(app: FastAPI, web: Web) -> None:
     def job_cancel(
         request: Request, job_id: int, why: str = "cancelled from the web UI"
     ):
+        """Cancel a job: at once if queued, at its next step if running."""
         job = web.jobs.cancel(job_id, why)
         if job is None:
             raise HTTPException(404, f"no job #{job_id}")
@@ -84,6 +88,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/jobs/{job_id}", response_class=HTMLResponse)
     def job_page(request: Request, job_id: int):
+        """One job with every step, its timing, and the traceback if it failed."""
         job = web.jobs.get(job_id)
         if job is None:
             raise HTTPException(

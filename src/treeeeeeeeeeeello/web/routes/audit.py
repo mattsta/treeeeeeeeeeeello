@@ -36,6 +36,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/ops/{op_id}/revert", response_class=HTMLResponse)
     def revert_op(request: Request, ctx: DB, op_id: int):
+        """Undo one local edit, by adding a revert to the op log."""
         guard(lambda: ctx.layer.revert(op_id))
         return web.render(
             request,
@@ -55,6 +56,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/audit/patches", response_class=HTMLResponse)
     def patches(request: Request, ctx: DB):
+        """Whether the local patches agree with the op log."""
         return web.render(
             request,
             "_audit_patches.html",
@@ -77,5 +79,6 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/local/badge", response_class=HTMLResponse)
     def local_badge(request: Request, ctx: DB):
+        """The number of pending local changes, for the top bar."""
         count = ctx.conn.execute("SELECT count(*) FROM local_changes").fetchone()[0]
         return web.render(request, "_local_badge.html", count=count)

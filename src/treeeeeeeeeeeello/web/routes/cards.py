@@ -31,6 +31,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/c/{card_id}", response_class=HTMLResponse)
     def card(request: Request, ctx: DB, card_id: str):
+        """The card panel: everything known about one card."""
         detail = guard(lambda: views.card_panel(ctx.conn, ctx.layer, card_id))
         return web.render(
             request,
@@ -46,6 +47,7 @@ def register(app: FastAPI, web: Web) -> None:
         name: Annotated[str, Form()],
         description: Annotated[str, Form()] = "",
     ):
+        """Change a card's name or description locally."""
         current = guard(lambda: ctx.layer.card(card_id))
         changed = {
             k: v
@@ -59,6 +61,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/c/{card_id}/archive", response_class=HTMLResponse)
     def archive_card(request: Request, ctx: DB, card_id: str):
+        """Archive or unarchive a card locally."""
         current = guard(lambda: ctx.layer.card(card_id))
         web.leased(request, card_id, "position")
         ctx.layer.update("card", card_id, closed=0 if current["closed"] else 1)
@@ -84,6 +87,7 @@ def register(app: FastAPI, web: Web) -> None:
         prev_id: Annotated[str, Form()] = "",
         next_id: Annotated[str, Form()] = "",
     ):
+        """Place a card between two others, as a drag does."""
         web.leased(request, card_id, "position")
         guard(
             lambda: ctx.layer.move_card(
@@ -94,12 +98,14 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/c/{card_id}/note", response_class=HTMLResponse)
     def add_note(request: Request, ctx: DB, card_id: str, text: Annotated[str, Form()]):
+        """Add a local note to a card."""
         if text.strip():
             guard(lambda: ctx.layer.add_note(card_id, text))
         return card_update(request, ctx, card_id)
 
     @app.post("/c/{card_id}/reset", response_class=HTMLResponse)
     def reset_card(request: Request, ctx: DB, card_id: str):
+        """Undo every local edit on a card."""
         web.leased(request, card_id, "name", "description", "position")
         guard(lambda: ctx.layer.reset("card", card_id))
         if card_id.startswith("local-"):  # a reset local card no longer exists
@@ -110,6 +116,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/check/{item_id}/toggle", response_class=HTMLResponse)
     def toggle_check(request: Request, ctx: DB, item_id: str):
+        """Tick or untick a checklist item locally."""
         guard(lambda: ctx.layer.toggle_check_item(item_id))
         card_id = ctx.conn.execute(
             "SELECT card_id FROM check_items WHERE id = ?", (item_id,)
@@ -120,6 +127,7 @@ def register(app: FastAPI, web: Web) -> None:
     def create_card(
         request: Request, ctx: DB, list_id: str, name: Annotated[str, Form()]
     ):
+        """Create a card that exists only here."""
         if not name.strip():
             return Response(status_code=204)
         card_id = guard(lambda: ctx.layer.create_card(list_id, name))

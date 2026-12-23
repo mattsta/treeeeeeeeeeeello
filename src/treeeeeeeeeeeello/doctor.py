@@ -550,7 +550,7 @@ def _embedding_checks(config: AppConfig) -> list[Check]:
                     f"model {p.name}",
                     "warn",
                     f"model file missing or empty: {_some(missing)} (in {p.gguf.parent})",
-                    "download it (see README, Local embeddings)",
+                    "download it (see docs/MODELS.md)",
                 )
             )
             continue

@@ -12,6 +12,7 @@ from ..deps import Web
 def register(app: FastAPI, web: Web) -> None:
     @app.get("/spec", response_class=HTMLResponse)
     def spec_page(request: Request, q: str = "", path: str = "", schema: str = ""):
+        """The saved Trello API description."""
         try:
             doc = spec.load_spec(spec.find_spec())
         except (OSError, ValueError) as exc:

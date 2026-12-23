@@ -54,10 +54,12 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/synthetic/new", response_class=HTMLResponse)
     def synthetic_new(request: Request):
+        """Write a new synthetic board."""
         return synthetic_editor(request, "", plugin_synthetic.EXAMPLE)
 
     @app.get("/s/{name}/edit", response_class=HTMLResponse)
     def synthetic_edit(request: Request, ctx: DB, name: str):
+        """Edit a synthetic board's definition."""
         found = current(ctx, name)
         return synthetic_editor(request, name, found["toml"], base=found["id"])
 
@@ -139,6 +141,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/s/{name}/build")
     def synthetic_rebuild(ctx: DB, name: str):
+        """Rebuild a synthetic board now, as a job."""
         if plugin_synthetic.is_retired(current(ctx, name)["toml"]):
             raise HTTPException(400, f"{name!r} is retired; bring it back to build it")
         web.submit_build(ctx.conn, name, force=True)
@@ -226,6 +229,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.post("/s/{name}/restore/{definition_id}")
     def synthetic_restore(request: Request, ctx: DB, name: str, definition_id: int):
+        """Make an earlier version of a board current again."""
         try:
             curation.restore(ctx.conn, name, definition_id)
         except curation.CurationError as exc:
@@ -235,6 +239,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/s/{name}/history", response_class=HTMLResponse)
     def synthetic_history(request: Request, ctx: DB, name: str):
+        """A snapshot board's curation steps, in words."""
         return web.render(
             request,
             "_curation_history.html",
@@ -250,6 +255,7 @@ def register(app: FastAPI, web: Web) -> None:
 
     @app.get("/s/{name}/compare", response_class=HTMLResponse)
     def synthetic_compare(request: Request, ctx: DB, name: str):
+        """A snapshot against the cards as they are now."""
         return web.render(
             request, "synthetic_compare.html", c=compared(ctx, name), name=name
         )

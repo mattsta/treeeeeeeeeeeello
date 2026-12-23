@@ -104,8 +104,10 @@ def describe_op(
 def register(app: FastAPI, web: Web) -> None:
     @app.websocket("/live")
     async def live_socket(ws: WebSocket):
+        """Presence, field leases, drags, cursors and committed changes (LIVE.md)."""
         await web.hub.serve(ws)
 
     @app.get("/live/status.json")
     def live_status():
+        """Who is connected, to which rooms, holding which leases."""
         return web.hub.status()

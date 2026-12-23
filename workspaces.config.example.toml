@@ -25,7 +25,7 @@ organization = "your-workspace-short-name"
 # backup_keep = 7            # keep this many scheduled backups (default: all);
 #                            # backups you make yourself are never removed
 
-# A chat model for llm.categorize, optional (README, Categorizing with a chat model).
+# A chat model for llm.categorize, optional (docs/MODELS.md).
 # [models]
 # base_url = "http://127.0.0.1:8080/v1"
 # chat_model = "the-name-it-serves"
