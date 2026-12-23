@@ -23,7 +23,7 @@ from ..chat import ChatSettings
 from ..embedding.profiles import EmbeddingProfile
 from ..store import utcnow
 from . import cards as card_rows
-from . import runner, subdocs, topics
+from . import pins, runner, subdocs, topics
 from .base import PluginError
 from .vectors import ALL_TEMPLATES, Embedder
 from .vectors import matrix as vectors_matrix
@@ -601,7 +601,8 @@ def latest_build(conn: sqlite3.Connection, name: str) -> dict[str, Any] | None:
 
 
 def placements(conn: sqlite3.Connection, build_id: int) -> list[dict[str, Any]]:
-    return [
+    """Where each card of a build is shown: the rules' placements with pins on top."""
+    rows = [
         dict(r)
         for r in conn.execute(
             "SELECT p.list_name, p.list_pos, p.pos, p.card_id, p.score, p.reason, c.name, c.short_link AS ref,"
@@ -610,3 +611,55 @@ def placements(conn: sqlite3.Connection, build_id: int) -> list[dict[str, Any]]:
             (build_id,),
         )
     ]
+    name, toml = conn.execute(
+        "SELECT b.name, d.toml FROM synthetic_builds b JOIN synthetic_definitions d"
+        " ON d.id = b.definition_id WHERE b.id = ?",
+        (build_id,),
+    ).fetchone()
+    return pins.overlay(rows, pins.active(conn, name) if can_pin(toml) else {})
+
+
+def can_pin(toml: str) -> bool:
+    """Pins suit boards whose rules choose the column. A snapshot's topics are
+    curated instead, and a board with one column has nowhere to move a card."""
+    layout = tomllib.loads(toml).get("layout", {})
+    return layout.get("group_by", "list") not in ("fixed", "none")
+
+
+def column_names(toml: str, placed: list[dict[str, Any]]) -> list[str]:
+    """The board's columns in order: the rules' own (even if pins emptied one), then
+    categories without cards, then columns only pins use. Pinning never moves a column."""
+    doc = tomllib.loads(toml)
+    wanted: list[str] = []
+    if doc.get("layout", {}).get("group_by") == "category":
+        wanted = [str(c) for c in doc.get("classify", {}).get("categories", [])]
+    ruled = {p["rules_pos"]: p["pinned_from"] or p["list_name"] for p in placed}
+    names = pins.column_order([ruled[i] for i in sorted(ruled)], wanted)
+    return pins.column_order(names, [p["list_name"] for p in placed])
+
+
+def pin(
+    conn: sqlite3.Connection, name: str, card_id: str, to: str | None, actor: str
+) -> str | None:
+    """Pin a card to column `to`, or take its pin off (None, or the column the rules
+    chose). Returns the column it is pinned to now."""
+    build = latest_build(conn, name)
+    if build is None:
+        raise pins.PinError(f"{name!r} has not been built yet")
+    toml = conn.execute(
+        "SELECT toml FROM synthetic_definitions WHERE id = ?", (build["definition_id"],)
+    ).fetchone()[0]
+    if not can_pin(toml):
+        raise pins.PinError(f"cards on {name!r} can't be pinned to a column")
+    placed = placements(conn, build["id"])
+    row = next((p for p in placed if p["card_id"] == card_id), None)
+    if row is None:
+        raise pins.PinError(f"card {card_id} is not on {name!r}")
+    ruled = row["pinned_from"] or row["list_name"]
+    if to is not None and to not in [*column_names(toml, placed), ruled]:
+        raise pins.PinError(f"{name!r} has no column {to!r}")
+    if to == ruled:
+        to = None
+    if to != (row["list_name"] if row["pinned_from"] else None):
+        pins.record(conn, name, card_id, to, actor)
+    return to

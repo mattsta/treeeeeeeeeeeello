@@ -696,3 +696,9 @@ h2.h-card { font-size: 14px; margin: 0; }
   .sync { flex: none; }
   .live .live-avatar:not(.me) { display: none; }
 }
+
+/* Pins on rule-defined synthetic boards */
+.columns.pinning .tile { cursor: grab; }
+.columns.pinning .cards.pinnable { min-height: 48px; }
+.badge.pinned { background: var(--local-soft); color: var(--local); font-weight: 600; }
+.badge.pinned button { background: none; border: 0; padding: 0 2px; color: inherit; font: inherit; cursor: pointer; }

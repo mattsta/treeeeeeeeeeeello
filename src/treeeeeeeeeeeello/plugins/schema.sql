@@ -70,6 +70,22 @@ CREATE TABLE IF NOT EXISTS synthetic_placements (
     PRIMARY KEY (build_id, card_id)
 );
 
+-- Cards a person put in another column of a rule-defined board (plugins/pins.py).
+-- The newest row per board and card counts; list_name NULL takes the pin off.
+CREATE TABLE IF NOT EXISTS synthetic_pins (
+    id         INTEGER PRIMARY KEY,
+    name       TEXT NOT NULL,
+    card_id    TEXT NOT NULL,
+    list_name  TEXT,
+    actor      TEXT NOT NULL,
+    at         TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS synthetic_pins_card ON synthetic_pins(name, card_id, id);
+CREATE TRIGGER IF NOT EXISTS synthetic_pins_no_update BEFORE UPDATE ON synthetic_pins
+BEGIN SELECT RAISE(ABORT, 'synthetic_pins is append-only'); END;
+CREATE TRIGGER IF NOT EXISTS synthetic_pins_no_delete BEFORE DELETE ON synthetic_pins
+BEGIN SELECT RAISE(ABORT, 'synthetic_pins is append-only'); END;
+
 CREATE TRIGGER IF NOT EXISTS plugin_results_no_update BEFORE UPDATE ON plugin_results
 BEGIN SELECT RAISE(ABORT, 'plugin_results is append-only'); END;
 CREATE TRIGGER IF NOT EXISTS plugin_results_no_delete BEFORE DELETE ON plugin_results

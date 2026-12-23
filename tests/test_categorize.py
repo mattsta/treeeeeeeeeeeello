@@ -226,3 +226,21 @@ def test_local_config_file_is_layered_on_top(tmp_path: Path) -> None:
     main.write_text('[models]\nbase_url = "http://x/v1"\ntypo = 1\n')
     with pytest.raises(ConfigError, match="typo"):
         load_config(main)
+
+
+def test_an_interrupted_run_keeps_its_answers(
+    store, settings, fake, monkeypatch
+) -> None:
+    monkeypatch.setattr("treeeeeeeeeeeello.plugins.categorize.BATCH_CARDS", 3)
+
+    def answer(texts: dict[str, str]) -> object:
+        fake.fail_next = [500, 500]  # everything after the first batch fails
+        return {n: "infra" for n in texts}
+
+    fake.answer = answer
+    with pytest.raises(Exception, match="HTTP 500"):
+        categorize(store, settings)
+    fake.fail_next = []
+    fake.answer = lambda texts: {n: "home" for n in texts}
+    labels = list(categorize(store, settings).values())
+    assert (labels.count("infra"), labels.count("home")) == (3, 4)

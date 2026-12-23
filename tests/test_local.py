@@ -65,3 +65,22 @@ def test_an_edit_undone_by_hand_is_not_pending(tmp_path: Path) -> None:
     layer.update("card", "c1", name="card c1")
     assert [p["field"] for p in layer.pending()] == ["description"]
     assert not layer.verify()
+
+
+def test_changed_locally_counts_only_real_differences(tmp_path: Path) -> None:
+    conn = Store(tmp_path / "store.sqlite3").conn
+    layer = LocalLayer(conn, actor="test")
+    seed(conn)
+
+    def changed() -> list[str]:
+        return [r[0] for r in conn.execute("SELECT id FROM local_changes ORDER BY id")]
+
+    layer.toggle_check_item("i2")
+    layer.update("card", "c1", closed=True)
+    new = layer.create_card("l1", "mine")
+    assert changed() == sorted(["c1", "i2", new])
+    layer.toggle_check_item("i2")
+    layer.update("card", "c1", closed=False)
+    assert changed() == [new]
+    marked = conn.execute("SELECT id FROM eff_cards WHERE local_modified").fetchall()
+    assert [r[0] for r in marked] == [new]

@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS local_patches (
     PRIMARY KEY (kind, id)
 );
 
+-- `local_modified`: the local value differs from Trello's (an edit undone by hand does not).
 -- `closed` is the card's own archived flag (what Archive/Unarchive toggles).
 -- A card in an archived list is hidden in Trello too, so "open" means neither
 -- is archived: filter on `is_open`, not `closed`, when you mean live cards.
@@ -56,7 +57,13 @@ CREATE VIEW eff_cards AS
            COALESCE(json_extract(p.patch, '$.closed'), c.closed)           AS closed,
            COALESCE(json_extract(p.patch, '$.pos'), c.pos)                 AS pos,
            c.due, c.due_complete, c.short_link, c.url, c.date_last_activity,
-           p.patch IS NOT NULL AS local_modified, 0 AS local_new
+           (p.patch IS NOT NULL AND (
+               COALESCE(json_extract(p.patch, '$.list_id'), c.list_id) IS NOT c.list_id
+               OR COALESCE(json_extract(p.patch, '$.name'), c.name) IS NOT c.name
+               OR COALESCE(json_extract(p.patch, '$.description'), c.description) IS NOT c.description
+               OR COALESCE(json_extract(p.patch, '$.closed'), c.closed) IS NOT c.closed
+               OR COALESCE(json_extract(p.patch, '$.pos'), c.pos) IS NOT c.pos)) AS local_modified,
+           0 AS local_new
     FROM cards c LEFT JOIN local_patches p ON p.kind = 'card' AND p.id = c.id
     WHERE c.deleted = 0
     UNION ALL
@@ -73,5 +80,15 @@ DROP VIEW IF EXISTS eff_check_items;
 CREATE VIEW eff_check_items AS
     SELECT i.id, i.checklist_id, i.card_id, i.name, i.pos,
            COALESCE(json_extract(p.patch, '$.state'), i.state) AS state,
-           p.patch IS NOT NULL AS local_modified
+           (p.patch IS NOT NULL
+               AND COALESCE(json_extract(p.patch, '$.state'), i.state) IS NOT i.state) AS local_modified
     FROM check_items i LEFT JOIN local_patches p ON p.kind = 'check_item' AND p.id = i.id;
+
+-- Patched objects that still differ from Trello: what "changed locally" counts.
+DROP VIEW IF EXISTS local_changes;
+CREATE VIEW local_changes AS
+    SELECT p.kind, p.id, p.board_id FROM local_patches p
+    WHERE (p.kind = 'card' AND EXISTS (
+               SELECT 1 FROM eff_cards e WHERE e.id = p.id AND e.local_modified))
+       OR (p.kind = 'check_item' AND EXISTS (
+               SELECT 1 FROM eff_check_items i WHERE i.id = p.id AND i.local_modified));

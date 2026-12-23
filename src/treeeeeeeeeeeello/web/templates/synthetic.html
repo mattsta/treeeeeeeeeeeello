@@ -42,7 +42,12 @@
 <p class="curate-help small">Curating this snapshot: drag cards between topics, or onto <b>+ New topic</b> to split one off;
   ✎ renames a topic, ⇢ merges it into another. Every step is kept (see <i>history</i>) and can be restored.</p>
 {% endif %}
-<div id="columns" class="columns synthetic{{ ' curating' if curating }}" data-board="{{ definition.name }}">
+{% set pinning = pinnable and build and not read_only %}
+{% if pinning %}
+<p class="curate-help small">Drag a card to another column to pin it there. Pins survive rebuilds and never change
+  your real boards; × on the pin puts the card back where the rules chose.</p>
+{% endif %}
+<div id="columns" class="columns synthetic{{ ' curating' if curating }}{{ ' pinning' if pinning }}" data-board="{{ definition.name }}">
   {% for lst in columns %}
   <section class="column">
     <header class="column-head"><h2>{{ lst.name }}</h2><span class="count">{{ lst.cards | length }}</span>
@@ -56,7 +61,7 @@
       </span>
       {% endif %}
     </header>
-    <div class="cards static{{ ' curate' if curating }}" data-list-id="{{ lst.id }}" data-group="{{ lst.name }}">
+    <div class="cards static{{ ' curate' if curating }}{{ ' pinnable' if pinning }}" data-list-id="{{ lst.id }}" data-group="{{ lst.name }}">
       {% for card in lst.cards %}{% include "_card_tile.html" %}{% endfor %}
     </div>
   </section>
@@ -71,4 +76,5 @@
   {% endif %}
 </div>
 {% if curating %}<script src="{{ static('curate.js') }}"></script>{% endif %}
+{% if pinning %}<script src="{{ static('pin.js') }}"></script>{% endif %}
 {% endblock %}

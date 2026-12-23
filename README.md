@@ -295,6 +295,17 @@ A synthetic board is built when you open it, and rebuilt only if its rules or
 your boards changed since the last build. In read-only mode it shows the last
 build and marks it stale.
 
+**Pinning.** If the rules put a card in the wrong column, drag it to the right
+one. The card is pinned there: the pin shows on the card, survives every
+rebuild, and never changes your real boards. × on the pin (or dragging the card
+back) returns it to where the rules put it. Boards grouped by category also show
+their empty categories, so you can drag cards into them. Snapshot boards don't
+use pins; you curate their topics directly.
+
+```sh
+uv run treeeeeeeeeeeello synth pin "Infra triage" aB3dE5gH "Doing"   # leave the column out to unpin
+```
+
 ```sh
 uv run treeeeeeeeeeeello synth example > triage.toml   # annotated template
 uv run treeeeeeeeeeeello synth define "Infra triage" -f triage.toml

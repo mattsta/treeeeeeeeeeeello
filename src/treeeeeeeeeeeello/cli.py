@@ -2072,6 +2072,30 @@ def synth_show(name: str, as_json: JsonOpt = False) -> None:
     )
 
 
+@synth_app.command("pin")
+def synth_pin(
+    name: str,
+    card: Annotated[str, typer.Argument(help=REF_HELP)],
+    column: Annotated[
+        str | None, typer.Argument(help="Column to pin it to (omit to unpin).")
+    ] = None,
+) -> None:
+    """Pin a card to a column of a rule-defined board (kept across rebuilds; your real
+    boards don't change), or unpin it by leaving the column out."""
+    with Store(state.config().db_path) as store:
+        try:
+            card_id = refs.resolve_one(store.conn, "card", card)
+            pinned = plugin_synthetic.pin(store.conn, name, card_id, column, "cli")
+        except (LookupError, ValueError) as exc:
+            fail(str(exc))
+            return
+    console.print(
+        f"{card} is pinned to {pinned!r}"
+        if pinned
+        else f"{card} is where the rules put it"
+    )
+
+
 # --- model calls (transparency) and reference implementation -------------------------
 
 

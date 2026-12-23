@@ -45,7 +45,7 @@ def workspaces_with_boards(conn: sqlite3.Connection) -> list[Record]:
         conn,
         "SELECT b.id, b.name, b.short_link, b.workspace_id, b.date_last_activity, s.last_fetched_at,"
         " (SELECT count(*) FROM eff_cards c WHERE c.board_id = b.id AND c.is_open = 1) AS open_cards,"
-        " (SELECT count(*) FROM local_patches p WHERE p.board_id = b.id) AS local_changes,"
+        " (SELECT count(*) FROM local_changes p WHERE p.board_id = b.id) AS local_changes,"
         " json_extract(b.raw, '$.prefs.backgroundColor') AS bg,"
         " json_extract(b.raw, '$.prefs.backgroundBottomColor') AS bg2,"
         " json_extract(b.raw, '$.\"$source\".name') AS source"
@@ -196,20 +196,29 @@ def synthetic_columns(
         if ids
         else {}
     )
-    columns: list[Record] = []
+    toml = conn.execute(
+        "SELECT toml FROM synthetic_definitions WHERE id = ?", (build["definition_id"],)
+    ).fetchone()[0]
+    columns: list[Record] = (
+        [
+            {"id": f"synthetic-{i}", "name": name, "cards": []}
+            for i, name in enumerate(plugin_synthetic.column_names(toml, placed))
+        ]
+        if placed
+        else []
+    )
+    by_name = {c["name"]: c["cards"] for c in columns}
     for p in placed:
-        if not columns or columns[-1]["name"] != p["list_name"]:
-            columns.append(
-                {
-                    "id": f"synthetic-{p['list_pos']}",
-                    "name": p["list_name"],
-                    "cards": [],
-                }
-            )
         tile = tiles.get(p["card_id"])
         if tile:  # a card deleted since the build simply drops out
-            columns[-1]["cards"].append(
-                {**tile, "reason": p["reason"], "score": p["score"], "origin": True}
+            by_name[p["list_name"]].append(
+                {
+                    **tile,
+                    "reason": p["reason"],
+                    "score": p["score"],
+                    "origin": True,
+                    "pinned_from": p["pinned_from"],
+                }
             )
     return build, columns
 

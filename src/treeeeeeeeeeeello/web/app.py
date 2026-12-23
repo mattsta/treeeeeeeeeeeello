@@ -62,6 +62,7 @@ from ..plugins import curation, evaluation, explore, semantic, subdocs, sweep
 from ..plugins import runner as plugin_runner
 from ..plugins import synthetic as plugin_synthetic
 from ..plugins.base import PluginError
+from ..plugins.pins import PinError
 from ..plugins.vectors import ALL_TEMPLATES, DEFAULT_TEMPLATE
 from ..store import SchemaOutdated, Store, connect, ensure_schema
 from . import live, runner, timefmt, views
@@ -191,10 +192,10 @@ def create_app(
         probe = connect(config.db_path, read_only=True)
         try:
             if not probe.execute(
-                "SELECT 1 FROM sqlite_master WHERE name = 'eff_cards'"
+                "SELECT 1 FROM sqlite_master WHERE name = 'local_changes'"
             ).fetchone():
                 raise SchemaOutdated(
-                    "local edit layer not initialized; start once without --read-only"
+                    "local edit layer not initialized or out of date; start once without --read-only"
                 )
         finally:
             probe.close()
@@ -1120,6 +1121,7 @@ def create_app(
             verdict=verdict,
             job=job.view() if job else None,
             origin=origin,
+            pinnable=plugin_synthetic.can_pin(known[name]["toml"]),
         )
 
     def submit_build(conn: sqlite3.Connection, name: str, force: bool = False) -> Job:
@@ -1170,6 +1172,27 @@ def create_app(
                 "what": what,
             },
         )
+
+    @app.post("/s/{name}/pin")
+    def synthetic_pin(
+        request: Request,
+        ctx: DB,
+        name: str,
+        card: Annotated[str, Form()],
+        to: Annotated[str | None, Form()] = None,
+    ):
+        """Pin a card to a column of a rule-defined board; without `to`, unpin it."""
+        try:
+            pinned = plugin_synthetic.pin(ctx.conn, name, card, to, ctx.layer.actor)
+        except PinError as exc:
+            raise HTTPException(400, str(exc)) from exc
+        log.info("pin on %r: card %s → %s", name, card, pinned or "(as the rules say)")
+        announce_board_change(
+            request,
+            name,
+            f"pinned a card to “{pinned}”" if pinned else "unpinned a card",
+        )
+        return Response(status_code=204)
 
     @app.post("/s/{name}/curate")
     def synthetic_curate(
@@ -1862,7 +1885,7 @@ def create_app(
 
     @app.get("/local/badge", response_class=HTMLResponse)
     def local_badge(request: Request, ctx: DB):
-        count = ctx.conn.execute("SELECT count(*) FROM local_patches").fetchone()[0]
+        count = ctx.conn.execute("SELECT count(*) FROM local_changes").fetchone()[0]
         return render(request, "_local_badge.html", count=count)
 
     # --- sync --------------------------------------------------------------------------------

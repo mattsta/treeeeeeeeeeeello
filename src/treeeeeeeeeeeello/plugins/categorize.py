@@ -3,7 +3,8 @@
 Cards go out in small batches with a JSON schema that only admits the given
 category names; every answer is still checked, and a card without a valid one
 is asked about again on its own. A card whose text, categories, instructions
-and model are unchanged reuses its recorded answer.
+and model are unchanged reuses its stored answer (the `classifications` cache,
+filled after every batch, so an interrupted run keeps what it has).
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from dataclasses import dataclass
 from typing import Any
 
 from ..models import ModelError
+from ..store import utcnow
 from .base import Card, PluginContext, PluginError, Result
 from .vectors import TEMPLATES, card_context, compose
 
@@ -49,8 +51,8 @@ def parse_categories(value: Any) -> dict[str, str]:
     return found
 
 
-def answer_key(model: str, system: str, text: str) -> str:
-    return hashlib.sha256(json.dumps([model, system, text]).encode()).hexdigest()
+def digest(*parts: str) -> str:
+    return hashlib.sha256(json.dumps(parts).encode()).hexdigest()
 
 
 def batches(items: list[tuple[str, str]]) -> list[list[tuple[str, str]]]:
@@ -119,9 +121,8 @@ class LlmCategorizer:
             if part
         )
         texts = self._texts(ctx, template)
-        keys = {cid: answer_key(chat.model, system, t) for cid, t in texts.items()}
-        known = self._recorded(ctx, set(keys.values()))
-        labels = {cid: known[k] for cid, k in keys.items() if k in known}
+        key = digest(chat.model, system)
+        labels = self._stored(ctx, key, texts)
         todo = [(cid, t) for cid, t in texts.items() if cid not in labels]
         done = len(labels)
         ctx.progress(
@@ -131,12 +132,12 @@ class LlmCategorizer:
         )
         problems: dict[str, str] = {}
         for batch in batches(todo):
-            got = self._ask(ctx, system, options, batch, problems)
+            got = self._ask(ctx, key, system, options, batch, problems)
             for item in batch:
                 for _ in range(ALONE_TRIES if len(batch) > 1 else ALONE_TRIES - 1):
                     if item[0] in got:
                         break
-                    got |= self._ask(ctx, system, options, [item], problems)
+                    got |= self._ask(ctx, key, system, options, [item], problems)
             labels |= got
             done += len(batch)
             ctx.progress(f"categorized {done} of {len(texts)} cards", done, len(texts))
@@ -144,15 +145,15 @@ class LlmCategorizer:
             Result(
                 cid,
                 1.0,
-                f"category: {labels[cid]} ({chat.model})",
-                {"label": labels[cid], "key": keys[cid]},
+                f"category: {labels[cid]}",
+                {"label": labels[cid]},
             )
             if cid in labels
             else Result(
                 cid,
                 0.0,
                 f"not categorized: {problems.get(cid, 'no valid answer')}",
-                {"label": FAILED},  # no key: asked again next time
+                {"label": FAILED},  # not stored: asked again next time
             )
             for cid in texts
         ]
@@ -167,22 +168,23 @@ class LlmCategorizer:
 
         return {c["id"]: text(c) for c in ctx.cards}
 
-    def _recorded(self, ctx: PluginContext, wanted: set[str]) -> dict[str, str]:
-        """{key: label} from earlier runs, for the keys wanted now."""
-        found = {}
-        for (detail,) in ctx.conn.execute(
-            "SELECT r.detail FROM plugin_results r JOIN plugin_runs p ON p.id = r.run_id"
-            " WHERE p.plugin = ? AND r.detail IS NOT NULL ORDER BY r.run_id",
-            (self.name,),
-        ):
-            answer = json.loads(detail)
-            if answer.get("key") in wanted:
-                found[answer["key"]] = answer["label"]
-        return found
+    def _stored(
+        self, ctx: PluginContext, key: str, texts: dict[str, str]
+    ) -> dict[str, str]:
+        """{card id: category} for the cards whose exact text was answered before."""
+        return {
+            r[0]: r[2]
+            for r in ctx.conn.execute(
+                "SELECT card_id, text_hash, label FROM classifications WHERE key_hash = ?",
+                (key,),
+            )
+            if r[0] in texts and r[1] == digest(texts[r[0]])
+        }
 
     def _ask(
         self,
         ctx: PluginContext,
+        key: str,
         system: str,
         options: list[str],
         batch: list[tuple[str, str]],
@@ -201,7 +203,7 @@ class LlmCategorizer:
             for i, (_, text) in enumerate(batch, 1)
         )
         try:
-            _, content = ctx.require_chat(self.name).ask(
+            call_id, content = ctx.require_chat(self.name).ask(
                 [
                     {"role": "system", "content": system},
                     {
@@ -239,4 +241,15 @@ class LlmCategorizer:
         for cid, label in got.items():
             if label not in options:
                 problems[cid] = f"answered {label!r}, not one of the categories"
-        return {cid: label for cid, label in got.items() if label in options}
+        valid = {cid: label for cid, label in got.items() if label in options}
+        texts = dict(batch)
+        ctx.conn.executemany(
+            "INSERT OR REPLACE INTO classifications"
+            " (card_id, key_hash, text_hash, label, call_id, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+            [
+                (cid, key, digest(texts[cid]), label, call_id, utcnow())
+                for cid, label in valid.items()
+            ],
+        )
+        ctx.conn.commit()
+        return valid
