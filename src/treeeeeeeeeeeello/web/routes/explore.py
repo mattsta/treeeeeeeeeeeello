@@ -14,10 +14,9 @@ from ... import query
 from ...embedding.profiles import default_profile
 from ...embedding.profiles import from_config as embedding_profiles_from
 from ...plugins import explore, subdocs, sweep
-from ...plugins import synthetic as plugin_synthetic
 from ...plugins.base import PluginError
 from ...plugins.vectors import ALL_TEMPLATES
-from ..deps import DB, Web, log, utcnow_minus
+from ..deps import DB, Web, log
 
 
 def register(app: FastAPI, web: Web) -> None:
@@ -87,7 +86,6 @@ def register(app: FastAPI, web: Web) -> None:
         if profile not in web.profiles_by_name():
             raise HTTPException(404, f"no embedding profile {profile!r}")
         params = explore_params(request)
-        cluster = {k: v for k, v in params.items() if k not in ("template", "boards")}
         result, job_id = None, None
         if mode == "snapshot":
             job = web.jobs.find(map_key(ctx.conn, profile, projection, points, params))
@@ -99,18 +97,16 @@ def register(app: FastAPI, web: Web) -> None:
                 )
             result, job_id = job.result, job.id
         try:
-            text = explore.board_definition(
+            explore.save_board(
+                ctx.conn,
                 mode,
+                name,
                 profile,
-                params["template"],
-                params["boards"],
-                cluster,
+                params,
                 result,
-                utcnow_minus(0),
-                job_id,
                 f"/explore?{request.url.query}",
+                job_id,
             )
-            plugin_synthetic.define(ctx.conn, name, text)
         except (ValueError, PluginError) as exc:
             raise HTTPException(400, str(exc)) from exc
         log.info("explorer saved a %s board %r (%s)", mode, name, profile)

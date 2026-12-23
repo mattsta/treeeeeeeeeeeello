@@ -17,6 +17,7 @@ from collections import Counter
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Any
+from urllib.parse import urlencode
 
 import numpy as np
 from sklearn.decomposition import PCA
@@ -25,8 +26,9 @@ from sklearn.metrics import adjusted_rand_score
 
 from .. import markdown
 from ..embedding.profiles import EmbeddingProfile
+from ..store import utcnow
 from . import cards as card_rows
-from . import subdocs, topics
+from . import subdocs, synthetic, topics
 from .vectors import Embedder
 from .vectors import matrix as vectors_matrix
 
@@ -551,3 +553,43 @@ def board_definition(
                 f"cards = {_toml([p['id'] for p in ordered])}",
             ]
     return "\n".join(lines) + "\n"
+
+
+def view_url(
+    profile: str, params: dict[str, Any], projection: str = "pca", points: str = "cards"
+) -> str:
+    """The explorer page showing these settings (what the page itself puts in its URL).
+    `params`: template, boards (ids) and any clustering settings."""
+    cluster = settings(**{k: v for k, v in params.items() if k in CLUSTER_DEFAULTS})
+    pairs = [("profile", profile), ("template", params["template"])]
+    pairs += [("board", b) for b in params.get("boards") or []]
+    pairs += [(k, "" if v is None else str(v)) for k, v in cluster.items()]
+    pairs += [("points", points), ("projection", projection)]
+    return "/explore?" + urlencode(pairs)
+
+
+def save_board(
+    conn: sqlite3.Connection,
+    mode: str,
+    name: str,
+    profile: str,
+    params: dict[str, Any],
+    result: dict[str, Any] | None,
+    url: str,
+    job_id: int | None = None,
+) -> int:
+    """Turn an explorer view into a synthetic board (see `board_definition` for the
+    modes); returns the definition's version. `params` as in `view_url`; `result`: the
+    finished map, which a snapshot freezes."""
+    text = board_definition(
+        mode,
+        profile,
+        params["template"],
+        params.get("boards"),
+        {k: v for k, v in params.items() if k in CLUSTER_DEFAULTS},
+        result,
+        utcnow(),
+        job_id,
+        url,
+    )
+    return synthetic.define(conn, name, text)

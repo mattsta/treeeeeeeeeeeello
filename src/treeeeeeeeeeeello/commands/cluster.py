@@ -1,12 +1,15 @@
-"""Topic clustering: measure settings on your cards."""
+"""Topic clustering: measure settings on your cards, see the clusters, save them as a board."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Any
 
 import typer
+from rich.markup import escape
 
+from .. import refs
 from ..models import ModelError
+from ..plugins import synthetic
 from ..store import Store
 from .common import (
     REF_HELP,
@@ -22,7 +25,7 @@ from .common import (
 
 cluster_app = typer.Typer(
     no_args_is_help=True,
-    help="Topic clustering: measure settings on your cards (recorded).",
+    help="Topic clustering: measure settings on your cards, see the clusters, save them.",
 )
 
 
@@ -178,6 +181,143 @@ def cluster_sweeps(
         as_json,
         title=f"Most stable settings with noise ≤ {max_noise}% and largest cluster ≤ {max_largest}%",
     )
+
+
+@cluster_app.command("map")
+def cluster_map(
+    profile: Annotated[
+        str | None,
+        typer.Option(help="Embedding profile (default: the configured one)."),
+    ] = None,
+    template: Annotated[
+        str, typer.Option(help="Card vectors, as for `cluster sweep`.")
+    ] = "U-mean/md512c",
+    board: Annotated[
+        list[str] | None, typer.Option(help=f"Board scope: {REF_HELP} (repeatable).")
+    ] = None,
+    method: Annotated[str, typer.Option(help="hdbscan | kmeans")] = "hdbscan",
+    min_cluster_size: Annotated[
+        int, typer.Option(help="hdbscan: smallest group you would call a topic.")
+    ] = 15,
+    min_samples: Annotated[
+        int,
+        typer.Option(
+            help="hdbscan: lower = fewer cards left out; 0 = library default."
+        ),
+    ] = 1,
+    selection: Annotated[str, typer.Option(help="hdbscan: eom | leaf")] = "eom",
+    epsilon: Annotated[
+        float, typer.Option(help="hdbscan: merge clusters closer than this.")
+    ] = 0.0,
+    reducer: Annotated[str, typer.Option(help="hdbscan: umap | pca")] = "umap",
+    dims: Annotated[
+        int, typer.Option(help="hdbscan: dimensions after reducing (0: all).")
+    ] = 16,
+    k: Annotated[int, typer.Option(help="kmeans: number of clusters.")] = 8,
+    points: Annotated[str, typer.Option(help="cards | subdocs")] = "cards",
+    embed: Annotated[
+        bool,
+        typer.Option(
+            "--embed",
+            help="First compute missing vectors (may start the embedding server).",
+        ),
+    ] = False,
+    save: Annotated[
+        str | None, typer.Option(help="Save this clustering as a board with this name.")
+    ] = None,
+    mode: Annotated[
+        str,
+        typer.Option(
+            "--as",
+            help="With --save: snapshot (exactly these clusters) | live (re-clusters as cards change).",
+        ),
+    ] = "snapshot",
+    as_json: JsonOpt = False,
+) -> None:
+    """What /explore shows for these settings: clusters with sizes, terms and typical
+    cards, from stored vectors. --save turns it into a synthetic board."""
+    from ..embedding.profiles import default_profile
+    from ..plugins import explore
+
+    chosen = (
+        embedding_profiles([profile])[0] if profile else default_profile(state.config())
+    )
+    if chosen is None:
+        fail("choose an embedding profile with --profile")
+        return
+    writes = embed or save is not None
+    conn = Store(state.config().db_path).conn if writes else open_readonly()
+    try:
+        params = {
+            "template": template,
+            "boards": [refs.resolve_one(conn, "board", b) for b in board or []] or None,
+            "method": method,
+            "min_cluster_size": min_cluster_size,
+            "min_samples": min_samples or None,
+            "selection": selection,
+            "epsilon": epsilon,
+            "dims": dims,
+            "reducer": reducer,
+            "k": k,
+        }
+        result = explore.explore(
+            conn,
+            chosen,
+            can_embed=embed,
+            points=points,
+            progress=lambda m, *_: err.print(f"  {m}", markup=False),
+            **params,
+        )
+        url = explore.view_url(chosen.name, params, points=points)
+        show_map(result, as_json, url)
+        if save is not None:
+            explore.save_board(conn, mode, save, chosen.name, params, result, url)
+            if mode == "snapshot":  # no model needed: ready to look at right away
+                synthetic.build(conn, save, profiles={chosen.name: chosen})
+    except (ModelError, ValueError, LookupError) as exc:
+        fail(escape(str(exc)))
+    finally:
+        conn.close()
+    if save is not None:
+        err.print(
+            f"saved {mode} board {save!r}; "
+            + (
+                f"see `synth show {save!r}`"
+                if mode == "snapshot"
+                else f"build it with `synth build {save!r}`, or open it in the web UI"
+            ),
+            markup=False,
+        )
+
+
+def show_map(result: dict[str, Any], as_json: bool, url: str) -> None:
+    if as_json:
+        emit({**result, "url": url}, True)
+        return
+    emit(
+        [
+            {
+                "cluster": c["name"],
+                "size": c["size"],
+                "cohesion": c.get("cohesion"),
+                "terms": ", ".join(t for t, _ in c["terms"][:6]),
+                "typical cards": "\n".join(e["name"] for e in c.get("exemplars", [])),
+                "mostly from": ", ".join(
+                    f"{b['name']} {b['share']:.0%}" for b in c["boards"][:2]
+                ),
+            }
+            for c in result["clusters"]
+        ],
+        False,
+        title=f"{len(result['points'])} points of {result['cards']} cards",
+    )
+    if result["missing"]:
+        err.print(
+            f"{result['missing']} of {result['cards']} cards have no stored vector for these"
+            " settings and are left out; --embed computes them",
+            markup=False,
+        )
+    err.print(f"in the web UI: {url}", markup=False, soft_wrap=True)
 
 
 def register(app: typer.Typer) -> None:
