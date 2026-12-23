@@ -7,11 +7,15 @@ practical part.
 
 ```sh
 uv sync
-uv run treeeeeeeeeeeello --data-dir data/sandbox interchange import docs/examples/acme.tix.json
+uv run treeeeeeeeeeeello demo data/sandbox      # the made-up colony; its text is in demo/cards/
 uv run treeeeeeeeeeeello --data-dir data/sandbox serve --reload
 ```
 
 Never develop against your real store. `backup data/sandbox` makes a realistic copy.
+`demo --check` checks the colony's own files after you edit them.
+
+The pictures in [the tour](TOUR.md) are of the demo, 1440 pixels wide at double density,
+as WebP. When a page changes visibly, take its picture again; never of real boards.
 
 ## Checks
 

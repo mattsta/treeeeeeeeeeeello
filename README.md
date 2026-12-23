@@ -17,6 +17,27 @@ tools Trello doesn't have.
 - **Quick to refresh.** An unchanged board costs no request of its own; a changed one
   about three, whatever its size.
 
+![A board with a card open beside it](docs/images/board.webp)
+
+**[Take the tour in pictures →](docs/TOUR.md)**
+
+## What Trello doesn't have
+
+**Topics nobody had to file.** It reads every card and finds the subjects running through
+them, across lists and boards. Save them as a board, then rename, merge and split them.
+
+![The cluster explorer: topics, a map of all cards, and the cards of one topic](docs/images/explorer.webp)
+
+**Search by meaning.** "What do we do if the sun gets angry" finds the solar storm plan.
+Several small models on your machine answer side by side.
+
+![Search results from three models side by side](docs/images/search.webp)
+
+**Boards that build themselves.** From rules, or from categories you describe in plain
+words. Drag a card to correct it and it stays there.
+
+![Cards sorted into categories by a chat model, two pinned by hand](docs/images/categories.webp)
+
 ## What you can do with it
 
 |                                             | In the browser         | In the terminal               | Guide                                                   |
@@ -39,12 +60,14 @@ newer). It is tested on macOS and Linux.
 
 ```sh
 uv sync
-uv run treeeeeeeeeeeello interchange import docs/examples/acme.tix.json
-uv run treeeeeeeeeeeello serve
+uv run treeeeeeeeeeeello demo
+uv run treeeeeeeeeeeello --data-dir data/demo serve
 ```
 
-Then open http://127.0.0.1:8421. The example goes into `data/`; delete that folder to
-start over with your own boards.
+Then open http://127.0.0.1:8421. You are now running a small colony on the Moon: 522 cards
+about leaking airlocks, green water tanks, a festival and a cat. It has its own folder,
+`data/demo`; delete that when you are done. Search by meaning and topics also need
+[a local model](docs/MODELS.md#local-embeddings).
 
 ## Setup
 
@@ -110,6 +133,7 @@ anything for its options. In the browser, `?` lists the keyboard shortcuts of a 
 
 |                                        |                                                             |
 | -------------------------------------- | ----------------------------------------------------------- |
+| [TOUR](docs/TOUR.md)                   | every feature in pictures                                   |
 | [USING](docs/USING.md)                 | finding, reading and changing cards; history; other sources |
 | [BOARDS](docs/BOARDS.md)               | synthetic boards, pins, snapshots, plugins                  |
 | [MODELS](docs/MODELS.md)               | search by meaning, topics, evaluation, categories           |
@@ -120,3 +144,9 @@ anything for its options. In the browser, `?` lists the keyboard shortcuts of a 
 | [LIVE](docs/LIVE.md)                   | the live-board protocol                                     |
 | [INTERCHANGE](docs/INTERCHANGE.md)     | the TIX format, and writing an adapter                      |
 | [DEVELOPMENT](docs/DEVELOPMENT.md)     | working on the code: layout, tests, adding things           |
+
+---
+
+An independent project, not affiliated with or endorsed by Atlassian or Trello. Trello is
+a trademark of Atlassian. The browser libraries included here keep their own licences, in
+[`web/static/vendor`](src/treeeeeeeeeeeello/web/static/vendor).

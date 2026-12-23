@@ -28,6 +28,7 @@ ROOT = Path(__file__).parent.parent
 DOCS = [ROOT / "README.md"] + [
     ROOT / "docs" / f"{name}.md"
     for name in (
+        "TOUR",
         "USING",
         "BOARDS",
         "MODELS",
