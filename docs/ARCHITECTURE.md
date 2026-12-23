@@ -607,6 +607,8 @@ browser ── htmx (hx-get/hx-post, HX-Trigger events) ──▶ FastAPI (web/a
   queue, sync runner, metrics, templates, and helpers such as `render`,
   `job_json` and `submit_build`), and `DB`, the per-request connection plus
   `LocalLayer`.
+- `history.py` (outside `web/`) reads the version ledger: field and text diffs,
+  one object's versions, and recent versions by kind, board or run.
 - `operations.py` (outside `web/`) is the registry of operator actions: health
   checks, checkpoint, backup, rebuild, and starting or stopping embedding
   servers. It knows nothing about FastAPI or jobs; `web/routes/ops.py` runs an

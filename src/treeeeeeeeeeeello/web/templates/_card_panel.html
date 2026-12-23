@@ -167,9 +167,10 @@
   {% if card.versions %}
   <details class="section" open>
     <summary><h4>Mirror history ({{ card.versions | length }} version{{ "s" if card.versions | length != 1 }})</h4></summary>
+    <p class="small"><a href="/history/card/{{ card.id | urlencode }}">What each version changed</a></p>
     <ul class="plain small">
       {% for v in card.versions | reverse %}
-      <li><span class="muted">#{{ v.seq }} · {{ v.observed_at | ts }} · run {{ v.sync_run_id }}</span>
+      <li><a href="/history/card/{{ card.id | urlencode }}#v{{ v.seq }}">#{{ v.seq }}</a> <span class="muted">· {{ v.observed_at | ts }} · <a href="/changes?run={{ v.sync_run_id }}">run {{ v.sync_run_id }}</a></span>
         {% if v.deleted %}<span class="badge warn">deleted</span>{% endif %}
         {{ v.changed | join(", ") if loop.revindex > 1 else "first seen" }}</li>
       {% endfor %}

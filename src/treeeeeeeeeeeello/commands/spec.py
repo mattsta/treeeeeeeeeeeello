@@ -24,6 +24,14 @@ SpecOpt = Annotated[
 ]
 
 
+def _load(spec_file: Path | None) -> dict:
+    try:
+        return spec.load_spec(spec.find_spec(spec_file))
+    except (OSError, ValueError) as exc:
+        fail(str(exc))
+        raise
+
+
 @spec_app.command("paths")
 def spec_paths(
     contains: Annotated[str | None, typer.Argument()] = None,
@@ -31,22 +39,14 @@ def spec_paths(
     as_json: JsonOpt = False,
 ) -> None:
     """GET endpoints, optionally filtered by substring."""
-    emit(
-        spec.paths(spec.load_spec(spec.find_spec(spec_file)), contains),
-        as_json,
-        title="Endpoints",
-    )
+    emit(spec.paths(_load(spec_file), contains), as_json, title="Endpoints")
 
 
 @spec_app.command("params")
 def spec_params(path: str, spec_file: SpecOpt = None, as_json: JsonOpt = False) -> None:
     """Query/path parameters of a GET endpoint."""
     try:
-        emit(
-            spec.parameters(spec.load_spec(spec.find_spec(spec_file)), path),
-            as_json,
-            title=path,
-        )
+        emit(spec.parameters(_load(spec_file), path), as_json, title=path)
     except KeyError as exc:
         fail(str(exc))
 
@@ -58,11 +58,13 @@ def spec_schema(
     as_json: JsonOpt = False,
 ) -> None:
     """List object schemas, or the fields of one (e.g. Card, Board, Action)."""
-    doc = spec.load_spec(spec.find_spec(spec_file))
+    doc = _load(spec_file)
     if name is None:
         emit([{"schema": n} for n in spec.schema_names(doc)], as_json, title="Schemas")
-    else:
-        emit(spec.schema_fields(doc, name), as_json, title=name)
+        return
+    if name not in spec.schema_names(doc):
+        fail(f"no schema {name!r}; `spec schema` lists them")
+    emit(spec.schema_fields(doc, name), as_json, title=name)
 
 
 def register(app: typer.Typer) -> None:

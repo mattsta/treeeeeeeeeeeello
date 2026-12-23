@@ -1,10 +1,12 @@
-"""Attachments (local files only): viewer, raw file, sandboxed TSX/JSX runner."""
+"""Attachments (local files only): what is stored, viewer, raw file, sandboxed TSX/JSX runner."""
 
 from __future__ import annotations
 
+from collections import Counter
+from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Query, Request
 from fastapi.responses import FileResponse, HTMLResponse, Response
 
 from ... import attachments, highlight
@@ -12,7 +14,31 @@ from .. import runner, views
 from ..deps import DB, Web, guard, is_htmx
 
 
+FILES_PER_PAGE = 200
+
+
 def register(app: FastAPI, web: Web) -> None:
+    @app.get("/attachments", response_class=HTMLResponse)
+    def attachment_files(
+        request: Request,
+        ctx: DB,
+        missing: bool = False,
+        page: Annotated[int, Query(ge=1, le=10**9)] = 1,
+    ):
+        """Every uploaded attachment and whether its file is stored here."""
+        files = attachments.inventory(ctx.conn, missing_only=missing)
+        start = (page - 1) * FILES_PER_PAGE
+        return web.render(
+            request,
+            "attachments.html",
+            files=files[start : start + FILES_PER_PAGE],
+            total=len(files),
+            states=Counter(f["state"] for f in files),
+            missing=missing,
+            page=page,
+            more=len(files) > start + FILES_PER_PAGE,
+        )
+
     @app.get("/a/{attachment_id}", response_class=HTMLResponse)
     def attachment_viewer(request: Request, ctx: DB, attachment_id: str):
         view = guard(

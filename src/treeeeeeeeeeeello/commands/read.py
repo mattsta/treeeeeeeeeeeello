@@ -1,15 +1,15 @@
-"""Reading the store: boards, lists, cards, search, card, sql, export."""
+"""Reading the store: boards, lists, cards, search, card, changes, sql, export."""
 
 from __future__ import annotations
 
-import json
 import sqlite3
 from pathlib import Path
 from typing import Annotated
 
 import typer
+from rich.markup import escape
 
-from .. import query
+from .. import history, query, refs
 from ..store import Store
 from .common import (
     REF_HELP,
@@ -209,6 +209,61 @@ def card(
             emit(records, False, title=name.replace("_", " ").title())
 
 
+def changes(
+    kind: Annotated[
+        str | None, typer.Option(help=f"One of: {', '.join(history.KINDS)}.")
+    ] = None,
+    board: BoardOpt = None,
+    run: Annotated[
+        int | None, typer.Option(help="Only what this sync or import run recorded.")
+    ] = None,
+    before: Annotated[
+        int | None,
+        typer.Option(help="Continue below this version (the last page's lowest #)."),
+    ] = None,
+    limit: Annotated[int, typer.Option(min=1)] = history.PAGE,
+    as_json: JsonOpt = False,
+) -> None:
+    """What changed lately: recorded versions across the store, newest first."""
+    if kind is not None and kind not in history.KINDS:
+        fail(f"unknown kind {kind!r}; one of: {', '.join(history.KINDS)}")
+    conn = open_readonly()
+    try:
+        board_id = refs.resolve_one(conn, "board", board) if board else None
+        summary = history.run_summary(conn, run) if run is not None else None
+    except LookupError as exc:
+        fail(str(exc))
+        return
+    page = history.recent(conn, kind, board_id, run, before, limit)
+    if as_json:
+        emit({**page, "run": summary}, True)
+        return
+    emit(
+        [
+            {
+                "#": v["seq"],
+                "seen": v["observed_at"],
+                "run": v["run_id"],
+                "kind": v["kind"],
+                "id": v["id"],
+                "name": escape(v["title"]),
+                "board": escape(v["board"] or ""),
+                "change": v["event"]
+                if v["event"] == "created" or not v["changes"]
+                else v["event"]
+                + ": "
+                + escape(", ".join(c["label"] for c in v["changes"])),
+            }
+            for v in page["versions"]
+        ],
+        False,
+        title="What changed"
+        + (f" in run #{run} ({summary['name']})" if summary else ""),
+    )
+    if page["next"]:
+        console.print(f"[dim]more: --before {page['next']}[/dim]")
+
+
 def sql(statement: str, as_json: JsonOpt = False) -> None:
     """Run a read-only SQL query against the local store."""
     try:
@@ -223,7 +278,9 @@ def export(
     ] = Path("-"),
 ) -> None:
     """Export current state as nested boards → lists → cards JSON."""
-    text = json.dumps(query.export_state(open_readonly()), indent=2, default=str)
+    from ..interchange import exports
+
+    text = exports.store_text(open_readonly())
     if str(out) == "-":
         print(text)
     else:
@@ -237,5 +294,6 @@ def register(app: typer.Typer) -> None:
     app.command()(cards)
     app.command()(search)
     app.command()(card)
+    app.command()(changes)
     app.command()(sql)
     app.command()(export)

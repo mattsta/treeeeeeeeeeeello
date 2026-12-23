@@ -1,0 +1,10 @@
+<div id="audit-patches">
+  {% if repaired is not none %}<p class="small" role="status">Rewritten from the op log: {{ repaired }} row{{ "s" if repaired != 1 }} differed.</p>{% endif %}
+  {% if differences %}
+  <div class="error-box" role="alert"><b>{{ differences | length }} local patch{{ "es do" if differences | length != 1 else " does" }} not match the op log.</b>
+    The log is the truth: a repair rewrites the patches from it and loses no edit.
+    <ul>{% for d in differences[:20] %}<li>{{ d }}</li>{% endfor %}{% if differences | length > 20 %}<li>and {{ differences | length - 20 }} more</li>{% endif %}</ul>
+    {% if read_only %}Read-only mode: run <code>treeeeeeeeeeeello local repair</code>.
+    {% else %}<button hx-post="/audit/repair" hx-target="#audit-patches" hx-swap="outerHTML">Repair</button>{% endif %}</div>
+  {% else %}<p class="small"><span class="badge done">ok</span> Local patches match the op log.</p>{% endif %}
+</div>

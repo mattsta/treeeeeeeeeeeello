@@ -4,6 +4,8 @@
 <div class="page">
   <h1>Audit</h1>
 
+  <div hx-get="/audit/patches" hx-trigger="load" hx-swap="outerHTML"><p class="muted small">checking local patches against the op log…</p></div>
+
   {% include "_audit_local.html" %}
 
   <section class="section">
@@ -11,37 +13,43 @@
     <div class="stats">
       {% for table, n in counts.items() %}<div class="stat"><b>{{ n }}</b><span>{{ table | replace("_", " ") }}</span></div>{% endfor %}
     </div>
+    <p class="small"><a href="/changes">What changed</a> across the store · <a href="/attachments">attachment files</a>{% if counts.attachment_files_missing %}
+      (<a href="/attachments?missing=1">{{ counts.attachment_files_missing }} not stored</a>){% endif %} · <a href="/exports">exports</a> · <a href="/spec">Trello API</a></p>
   </section>
 
   <section class="section">
-    <h2>Sync runs</h2>
+    <h2>Sync runs <span class="muted small">open one to see what it changed</span></h2>
     <div class="table-wrap">
       <table class="grid">
         <tr><th>#</th><th>workspace</th><th>mode</th><th>started</th><th>status</th><th>requests</th>
-          <th>boards fetched</th><th>versions</th><th>tombstones</th><th>actions</th><th>rate wait</th></tr>
+          <th>boards fetched</th><th>versions</th><th>tombstones</th><th>actions</th><th>rate wait</th><th></th></tr>
         {% for r in runs %}
         <tr class="{{ 'conflict' if r.status == 'failed' }}">
-          <td>{{ r.id }}</td><td>{{ r.workspace }}</td><td>{{ r.mode }}</td>
+          <td><a href="/changes?run={{ r.id }}" title="What this run changed">{{ r.id }}</a></td><td>{{ r.workspace }}</td><td>{{ r.mode }}</td>
           <td>{{ r.started_at | ts }}</td>
-          <td title="{{ r.error or '' }}">{{ r.status }}</td><td>{{ r.requests }}</td><td>{{ r.boards_fetched }}/{{ r.boards_seen }}</td>
-          <td>{{ r.versions_added }}</td><td>{{ r.tombstones }}</td><td>{{ r.actions_added }}</td><td>{{ r.rate_wait_s }}s</td>
+          <td>{{ r.status }}{% if r.error %}<div class="small error-text">{{ r.error }}</div>{% endif %}</td><td>{{ r.requests }}</td><td>{{ r.boards_fetched }}/{{ r.boards_seen }}</td>
+          <td><a href="/changes?run={{ r.id }}">{{ r.versions_added }}</a></td><td>{{ r.tombstones }}</td><td>{{ r.actions_added }}</td><td>{{ r.rate_wait_s }}s</td>
+          <td><a href="/audit?run={{ r.id }}#calls">calls</a></td>
         </tr>
         {% endfor %}
       </table>
     </div>
   </section>
 
-  <section class="section">
-    <h2>API calls <span class="muted small">(latest run)</span></h2>
+  <section class="section" id="calls">
+    <h2>API calls <span class="muted small">({{ "run #" ~ calls_run if calls_run is not none else "latest run" }})</span></h2>
+    {% if not calls %}<p class="muted">This run made no API calls (imports read a file).</p>{% else %}
     <div class="table-wrap">
       <table class="grid small">
         <tr><th>at</th><th>path</th><th>status</th><th>try</th><th>ms</th><th>bytes</th><th>token left</th><th>key left</th></tr>
-        {% for c in calls %}
+        {% for c in calls[:calls_limit] %}
         <tr><td>{{ c.at | ts }}</td><td><code>{{ c.path }}</code></td><td>{{ c.status }}</td><td>{{ c.attempt }}</td>
           <td>{{ c.duration_ms | round | int }}</td><td>{{ c.response_bytes }}</td><td>{{ c.token_remaining }}</td><td>{{ c.key_remaining }}</td></tr>
         {% endfor %}
       </table>
     </div>
+    {% if calls | length > calls_limit %}<p class="small">The first {{ calls_limit }}. <a href="/audit?{{ "run=" ~ calls_run ~ "&" if calls_run is not none }}calls=100000#calls">Show every call</a></p>{% endif %}
+    {% endif %}
   </section>
 </div>
 {% endblock %}

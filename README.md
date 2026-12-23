@@ -134,8 +134,15 @@ page.
   esm.sh, and Tailwind classes work. It runs in a sandboxed frame with no
   access to the app or your data, and nothing is loaded until you press Run.
 - **Audit:** pending local changes compared with Trello, flagging conflicts
-  when Trello changed a field after your edit; the local op log with one-click
-  revert; sync runs; and per-call API and rate-limit details.
+  when Trello changed a field after your edit; whether local patches agree with
+  the op log (with **Repair** when they do not); the local op log with one-click
+  revert; sync runs, each linking to what it changed; any run's API calls and
+  rate-limit details; and which attachment files are stored (`/attachments`).
+- **History:** `/changes` lists what syncs and imports recorded lately, by kind,
+  board or run. Every object in it, and every card panel, links to its full
+  history: each version, when and by which run it was seen, what it changed
+  field by field (long text as a line diff), any two versions compared, and the
+  raw JSON.
 - **Report** (`/report`, or `treeeeeeeeeeeello report`): for everything, one
   workspace, or one board:
 
@@ -463,6 +470,10 @@ uv run treeeeeeeeeeeello status                  # row counts, recent runs, per-
 uv run treeeeeeeeeeeello attachments --missing   # attachment files not (yet) stored, with last error
 uv run treeeeeeeeeeeello calls --run 3           # each API call with rate-limit headroom
 uv run treeeeeeeeeeeello history card <id>       # every version of an object and what changed
+uv run treeeeeeeeeeeello history card <id> --diff          # each version's changes, field by field
+uv run treeeeeeeeeeeello history card <id> --diff 120 185  # between two versions (their seq)
+uv run treeeeeeeeeeeello history card <id> --raw 185       # the JSON recorded as version 185
+uv run treeeeeeeeeeeello changes --board "Kitchen Redo"    # what changed lately; also --kind, --run, --before
 uv run treeeeeeeeeeeello rebuild                 # regenerate derived tables from the ledger
 ```
 
@@ -503,6 +514,8 @@ uv run treeeeeeeeeeeello spec params "/boards/{id}"
 uv run treeeeeeeeeeeello spec schema Card
 ```
 
+Or browse it at `/spec`.
+
 ## Library use
 
 ```python
@@ -542,6 +555,12 @@ Imported boards show their source ("open in Acme on GitHub ↗").
 TIX document, a `.zip` of one with its files, or any adapter input; preview what would be added, changed and
 removed; then import it as a job. Open pages refresh when it lands. Uploads are kept in `data/imports`, so
 they can be previewed and imported again.
+
+The same page lists every adapter with its options, and checks one on a sample file (the conformance check, in
+a throwaway store). Adapters are code, so new ones are written with `interchange new-adapter`, never uploaded.
+
+**Exports** (`/exports`) builds what `export` and `interchange export` write (the whole store as JSON, or a board
+or workspace as TIX, zipped with its attachment files) and keeps it in `data/exports` to download until deleted.
 
 ## Operating it
 

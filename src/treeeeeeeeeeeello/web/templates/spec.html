@@ -1,0 +1,29 @@
+{% extends "base.html" %}
+{% block title %}Trello API · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Trello API <span class="muted small">the saved OpenAPI snapshot, GET endpoints</span></h1>
+  {% if error %}<div class="error-box" role="alert">{{ error }}</div>{% else %}
+  <form class="row hist-compare" action="/spec">
+    <label>endpoints containing <input type="search" name="q" value="{{ q }}"></label><button type="submit">Show</button>
+  </form>
+  {% macro fields(rows, first) %}
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>{{ first }}</th>{% if first == "name" %}<th>in</th>{% endif %}<th>type</th><th>description</th></tr>
+    {% for r in rows %}<tr><td><code>{{ r[first] }}</code></td>{% if first == "name" %}<td>{{ r["in"] }}</td>{% endif %}<td>{{ r.type }}</td><td>{{ r.description }}</td></tr>
+    {% else %}<tr><td colspan="4" class="muted">None.</td></tr>{% endfor %}
+  </table></div>
+  {% endmacro %}
+  {% if path %}<section class="section"><h2>GET <code>{{ path }}</code></h2>{{ fields(params, "name") }}</section>{% endif %}
+  {% if schema %}<section class="section"><h2>{{ schema }} <span class="muted small">schema</span></h2>{{ fields(fields_of, "field") }}</section>{% endif %}
+  <div class="two-col">
+    <section class="section"><h2>Schemas</h2>
+      <p>{% for n in names %}<a href="/spec?schema={{ n | urlencode }}">{{ n }}</a>{{ " · " if not loop.last }}{% endfor %}</p></section>
+    <section class="section"><h2>Endpoints ({{ paths | length }})</h2>
+      <div class="table-wrap"><table class="grid small">
+        {% for p in paths %}<tr><td><a href="/spec?{{ {'q': q, 'path': p.path} | urlencode }}"><code>{{ p.path }}</code></a></td><td>{{ p.summary }}</td></tr>{% endfor %}
+      </table></div></section>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}

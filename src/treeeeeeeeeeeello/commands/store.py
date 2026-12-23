@@ -2,13 +2,14 @@
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Annotated
 
 import typer
 from rich.markup import escape
 
-from .. import attachments, query, refs
+from .. import attachments, query
 from ..store import Store
 from .common import (
     JsonOpt,
@@ -142,6 +143,46 @@ def calls(
     emit(query.api_calls(open_readonly(), run, limit), as_json, title="API calls")
 
 
+def _print_changes(changes: list[dict]) -> None:
+    """Field changes for reading: long text line by line, the rest before → after."""
+    from rich.text import Text
+
+    from .. import history as hist
+
+    styles = {"-": "red", "+": "green", "…": "dim"}
+
+    def shown(change: dict, side: str) -> str:
+        value, names = change[side], change.get("names", {})
+        if value is None:
+            return "(none)"
+        if isinstance(value, list) and all(isinstance(v, str) for v in value):
+            return ", ".join(names.get(v, v) for v in value) or "(empty)"
+        if isinstance(value, str):
+            return names.get(value, value) or "(empty)"
+        return json.dumps(value, ensure_ascii=False)
+
+    if not changes:
+        console.print("  no field differs", style="dim")
+    for change in changes:
+        field = Text(f"  {change['label']}", style="bold")
+        if hist.is_text(change):
+            console.print(field)
+            for line in hist.text_diff(change["before"], change["after"]):
+                body = "".join(text for text, _ in line["parts"])
+                console.print(
+                    Text(f"    {line['op']} {body}", style=styles.get(line["op"], ""))
+                )
+            continue
+        text = field.append(": ", style="not bold")
+        if change["change"] != "added":
+            text.append(shown(change, "before"), style="not bold red")
+        if change["change"] == "changed":
+            text.append(" → ", style="not bold")
+        if change["change"] != "removed":
+            text.append(shown(change, "after"), style="not bold green")
+        console.print(text)
+
+
 def history(
     kind: Annotated[
         str,
@@ -153,12 +194,66 @@ def history(
         str,
         typer.Argument(help="Id; for board/list/card/label/member any ref form works."),
     ],
+    versions: Annotated[
+        list[int] | None,
+        typer.Argument(
+            metavar="[A] [B]",
+            help="With --diff: one version (against the one before it) or two, by their seq.",
+        ),
+    ] = None,
+    diff: Annotated[
+        bool, typer.Option("--diff", help="What each version changed, field by field.")
+    ] = False,
+    raw: Annotated[
+        int | None,
+        typer.Option(help="Print the JSON recorded as this version (its seq)."),
+    ] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Every recorded version of one object and which fields changed."""
+    from .. import history as hist
+
+    if versions and (not diff or len(versions) > 2):
+        fail("versions to compare go with --diff, at most two")
     conn = open_readonly()
     try:
-        object_id = refs.resolve_one(conn, kind, ref) if kind in refs.ENTITIES else ref
+        object_id = hist.resolve(conn, kind, ref)
+        if raw is not None:
+            emit(hist.raw(conn, raw, kind, object_id), True)
+            return
+        if versions:
+            result = hist.compare(conn, kind, object_id, *versions)
+            if as_json:
+                emit(result, True)
+                return
+            ends = [
+                f"#{v['seq']}{' (deleted)' if v['deleted'] else ''}" if v else "nothing"
+                for v in (result["from"], result["to"])
+            ]
+            console.print(f"{kind} {object_id}: {' → '.join(ends)}", markup=False)
+            _print_changes(result["changes"])
+            return
+        if diff:
+            entries: list[dict] = []
+            page = hist.versions(conn, kind, object_id)
+            while True:
+                entries += page["versions"]
+                if page["next"] is None:
+                    break
+                page = hist.versions(conn, kind, object_id, before=page["next"])
+            entries.reverse()  # oldest first, like the default output
+            if as_json:
+                emit(entries, True)
+                return
+            for v in entries:
+                console.print(
+                    f"#{v['seq']} {v['event']} {v['observed_at']} · run {v['run_id']} ({v['run']})",
+                    style="bold",
+                    markup=False,
+                )
+                if v["event"] != "deleted" or v["changes"]:
+                    _print_changes(v["changes"])
+            return
     except LookupError as exc:
         fail(str(exc))
         return

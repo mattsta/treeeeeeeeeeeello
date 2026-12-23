@@ -1,0 +1,59 @@
+{% extends "base.html" %}
+{% from "_changes.html" import event %}
+{% block title %}What changed · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page changes-page">
+  <h1>What changed</h1>
+  <p class="muted small">Every version syncs and imports recorded, newest first. Local edits are in the
+    <a href="/audit">audit</a>. CLI: <code>treeeeeeeeeeeello changes</code>.</p>
+  <form class="row hist-compare" method="get" action="/changes">
+    <label>kind <select name="kind"><option value="">any</option>
+      {% for k in kinds %}<option value="{{ k }}" {{ 'selected' if filters.kind == k }}>{{ k | replace("_", " ") }}</option>{% endfor %}</select></label>
+    <label>board <select name="board"><option value="">any</option>
+      {% for b in boards %}<option value="{{ b.id }}" {{ 'selected' if filters.board == b.id }}>{{ b.name }}</option>{% endfor %}</select></label>
+    <label>run # <input name="run" size="6" inputmode="numeric" value="{{ filters.run if filters.run is not none }}"></label>
+    <button type="submit">Show</button>
+    {% if filters.kind or filters.board or filters.run is not none %}<a href="/changes">clear</a>{% endif %}
+  </form>
+  {% if filters.board and versions %}
+  <p class="small"><a href="/history/board/{{ filters.board | urlencode }}">History of the board itself</a> ·
+    <a href="/exports?what=board:{{ filters.board | urlencode }}">export this board</a></p>
+  {% endif %}
+
+  {% if run %}
+  <section class="section">
+    <h2>Run #{{ run.id }}: {{ run.name }} <span class="badge {{ 'warn' if run.status == 'failed' }}">{{ run.status }}</span></h2>
+    <p class="small">started {{ run.started_at | ts }}{% if run.finished_at %}, finished {{ run.finished_at | ts }}{% endif %}
+      · {{ run.requests }} request{{ "s" if run.requests != 1 }} (<a href="/audit?run={{ run.id }}#calls">API calls</a>)</p>
+    {% if run.error %}<div class="error-box" role="alert">{{ run.error }}</div>{% endif %}
+    <div class="stats">
+      {% for k in run.kinds %}<div class="stat"><b><a href="/changes?run={{ run.id }}&amp;kind={{ k.kind }}">{{ k.versions }}</a></b>
+        <span>{{ k.kind | replace("_", " ") }} version{{ "s" if k.versions != 1 }}{% if k.deleted %}, {{ k.deleted }} deleted{% endif %}</span></div>
+      {% else %}<p class="muted">This run found nothing new.</p>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
+  {% if versions %}
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>#</th><th>seen</th><th>run</th><th>kind</th><th>what</th><th>board</th><th><span class="sr-only">event</span></th><th>fields</th></tr>
+    {% for v in versions %}
+    <tr>
+      <td><a href="/history/{{ v.kind }}/{{ v.id | urlencode }}#v{{ v.seq }}">{{ v.seq }}</a></td>
+      <td class="nowrap">{{ v.observed_at | ts }}</td>
+      <td><a href="/changes?run={{ v.run_id }}" title="{{ v.run }}">#{{ v.run_id }}</a></td>
+      <td>{{ v.kind | replace("_", " ") }}</td>
+      <td><a href="/history/{{ v.kind }}/{{ v.id | urlencode }}">{{ v.title }}</a></td>
+      <td>{% if v.board %}<a href="/b/{{ v.board_id | urlencode }}">{{ v.board }}</a>{% endif %}</td>
+      <td>{{ event(v.event) }}</td>
+      <td>{% if v.event != "created" %}{% for c in v.changes[:8] %}<code>{{ c.label }}</code> {% endfor %}
+        {%- if v.changes | length > 8 %}<span class="muted">+{{ v.changes | length - 8 }} more</span>{% endif %}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="empty">Nothing recorded{{ " that matches" if filters.kind or filters.board or filters.run is not none }}.</p>{% endif %}
+  {% if next %}
+  <p><a class="button" href="/changes?{{ {'kind': filters.kind, 'board': filters.board, 'run': filters.run if filters.run is not none else '', 'before': next} | urlencode }}">Older changes</a></p>
+  {% endif %}
+</div>
+{% endblock %}

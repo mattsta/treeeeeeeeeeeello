@@ -19,6 +19,7 @@ from . import (
     evaluation,
     explore,
     exports,
+    history,
     jobs,
     live,
     models,
@@ -28,6 +29,7 @@ from . import (
     similar,
     sources,
     storage,
+    spec,
     sync,
     synthetic,
 )
@@ -52,5 +54,7 @@ AREAS = (
     sync,
     search,
     explore,
+    history,
     exports,
+    spec,
 )

@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+{% from "_changes.html" import changes, event %}
+{% block title %}History of {{ latest.title }} · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+{% set here = "/history/" ~ kind ~ "/" ~ (object_id | urlencode) %}
+<div class="page history-page">
+  <h1>{{ latest.title }} <span class="muted small">{{ kind | replace("_", " ") }} history</span></h1>
+  <p class="muted small">
+    {% if latest.event == "deleted" %}<span class="badge warn">deleted</span>{% endif %}
+    id <code>{{ object_id }}</code>
+    {% if board and kind != "board" %} · on <a href="/b/{{ board.id | urlencode }}">{{ board.name }}</a>{% endif %}
+    {% if latest.event != "deleted" %}{% if kind == "card" %} · <a href="/c/{{ object_id | urlencode }}">open the card</a>
+    {% elif kind == "board" %} · <a href="/b/{{ object_id | urlencode }}">open the board</a>{% endif %}{% endif %}
+    {% if board %} · <a href="/changes?board={{ board.id | urlencode }}">everything that changed on its board</a>{% endif %}
+    · CLI: <code>treeeeeeeeeeeello history {{ kind }} {{ object_id }} --diff</code></p>
+
+  {% if every | length > 1 %}
+  <form class="row hist-compare" method="get" action="{{ here }}">
+    {% for name, text, chosen in [("a", "Compare version", compared.from.seq if compared and compared.from else every[1].seq),
+                                  ("b", "with", compared.to.seq if compared else every[0].seq)] %}
+    <label>{{ text }}
+      <select name="{{ name }}">
+        {% for v in every %}<option value="{{ v.seq }}" {{ 'selected' if v.seq == chosen }}>#{{ v.seq }} · {{ v.observed_at }}{{ " · deleted" if v.deleted }}</option>{% endfor %}
+      </select></label>
+    {% endfor %}
+    <button type="submit">Compare</button>
+  </form>
+  {% endif %}
+
+  {% if compared %}
+  <section class="section" id="compared">
+    <h2>{% if compared.from %}#{{ compared.from.seq }}{% if compared.from.deleted %} <span class="badge warn">deleted</span>{% endif %}{% else %}nothing{% endif %}
+      → #{{ compared.to.seq }}{% if compared.to.deleted %} <span class="badge warn">deleted</span>{% endif %}
+      <a class="small" href="{{ here }}">close</a></h2>
+    {{ changes(compared.changes) }}
+  </section>
+  {% endif %}
+
+  <h2>{{ every | length }} version{{ "s" if every | length != 1 }}, newest first</h2>
+  {% for v in versions %}
+  <section class="section hist-version" id="v{{ v.seq }}">
+    <h3>#{{ v.seq }} {{ event(v.event) }} <span class="small">{{ v.observed_at | ts }}</span>
+      <a class="small" href="/changes?run={{ v.run_id }}" title="Everything this run recorded">run #{{ v.run_id }}</a>
+      <span class="muted small">{{ v.run }}</span></h3>
+    {% if v.event == "created" %}
+    <details><summary class="small">first recorded with {{ v.changes | length }} field{{ "s" if v.changes | length != 1 }}</summary>{{ changes(v.changes) }}</details>
+    {% elif v.event == "deleted" and not v.changes %}
+    <p class="muted small">Gone from its source. Its last known content is kept as this version.</p>
+    {% elif v.event == "reappeared" and not v.changes %}
+    <p class="muted small">Back in its source, unchanged.</p>
+    {% else %}{{ changes(v.changes) }}{% endif %}
+    <details class="small" hx-get="/history/version/{{ v.seq }}/raw" hx-trigger="toggle once" hx-target="find .lazy" hx-swap="innerHTML">
+      <summary>raw JSON</summary><div class="lazy muted">loading…</div></details>
+  </section>
+  {% else %}<p class="muted">No older versions.</p>{% endfor %}
+  {% if next %}<p><a class="button" href="{{ here }}?before={{ next }}">Older versions</a></p>{% endif %}
+</div>
+{% endblock %}

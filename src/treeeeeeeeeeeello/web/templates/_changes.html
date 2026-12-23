@@ -1,0 +1,44 @@
+{#- Field-by-field changes between two recorded versions (history.py), for the
+    object history page. Everything shown is stored, untrusted text: escaped. -#}
+{% macro value(v, names) -%}
+{%- if v is none %}<span class="muted">none</span>
+{%- elif v is string %}{% if v in names %}{{ names[v] }} <code>{{ v }}</code>{% elif v %}{{ v }}{% else %}<span class="muted">empty</span>{% endif %}
+{%- elif v is sequence and v is not mapping and v and v | reject("string") | list | length == 0 -%}
+{% for item in v %}{% if item in names %}{{ names[item] }} <code>{{ item }}</code>{% else %}{{ item }}{% endif %}{{ ", " if not loop.last }}{% endfor %}
+{%- else %}{{ pretty(v) }}{% endif -%}
+{%- endmacro %}
+
+{% macro lines(before, after) -%}
+<div class="hist-text">
+  {%- for line in text_diff(before, after) %}
+  <div class="hist-line {{ {'-': 'del', '+': 'ins', '…': 'skip'}.get(line.op, '') }}"><span class="hist-op">{{ line.op }}</span><span>
+    {%- for text, differs in line.parts %}{% if differs %}<mark>{{ text }}</mark>{% else %}{{ text }}{% endif %}{% endfor -%}
+  </span></div>
+  {%- endfor %}
+</div>
+{%- endmacro %}
+
+{% macro changes(items) -%}
+{% if items %}
+<div class="table-wrap"><table class="grid small hist-changes">
+  <tr><th>field</th><th>before</th><th>after</th></tr>
+  {% for c in items %}
+  {% set names = c.names or {} %}
+  <tr>
+    <td><code title="{{ c.field }}">{{ c.label }}</code>{% if c.change != "changed" %} <span class="badge">{{ c.change }}</span>{% endif %}</td>
+    {% if is_text_change(c) %}<td colspan="2">{{ lines(c.before, c.after) }}</td>
+    {% else %}
+    <td class="hist-value">{% if c.change == "added" %}<span class="muted">—</span>{% else %}{{ value(c.before, names) }}{% endif %}</td>
+    <td class="hist-value">{% if c.change == "removed" %}<span class="muted">—</span>{% else %}{{ value(c.after, names) }}{% endif %}</td>
+    {% endif %}
+  </tr>
+  {% endfor %}
+</table></div>
+{% else %}<p class="muted small">No field differs.</p>{% endif %}
+{%- endmacro %}
+
+{% macro event(name) -%}
+<span class="badge {{ {'created': 'done', 'reappeared': 'done', 'deleted': 'warn'}.get(name, '') }}"
+  title="{{ {'created': 'The first version this store recorded', 'deleted': 'No longer in the source',
+             'reappeared': 'Back in the source after being deleted', 'changed': 'Different from the version before'}[name] }}">{{ name }}</span>
+{%- endmacro %}

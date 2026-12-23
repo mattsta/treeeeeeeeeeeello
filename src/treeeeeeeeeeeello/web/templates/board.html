@@ -26,7 +26,7 @@
       {% endfor %}
     </select>
   </form>
-  <span class="muted synced">mirror synced {{ board.last_fetched_at | ts }}</span>
+  <span class="muted synced"><a href="/changes?board={{ board.id | urlencode }}" title="What each sync or import changed on this board; its history; export">mirror synced</a> {{ board.last_fetched_at | ts }}</span>
 </div>
 <div id="focus-note" class="focus-note" role="status" hidden></div>
 <script type="application/json" id="board-lists">{{ all_lists | tojson }}</script>

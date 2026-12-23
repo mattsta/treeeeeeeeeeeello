@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Attachment files · treeeeeeeeeeeello{% endblock %}
+{% block main %}
+<div class="page">
+  <h1>Attachment files</h1>
+  <p class="muted">Uploaded attachments and whether each file is stored here. Every sync tries the missing and failed ones again.
+    CLI: <code>treeeeeeeeeeeello attachments{{ " --missing" if missing }}</code>.</p>
+  <p>{% if missing %}<b>Not stored only</b> · <a href="/attachments">show all</a>{% else %}<b>All</b> · <a href="/attachments?missing=1">only those not stored</a>{% endif %}
+    <span class="muted small">{{ total }} file{{ "s" if total != 1 }}{% for state, n in states.items() %} · {{ n }} {{ state }}{% endfor %}</span></p>
+  {% if files %}
+  <div class="table-wrap"><table class="grid small">
+    <tr><th>state</th><th>file</th><th>board</th><th>card</th><th class="num">size</th><th>downloaded</th><th>errors</th></tr>
+    {% for f in files %}
+    <tr class="{{ 'conflict' if f.state == 'failed' }}">
+      <td><span class="badge {{ 'done' if f.state == 'stored' else 'warn' }}">{{ f.state }}</span></td>
+      <td><a href="/a/{{ f.id | urlencode }}">{{ f.name or f.id }}</a></td>
+      <td>{{ f.board }}</td><td>{{ f.card or "" }}</td>
+      <td class="num">{% if f.bytes is not none %}{{ f.bytes | filesizeformat }}{% endif %}</td>
+      <td>{% if f.downloaded_at %}{{ f.downloaded_at | ts }}{% endif %}</td>
+      <td class="hist-value">{% if f.errors %}{{ f.errors }}: {{ f.last_error }}{% endif %}</td>
+    </tr>
+    {% endfor %}
+  </table></div>
+  {% else %}<p class="empty">{{ "Every file is stored." if missing else "No uploaded attachments." }}</p>{% endif %}
+  <p>{% if page > 1 %}<a class="button" href="/attachments?{{ 'missing=1&' if missing }}page={{ page - 1 }}">Previous</a>{% endif %}
+    {% if more %}<a class="button" href="/attachments?{{ 'missing=1&' if missing }}page={{ page + 1 }}">Next</a>{% endif %}</p>
+</div>
+{% endblock %}
