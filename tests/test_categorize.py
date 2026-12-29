@@ -7,7 +7,7 @@ import re
 import threading
 from collections.abc import Callable, Iterator
 from dataclasses import replace
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 
 import pytest
@@ -21,6 +21,7 @@ from treeeeeeeeeeeello.plugins.base import PluginError
 from treeeeeeeeeeeello.plugins.categorize import FAILED
 from treeeeeeeeeeeello.store import Store
 
+from . import fake_http
 from .test_report import seed
 
 KEY = "sekrit"
@@ -77,7 +78,7 @@ class FakeChat:
                     content = json.dumps(content)
                 self.reply(200, {"choices": [{"message": {"content": content}}]})
 
-        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server = fake_http.Server(("127.0.0.1", 0), Handler)
         self.url = f"http://127.0.0.1:{self.server.server_port}/v1"
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
 

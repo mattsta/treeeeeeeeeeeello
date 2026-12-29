@@ -33,7 +33,8 @@ from .test_report import seed
 # from the text. A text containing "poison" gets a null vector, like a NaN would.
 STAND_IN = """#!{python}
 import hashlib, json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer  # HTTPServer looks up its own name: slow
 def vector(text):
     if "poison" in text: return [None] * 4
     return [b / 255 + 0.01 for b in hashlib.sha256(text.encode()).digest()[:4]]
@@ -52,7 +53,8 @@ class H(BaseHTTPRequestHandler):
             self.out({{"tokens": body["content"].split()}})
         else:
             self.out({{"data": [{{"index": i, "embedding": vector(t)}} for i, t in enumerate(body["input"])]}})
-HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), H).serve_forever()
+TCPServer.allow_reuse_address = True
+TCPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port") + 1])), H).serve_forever()
 """
 
 

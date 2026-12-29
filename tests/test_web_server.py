@@ -8,6 +8,7 @@ from pathlib import Path
 
 from treeeeeeeeeeeello import procs
 
+from . import fake_http
 from .conftest import OWNER, WebServer, cli, free_port
 
 
@@ -47,11 +48,11 @@ def test_stopping_the_server_stops_what_it_owns(
     child = procs.spawn(
         "test:owned-by-web",
         "test",
-        [sys.executable, "-m", "http.server", str(port), "--bind", "127.0.0.1"],
+        [sys.executable, fake_http.__file__, str(port)],
         log_path=tmp_path / "owned.log",
         port=port,
         health_url=f"http://127.0.0.1:{port}/",
-        match="http.server",
+        match="fake_http",
         owner=web_server.name,
         wait_s=30,
     )

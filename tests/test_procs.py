@@ -11,6 +11,7 @@ import pytest
 
 from treeeeeeeeeeeello import procs
 
+from . import fake_http
 from .conftest import OWNER, free_port
 
 
@@ -19,20 +20,11 @@ def http_server(tmp_path: Path, name: str = "test:http", **kw) -> procs.Proc:
     return procs.spawn(
         name,
         "test",
-        [
-            sys.executable,
-            "-m",
-            "http.server",
-            str(port),
-            "--bind",
-            "127.0.0.1",
-            "--directory",
-            str(tmp_path),
-        ],
+        [sys.executable, fake_http.__file__, str(port)],
         log_path=tmp_path / f"{name.replace(':', '-')}.log",
         port=port,
         health_url=f"http://127.0.0.1:{port}/",
-        match="http.server",
+        match="fake_http",
         wait_s=30,
         **kw,
     )

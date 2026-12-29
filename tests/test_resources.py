@@ -25,7 +25,8 @@ File-backed pages:                           2000000.
 # Speaks just enough of llama-server: /health, /v1/models and chat completions.
 STAND_IN = """#!{python}
 import json, sys
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler
+from socketserver import TCPServer  # HTTPServer looks up its own name: slow
 args = dict(zip(sys.argv[1::1], sys.argv[2::1]))
 class H(BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -40,7 +41,8 @@ class H(BaseHTTPRequestHandler):
     def do_POST(self):
         self.rfile.read(int(self.headers["Content-Length"]))
         self.out({{"choices": [{{"message": {{"content": "hello"}}}}]}})
-HTTPServer(("127.0.0.1", int(args["--port"])), H).serve_forever()
+TCPServer.allow_reuse_address = True
+TCPServer(("127.0.0.1", int(args["--port"])), H).serve_forever()
 """
 
 
