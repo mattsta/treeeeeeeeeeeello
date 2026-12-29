@@ -59,7 +59,7 @@ def _run(*command: str) -> str:
 def model_servers() -> list[ModelServer]:
     """Every model server running on this machine, whoever started it."""
     found = []
-    for line in _run("ps", "-axo", "pid=,rss=,command=").splitlines():
+    for line in _run("ps", "-axww", "-o", "pid=,rss=,command=").splitlines():
         parts = line.split(None, 2)
         if len(parts) == 3 and is_model_server(parts[2]):
             found.append(

@@ -104,7 +104,7 @@ class Proc:
 def command_line(pid: int) -> str | None:
     """The live command line of `pid`, or None if there is no such process."""
     out = subprocess.run(
-        ["ps", "-o", "command=", "-p", str(pid)],
+        ["ps", "-ww", "-o", "command=", "-p", str(pid)],
         capture_output=True,
         check=False,
         text=True,
