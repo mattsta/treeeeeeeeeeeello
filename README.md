@@ -35,7 +35,7 @@ tools Trello doesn't have.
 ## Try it without a Trello account
 
 You need [uv](https://docs.astral.sh/uv/), which also fetches the right Python (3.14 or
-newer). So far it has been run on macOS only.
+newer). It is tested on macOS and Linux.
 
 ```sh
 uv sync
